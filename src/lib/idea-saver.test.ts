@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { IdeaDoc } from "@/lib/ideas-shared";
+import { draftKey, readDraft } from "@/lib/idea-draft";
+import {
+  AUTOSAVE_DEBOUNCE_MS,
+  createIdeaSaver,
+  SAVE_FAILED_MESSAGE,
+  type IdeaSaverOptions,
+} from "@/lib/idea-saver";
+
+const doc = (text: string): IdeaDoc => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+type Call = { url: string; method: string; keepalive: boolean; body: string };
+type Pending = { call: Call; resolve(r: Response): void; reject(e: unknown): void };
+
+function res(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+function setup(over: Partial<IdeaSaverOptions> = {}) {
+  const map = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+  };
+  const calls: Pending[] = [];
+  const fetchMock = vi.fn((url: string, init: RequestInit) => {
+    return new Promise<Response>((resolve, reject) => {
+      calls.push({
+        call: {
+          url,
+          method: init.method as string,
+          keepalive: !!init.keepalive,
+          body: init.body as string,
+        },
+        resolve,
+        reject,
+      });
+    });
+  });
+  const onStatus = vi.fn();
+  const onCreated = vi.fn();
+  const saver = createIdeaSaver({
+    ideaId: "i1",
+    baseUpdatedAt: 100,
+    onCreated,
+    onStatus,
+    fetch: fetchMock as unknown as typeof fetch,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    storage,
+    ...over,
+  });
+  return { saver, storage, calls, onStatus, onCreated };
+}
+
+const tick = () => vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("idea saver", () => {
+  it("(a) keeps the draft until the answer covers the latest text, re-based", async () => {
+    const { saver, storage, calls } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    expect(calls).toHaveLength(1);
+    saver.schedule(doc("B"));
+    calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
+    await settle();
+    // A confirmed, B not yet: draft stays, re-based on A's answer.
+    const d = readDraft(draftKey("i1"), storage);
+    expect(d?.content).toEqual(doc("B"));
+    expect(d?.baseUpdatedAt).toBe(200);
+    await tick();
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[1].call.body).content).toEqual(doc("B"));
+    calls[1].resolve(res(200, { idea: { id: "i1", updatedAt: 300 } }));
+    await settle();
+    expect(readDraft(draftKey("i1"), storage)).toBeNull();
+  });
+
+  it("(b) new idea: one POST, then a PATCH; the new draft moves to the id key", async () => {
+    const { saver, storage, calls, onCreated } = setup({
+      ideaId: null,
+      baseUpdatedAt: null,
+    });
+    saver.schedule(doc("one"));
+    await tick();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].call.method).toBe("POST");
+    saver.schedule(doc("one two"));
+    await tick();
+    expect(calls).toHaveLength(1); // still the one POST in flight
+    calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 500 } }));
+    await settle();
+    expect(onCreated).toHaveBeenCalledWith("n1");
+    expect(readDraft(draftKey("new"), storage)).toBeNull();
+    expect(readDraft(draftKey("n1"), storage)?.content).toEqual(doc("one two"));
+    expect(calls).toHaveLength(2);
+    expect(calls[1].call.method).toBe("PATCH");
+    expect(calls[1].call.url).toBe("/api/ideas/n1");
+    calls[1].resolve(res(200, { idea: { id: "n1", updatedAt: 600 } }));
+    await settle();
+    expect(readDraft(draftKey("n1"), storage)).toBeNull();
+    expect(calls.filter((c) => c.call.method === "POST")).toHaveLength(1);
+  });
+
+  it("never POSTs an empty new idea", async () => {
+    const { saver, calls, storage } = setup({ ideaId: null, baseUpdatedAt: null });
+    saver.schedule({ type: "doc", content: [] });
+    await tick();
+    expect(calls).toHaveLength(0);
+    expect(readDraft(draftKey("new"), storage)).toBeNull();
+  });
+
+  it("(c) failure keeps the draft, toasts once per streak, and retries on next schedule", async () => {
+    const { saver, storage, calls, onStatus } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    calls[0].resolve(res(500, {}));
+    await settle();
+    expect(onStatus).toHaveBeenCalledWith("error", SAVE_FAILED_MESSAGE);
+    expect(readDraft(draftKey("i1"), storage)?.content).toEqual(doc("A"));
+    saver.schedule(doc("AB"));
+    await tick();
+    expect(calls).toHaveLength(2);
+    calls[1].reject(new Error("offline"));
+    await settle();
+    const errors = onStatus.mock.calls.filter((c) => c[0] === "error");
+    expect(errors).toHaveLength(2);
+    expect(errors[0][1]).toBe(SAVE_FAILED_MESSAGE);
+    expect(errors[1][1]).toBeUndefined(); // same streak: no second toast
+    saver.schedule(doc("ABC"));
+    await tick();
+    calls[2].resolve(res(200, { idea: { id: "i1", updatedAt: 9 } }));
+    await settle();
+    expect(onStatus).toHaveBeenLastCalledWith("idle");
+    expect(readDraft(draftKey("i1"), storage)).toBeNull();
+  });
+
+  it("uses the server's message for 400 and 403", async () => {
+    const { saver, calls, onStatus } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    calls[0].resolve(res(403, { error: "Idea limit reached", code: "LIMIT_REACHED" }));
+    await settle();
+    expect(onStatus).toHaveBeenCalledWith("error", "Idea limit reached");
+  });
+
+  it("(d) pagehide with a request in flight sends the newest text with keepalive", async () => {
+    const { saver, calls } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    saver.schedule(doc("AB"));
+    saver.flushOnHide();
+    expect(calls).toHaveLength(2);
+    expect(calls[1].call.method).toBe("PATCH");
+    expect(calls[1].call.keepalive).toBe(true);
+    expect(JSON.parse(calls[1].call.body).content).toEqual(doc("AB"));
+  });
+
+  it("(d) pagehide with the first POST in flight sends nothing extra", async () => {
+    const { saver, calls } = setup({ ideaId: null, baseUpdatedAt: null });
+    saver.schedule(doc("A"));
+    await tick();
+    saver.schedule(doc("AB"));
+    saver.flushOnHide();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("(d) a body over the keepalive limit goes out as a normal fetch", async () => {
+    const { saver, calls } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    saver.schedule(doc("x".repeat(70_000)));
+    saver.flushOnHide();
+    expect(calls).toHaveLength(2);
+    expect(calls[1].call.keepalive).toBe(false);
+  });
+
+  it("flushOnHide with nothing pending sends nothing and leaves no flag behind", async () => {
+    const { saver, calls } = setup();
+    saver.flushOnHide();
+    expect(calls).toHaveLength(0);
+    saver.schedule(doc("A"));
+    await tick();
+    expect(calls[0].call.keepalive).toBe(false);
+  });
+
+  it("never calls onCreated after dispose, but still stores the id and drafts", async () => {
+    const { saver, calls, onCreated, storage } = setup({ ideaId: null, baseUpdatedAt: null });
+    saver.schedule(doc("A"));
+    await tick();
+    saver.dispose();
+    calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
+    await settle();
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(readDraft(draftKey("new"), storage)).toBeNull();
+  });
+
+  it("a throwing onCreated is not a save failure", async () => {
+    const { saver, calls, onStatus } = setup({
+      ideaId: null,
+      baseUpdatedAt: null,
+      onCreated: () => {
+        throw new Error("boom");
+      },
+    });
+    saver.schedule(doc("A"));
+    await tick();
+    calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
+    await settle();
+    expect(onStatus).not.toHaveBeenCalledWith("error", expect.anything());
+    expect(onStatus).toHaveBeenLastCalledWith("idle");
+  });
+});

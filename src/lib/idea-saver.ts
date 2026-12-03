@@ -1,0 +1,197 @@
+import {
+  clearDraft,
+  draftKey,
+  writeDraft,
+  type DraftStorage,
+} from "@/lib/idea-draft";
+import { isEmptyIdea, type IdeaDoc } from "@/lib/ideas-shared";
+
+export const AUTOSAVE_DEBOUNCE_MS = 800;
+/** Browsers cap a keepalive body at ~64 KB; stay under it. */
+export const KEEPALIVE_MAX_BYTES = 60_000;
+export const SAVE_FAILED_MESSAGE =
+  "Couldn't save. Your text is kept on this device.";
+
+export type AutosaveStatus = "idle" | "saving" | "error";
+
+export type IdeaSaverOptions = {
+  ideaId: string | null;
+  baseUpdatedAt: number | null;
+  onCreated(id: string): void;
+  /** `message` is set once per failure streak: show it as the toast. */
+  onStatus(status: AutosaveStatus, message?: string): void;
+  fetch: typeof fetch;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+  storage?: DraftStorage;
+  now?: () => number;
+};
+
+export type IdeaSaver = {
+  schedule(content: IdeaDoc): void;
+  flush(): Promise<void>;
+  flushOnHide(): void;
+  dispose(): void;
+};
+
+export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
+  const now = opts.now ?? Date.now;
+  let id = opts.ideaId;
+  let base = opts.baseUpdatedAt;
+  let latest: IdeaDoc | null = null;
+  let version = 0;
+  let saved = 0;
+  let timer: unknown = null;
+  let inFlight: Promise<void> | null = null;
+  let failed = false;
+  let disposed = false;
+
+  const write = (key: string, content: IdeaDoc) =>
+    writeDraft(
+      key,
+      { content, editedAt: now(), baseUpdatedAt: base },
+      opts.storage,
+    );
+  const clear = (key: string) => clearDraft(key, opts.storage);
+
+  function send(
+    targetId: string | null,
+    content: IdeaDoc,
+    keepalive: boolean,
+  ): Promise<Response> {
+    const body = JSON.stringify({ content });
+    return opts.fetch(targetId ? `/api/ideas/${targetId}` : "/api/ideas", {
+      method: targetId ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: keepalive && new Blob([body]).size < KEEPALIVE_MAX_BYTES,
+    });
+  }
+
+  async function failureMessage(res: Response): Promise<string> {
+    if (res.status === 400 || res.status === 403) {
+      try {
+        const data = (await res.json()) as { error?: unknown };
+        if (typeof data.error === "string" && data.error) return data.error;
+      } catch {
+        // fall through
+      }
+    }
+    return SAVE_FAILED_MESSAGE;
+  }
+
+  function fail(message: string) {
+    opts.onStatus("error", failed ? undefined : message);
+    failed = true;
+  }
+
+  async function loop(keepaliveFirst: boolean) {
+    let keepalive = keepaliveFirst;
+    while (saved < version) {
+      const v = version;
+      const content = latest;
+      if (!content) return;
+      // The server refuses an empty new idea: never POST one.
+      if (!id && isEmptyIdea(content)) {
+        saved = v;
+        continue;
+      }
+      let res: Response;
+      try {
+        res = await send(id, content, keepalive);
+      } catch {
+        fail(SAVE_FAILED_MESSAGE);
+        return;
+      }
+      keepalive = false;
+      if (!res.ok) {
+        fail(await failureMessage(res));
+        return;
+      }
+      let idea: { id?: string; updatedAt?: number };
+      try {
+        idea = ((await res.json()) as { idea: typeof idea }).idea;
+      } catch {
+        fail(SAVE_FAILED_MESSAGE);
+        return;
+      }
+      if (typeof idea.updatedAt === "number") base = idea.updatedAt;
+      const created = !id && typeof idea.id === "string";
+      if (created) id = idea.id as string;
+      saved = v;
+      failed = false;
+      if (id) {
+        if (v === version) {
+          clear(draftKey(id));
+        } else if (latest) {
+          // Newer text is still unsent: keep it, re-based on this answer.
+          write(draftKey(id), latest);
+        }
+      }
+      if (created) {
+        clear(draftKey("new"));
+        if (!disposed) {
+          try {
+            opts.onCreated(id as string);
+          } catch {
+            // A throwing callback is not a save failure.
+          }
+        }
+      }
+    }
+    opts.onStatus("idle");
+  }
+
+  function drain(keepaliveFirst = false): Promise<void> {
+    if (inFlight) return inFlight;
+    if (saved >= version) return Promise.resolve();
+    opts.onStatus("saving");
+    const p = loop(keepaliveFirst).finally(() => {
+      inFlight = null;
+    });
+    inFlight = p;
+    return p;
+  }
+
+  function cancelTimer() {
+    if (timer !== null) opts.clearTimeout(timer);
+    timer = null;
+  }
+
+  return {
+    schedule(content) {
+      latest = content;
+      version += 1;
+      const key = draftKey(id ?? "new");
+      // A never-saved idea with no text leaves no draft behind.
+      if (!id && isEmptyIdea(content)) clear(key);
+      else write(key, content);
+      cancelTimer();
+      timer = opts.setTimeout(() => {
+        timer = null;
+        void drain();
+      }, AUTOSAVE_DEBOUNCE_MS);
+    },
+    flush() {
+      cancelTimer();
+      return drain();
+    },
+    flushOnHide() {
+      cancelTimer();
+      if (!inFlight) {
+        void drain(true);
+        return;
+      }
+      // A request is running: send the newest text now, ahead of it landing.
+      // Last write wins, so a reorder is accepted. With no id yet (first POST
+      // still running) nothing extra is sent: the draft keeps the text.
+      if (id && latest && saved < version) {
+        void send(id, latest, true).catch(() => {});
+      }
+    },
+    dispose() {
+      this.flushOnHide();
+      disposed = true;
+    },
+  };
+}
