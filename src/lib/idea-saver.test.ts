@@ -184,6 +184,42 @@ describe("idea saver", () => {
     expect(calls[1].call.keepalive).toBe(false);
   });
 
+  it("(e) a draft written while A is in flight records A, so a late A can't beat B", async () => {
+    const { saver, storage, calls } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    saver.schedule(doc("B"));
+    saver.flushOnHide();
+    saver.dispose();
+    const d = readDraft(draftKey("i1"), storage);
+    expect(d?.content).toEqual(doc("B"));
+    expect(d?.baseUpdatedAt).toBe(100);
+    expect(d?.inFlight).toEqual(doc("A"));
+    expect(calls[0].call.method).toBe("PATCH");
+  });
+
+  it("clears inFlight once the answer is processed", async () => {
+    const { saver, storage, calls } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    saver.schedule(doc("B"));
+    calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
+    await settle();
+    const d = readDraft(draftKey("i1"), storage);
+    expect(d?.inFlight).toBeNull();
+    expect(d?.baseUpdatedAt).toBe(200);
+  });
+
+  it("gives no toast message after dispose", async () => {
+    const { saver, calls, onStatus } = setup();
+    saver.schedule(doc("A"));
+    await tick();
+    saver.dispose();
+    calls[0].resolve(res(500, {}));
+    await settle();
+    expect(onStatus).toHaveBeenCalledWith("error", undefined);
+  });
+
   it("flushOnHide with nothing pending sends nothing and leaves no flag behind", async () => {
     const { saver, calls } = setup();
     saver.flushOnHide();

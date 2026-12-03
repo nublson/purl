@@ -3,6 +3,7 @@ import type { IdeaDoc } from "@/lib/ideas-shared";
 import {
   clearDraft,
   draftKey,
+  jsonEqual,
   pickInitialContent,
   readDraft,
   shouldAdoptServer,
@@ -34,7 +35,7 @@ describe("pickInitialContent", () => {
     });
   });
   it("uses the draft for a new idea (no server copy)", () => {
-    expect(pickInitialContent(null, { content: doc("d"), editedAt: 5, baseUpdatedAt: null })).toEqual({
+    expect(pickInitialContent(null, { content: doc("d"), editedAt: 5, baseUpdatedAt: null, inFlight: null })).toEqual({
       content: doc("d"),
       fromDraft: true,
     });
@@ -42,21 +43,35 @@ describe("pickInitialContent", () => {
   it("prefers a same-base draft even when its editedAt is older than the server's updatedAt", () => {
     const r = pickInitialContent(
       { content: doc("s"), updatedAt: 1000 },
-      { content: doc("d"), editedAt: 500, baseUpdatedAt: 1000 },
+      { content: doc("d"), editedAt: 500, baseUpdatedAt: 1000, inFlight: null },
     );
     expect(r).toEqual({ content: doc("d"), fromDraft: true });
   });
   it("ignores a draft when the server moved past its base", () => {
     const r = pickInitialContent(
       { content: doc("s"), updatedAt: 1001 },
-      { content: doc("d"), editedAt: 9999, baseUpdatedAt: 1000 },
+      { content: doc("d"), editedAt: 9999, baseUpdatedAt: 1000, inFlight: null },
     );
     expect(r).toEqual({ content: doc("s"), fromDraft: false });
+  });
+  it("keeps the draft when the server moved only by this device's own in-flight write", () => {
+    const r = pickInitialContent(
+      { content: doc("A"), updatedAt: 200 },
+      { content: doc("B"), editedAt: 1, baseUpdatedAt: 100, inFlight: doc("A") },
+    );
+    expect(r).toEqual({ content: doc("B"), fromDraft: true });
+  });
+  it("ignores the draft when the server moved with different content", () => {
+    const r = pickInitialContent(
+      { content: doc("other"), updatedAt: 200 },
+      { content: doc("B"), editedAt: 1, baseUpdatedAt: 100, inFlight: doc("A") },
+    );
+    expect(r).toEqual({ content: doc("other"), fromDraft: false });
   });
   it("ignores a never-saved draft against an existing server copy", () => {
     const r = pickInitialContent(
       { content: doc("s"), updatedAt: 10 },
-      { content: doc("d"), editedAt: 99, baseUpdatedAt: null },
+      { content: doc("d"), editedAt: 99, baseUpdatedAt: null, inFlight: null },
     );
     expect(r).toEqual({ content: doc("s"), fromDraft: false });
   });
@@ -65,6 +80,15 @@ describe("pickInitialContent", () => {
       content: { type: "doc", content: [] },
       fromDraft: false,
     });
+  });
+});
+
+describe("jsonEqual", () => {
+  it("ignores key order but not values", () => {
+    expect(jsonEqual({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 })).toBe(true);
+    expect(jsonEqual({ a: 1 }, { a: 2 })).toBe(false);
+    expect(jsonEqual([1], { 0: 1 })).toBe(false);
+    expect(jsonEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false);
   });
 });
 
@@ -87,7 +111,7 @@ describe("draft storage", () => {
   });
   it("round-trips and clears", () => {
     stubStorage();
-    const d = { content: doc("x"), editedAt: 1, baseUpdatedAt: 7 };
+    const d = { content: doc("x"), editedAt: 1, baseUpdatedAt: 7, inFlight: null };
     writeDraft("k", d);
     expect(readDraft("k")).toEqual(d);
     clearDraft("k");
@@ -97,11 +121,13 @@ describe("draft storage", () => {
     const map = stubStorage();
     map.set("k", "{nope");
     expect(readDraft("k")).toBeNull();
+    map.set("k", JSON.stringify({ content: doc("x"), editedAt: 1, baseUpdatedAt: null, inFlight: { type: "nope" } }));
+    expect(readDraft("k")).toBeNull();
     map.set("k", JSON.stringify({ content: 1, editedAt: "x" }));
     expect(readDraft("k")).toBeNull();
     map.set("k", JSON.stringify({ content: doc("x"), editedAt: 1 }));
     expect(readDraft("k")).toBeNull();
-    map.set("k", JSON.stringify({ content: { type: "doc", content: [{ type: "codeBlock" }] }, editedAt: 1, baseUpdatedAt: null }));
+    map.set("k", JSON.stringify({ content: { type: "doc", content: [{ type: "codeBlock" }] }, editedAt: 1, baseUpdatedAt: null, inFlight: null }));
     expect(readDraft("k")).toBeNull();
   });
   it("never throws when storage fails", () => {
@@ -117,7 +143,7 @@ describe("draft storage", () => {
       },
     });
     expect(readDraft("k")).toBeNull();
-    expect(() => writeDraft("k", { content: doc("x"), editedAt: 1, baseUpdatedAt: null })).not.toThrow();
+    expect(() => writeDraft("k", { content: doc("x"), editedAt: 1, baseUpdatedAt: null, inFlight: null })).not.toThrow();
     expect(() => clearDraft("k")).not.toThrow();
   });
 });

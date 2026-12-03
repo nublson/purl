@@ -45,11 +45,17 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
   let inFlight: Promise<void> | null = null;
   let failed = false;
   let disposed = false;
+  let inFlightContent: IdeaDoc | null = null;
 
   const write = (key: string, content: IdeaDoc) =>
     writeDraft(
       key,
-      { content, editedAt: now(), baseUpdatedAt: base },
+      {
+        content,
+        editedAt: now(),
+        baseUpdatedAt: base,
+        inFlight: inFlightContent,
+      },
       opts.storage,
     );
   const clear = (key: string) => clearDraft(key, opts.storage);
@@ -81,7 +87,8 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
   }
 
   function fail(message: string) {
-    opts.onStatus("error", failed ? undefined : message);
+    // No toast once the page is gone.
+    opts.onStatus("error", failed || disposed ? undefined : message);
     failed = true;
   }
 
@@ -97,6 +104,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
         continue;
       }
       let res: Response;
+      inFlightContent = content;
       try {
         res = await send(id, content, keepalive);
       } catch {
@@ -116,6 +124,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
         return;
       }
       if (typeof idea.updatedAt === "number") base = idea.updatedAt;
+      inFlightContent = null;
       const created = !id && typeof idea.id === "string";
       if (created) id = idea.id as string;
       saved = v;
@@ -158,6 +167,20 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     timer = null;
   }
 
+  function flushOnHide() {
+    cancelTimer();
+    if (!inFlight) {
+      void drain(true);
+      return;
+    }
+    // A request is running: send the newest text now, ahead of it landing.
+    // Last write wins, so a reorder is accepted. With no id yet (first POST
+    // still running) nothing extra is sent: the draft keeps the text.
+    if (id && latest && saved < version) {
+      void send(id, latest, true).catch(() => {});
+    }
+  }
+
   return {
     schedule(content) {
       latest = content;
@@ -176,21 +199,9 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       cancelTimer();
       return drain();
     },
-    flushOnHide() {
-      cancelTimer();
-      if (!inFlight) {
-        void drain(true);
-        return;
-      }
-      // A request is running: send the newest text now, ahead of it landing.
-      // Last write wins, so a reorder is accepted. With no id yet (first POST
-      // still running) nothing extra is sent: the draft keeps the text.
-      if (id && latest && saved < version) {
-        void send(id, latest, true).catch(() => {});
-      }
-    },
+    flushOnHide,
     dispose() {
-      this.flushOnHide();
+      flushOnHide();
       disposed = true;
     },
   };

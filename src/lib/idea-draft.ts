@@ -5,6 +5,8 @@ export type IdeaDraft = {
   content: IdeaDoc;
   editedAt: number;
   baseUpdatedAt: number | null;
+  /** Content of the request in flight when the draft was written (null when none). */
+  inFlight: IdeaDoc | null;
 };
 
 /** Minimal storage surface, so tests can inject one. */
@@ -35,7 +37,17 @@ export function readDraft(
     ) {
       return null;
     }
-    return { content, editedAt: v.editedAt, baseUpdatedAt: v.baseUpdatedAt };
+    let inFlight: IdeaDoc | null = null;
+    if (v.inFlight !== null && v.inFlight !== undefined) {
+      inFlight = parseIdeaDoc(v.inFlight);
+      if (!inFlight) return null;
+    }
+    return {
+      content,
+      editedAt: v.editedAt,
+      baseUpdatedAt: v.baseUpdatedAt,
+      inFlight,
+    };
   } catch {
     return null;
   }
@@ -61,6 +73,24 @@ export function clearDraft(key: string, storage?: DraftStorage): void {
   }
 }
 
+/** Key-order-independent deep equality for JSON values. */
+export function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a as object);
+  const kb = Object.keys(b as object);
+  if (ka.length !== kb.length) return false;
+  return ka.every(
+    (k) =>
+      Object.prototype.hasOwnProperty.call(b, k) &&
+      jsonEqual(
+        (a as Record<string, unknown>)[k],
+        (b as Record<string, unknown>)[k],
+      ),
+  );
+}
+
 export function pickInitialContent(
   server: { content: IdeaDoc; updatedAt: number } | null,
   draft: IdeaDraft | null,
@@ -70,7 +100,11 @@ export function pickInitialContent(
   if (
     draft &&
     (!server ||
-      (draft.baseUpdatedAt !== null && server.updatedAt <= draft.baseUpdatedAt))
+      (draft.baseUpdatedAt !== null &&
+        (server.updatedAt <= draft.baseUpdatedAt ||
+          // The server moved only by this device's own pending write.
+          (draft.inFlight !== null &&
+            jsonEqual(server.content, draft.inFlight)))))
   ) {
     return { content: draft.content, fromDraft: true };
   }
