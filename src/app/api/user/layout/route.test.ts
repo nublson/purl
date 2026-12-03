@@ -49,6 +49,22 @@ describe("PATCH /api/user/layout", () => {
     });
   });
 
+  it("saves playVideos alone or with the other layout prefs", async () => {
+    const off = await PATCH(patchRequest({ playVideos: false }));
+    expect(off.status).toBe(200);
+    expect(await off.json()).toEqual({ playVideos: false });
+    expect(mockUpdate).toHaveBeenLastCalledWith({
+      where: { id: "user-1" },
+      data: { playVideos: false },
+    });
+
+    await PATCH(patchRequest({ view: "grid", playVideos: true }));
+    expect(mockUpdate).toHaveBeenLastCalledWith({
+      where: { id: "user-1" },
+      data: { linkView: "GRID", playVideos: true },
+    });
+  });
+
   it("rejects an empty or invalid change", async () => {
     for (const body of [{}, { view: "cards" }, { folderTags: "yes" }, "nope"]) {
       const res = await PATCH(patchRequest(body));
