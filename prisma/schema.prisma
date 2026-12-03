@@ -39,6 +39,7 @@ model User {
   accounts      Account[]
   links         Link[]
   folders       Folder[]
+  ideas         Idea[]
   /// Usernames this user had before: shared /@username URLs redirect.
   usernameRedirects UsernameRedirect[]
   /// How the user's lists show links (Home, folders): rows or a grid of cards.
@@ -91,6 +92,23 @@ model Link {
   @@index([userId, folderId, createdAt])
   @@index([needsMetadata, createdAt])
   @@map("links")
+}
+
+model Idea {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// First line of the idea; null when it is empty (shown as "Untitled idea").
+  title     String?
+  /// Plain text of the document, for search and the snippet.
+  text      String   @default("")
+  /// Tiptap document JSON.
+  content   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+  @@map("ideas")
 }
 
 model Folder {
