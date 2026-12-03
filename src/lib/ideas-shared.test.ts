@@ -51,6 +51,24 @@ describe("parseIdeaDoc", () => {
     expect(parseIdeaDoc(doc(p(mention({ kind: "link", id: null, label: "x", url: null }))))).toBeNull();
     expect(parseIdeaDoc(doc(p(mention({ kind: "note" }))))).toBeNull();
   });
+  it("rejects mention urls that are not null or http(s)", () => {
+    expect(
+      parseIdeaDoc(doc(p(mention({ kind: "link", id: "x", label: "a", url: "javascript:alert(1)" })))),
+    ).toBeNull();
+    expect(
+      parseIdeaDoc(doc(p(mention({ kind: "link", id: "x", label: "a", url: {} })))),
+    ).toBeNull();
+  });
+  it("accepts exactly 20 levels and rejects 21", () => {
+    const nest = (n: number): unknown => {
+      let node: unknown = { type: "bulletList" };
+      for (let i = 1; i < n; i++) node = { type: "bulletList", content: [node] };
+      return node;
+    };
+    expect(parseIdeaDoc(doc(nest(19)))).not.toBeNull();
+    expect(parseIdeaDoc(doc(nest(20)))).not.toBeNull();
+    expect(parseIdeaDoc(doc(nest(21)))).toBeNull();
+  });
   it("rejects non-docs and deep nesting", () => {
     expect(parseIdeaDoc(null)).toBeNull();
     expect(parseIdeaDoc({ type: "paragraph" })).toBeNull();
@@ -64,6 +82,18 @@ describe("text helpers", () => {
   it("titles with mention labels", () => {
     const d = doc(p(t("Let's look at "), mention({ label: "Design engineering" })));
     expect(ideaTitle(d)).toBe("Let's look at Design engineering");
+  });
+  it("hardBreak ends the title line", () => {
+    const d = doc(p(t("Line one"), { type: "hardBreak" }, t("Line two")));
+    expect(ideaTitle(d)).toBe("Line one");
+    expect(ideaSnippet(d)).toBe("Line two");
+  });
+  it("title from a task item", () => {
+    const d = doc({
+      type: "taskList",
+      content: [{ type: "taskItem", attrs: { checked: false }, content: [p(t("Buy pearls"))] }],
+    });
+    expect(ideaTitle(d)).toBe("Buy pearls");
   });
   it("title null when empty", () => {
     expect(ideaTitle(doc(p()))).toBeNull();

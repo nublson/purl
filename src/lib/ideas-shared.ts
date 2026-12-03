@@ -105,7 +105,9 @@ function validNode(n: unknown, depth: number): boolean {
     if (typeof attrs.label !== "string") return false;
     const id = attrs.id;
     if (id !== null && typeof id !== "string") return false;
-    if (id === null && !isHttpUrl(attrs.url)) return false;
+    const url = attrs.url;
+    if (url !== null && url !== undefined && !isHttpUrl(url)) return false;
+    if (id === null && !isHttpUrl(url)) return false;
   }
   if (n.type === "text" && typeof n.text !== "string") return false;
   if (n.marks !== undefined) {
@@ -135,7 +137,7 @@ function lines(doc: IdeaDoc): string[] {
   };
   const walk = (n: IdeaNode) => {
     if (n.type === "text") cur += n.text ?? "";
-    else if (n.type === "hardBreak") cur += " ";
+    else if (n.type === "hardBreak") flush();
     else if (n.type === MENTION_NODE) {
       cur += String((n.attrs as Partial<MentionAttrs> | undefined)?.label ?? "");
     } else {
