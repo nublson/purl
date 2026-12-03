@@ -43,8 +43,20 @@ function target(url: string): string {
   return /[()\s]/.test(url) ? `<${url}>` : url;
 }
 
+const URL_TOKEN = /(https?:\/\/\S+)/;
+
+/** Escapes Markdown syntax in plain text; leaves URLs and intraword `_` alone. */
 function escapeText(s: string): string {
-  return s.replace(/[\\*_[\]]/g, "\\$&");
+  return s
+    .split(URL_TOKEN)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part
+            .replace(/[\\*[\]]/g, "\\$&")
+            .replace(/(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, "\\_"),
+    )
+    .join("");
 }
 
 function oneLine(s: string | null | undefined, max?: number): string {
@@ -74,7 +86,15 @@ function inline(nodes: IdeaNode[] | undefined, resolved: ResolvedMentions): stri
     } else if (n.type === MENTION_NODE) {
       out += mentionMarkdown(n.attrs as MentionAttrs, resolved);
     } else if (n.type === "text") {
-      let s = escapeText(n.text ?? "");
+      const raw = escapeText(n.text ?? "");
+      const core = raw.trim();
+      if (core === "") {
+        out += raw;
+        continue;
+      }
+      const lead = raw.slice(0, raw.indexOf(core));
+      const trail = raw.slice(lead.length + core.length);
+      let s = core;
       for (const m of n.marks ?? []) {
         if (m.type === "italic") s = `_${s}_`;
         else if (m.type === "bold") s = `**${s}**`;
@@ -82,6 +102,7 @@ function inline(nodes: IdeaNode[] | undefined, resolved: ResolvedMentions): stri
       for (const m of n.marks ?? []) {
         if (m.type === "link") s = `[${s}](${target(String(m.attrs?.href ?? ""))})`;
       }
+      s = lead + s + trail;
       out += s;
     }
   }

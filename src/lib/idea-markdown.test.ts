@@ -223,4 +223,38 @@ describe("renderIdeaMarkdown", () => {
     expect(md).toContain("\n\n<https://a.com>\n");
     expect(md).not.toContain("## References");
   });
+
+  it("keeps intraword underscores and urls verbatim, escapes emphasis-like underscores", () => {
+    const md = renderIdeaMarkdown(
+      idea([p(t("snake_case _emph_ see https://x.com/a_b*c and *star* [x]"))]),
+      NONE,
+      NOW,
+    );
+    expect(md).toContain(
+      "\n\nsnake_case \\_emph\\_ see https://x.com/a_b*c and \\*star\\* \\[x\\]\n",
+    );
+  });
+
+  it("moves mark whitespace outside the markers and skips whitespace-only marks", () => {
+    const md = renderIdeaMarkdown(
+      idea([p(t("a"), t(" word ", [{ type: "bold" }]), t("b"), t("  ", [{ type: "italic" }]), t("c"))]),
+      NONE,
+      NOW,
+    );
+    expect(md).toContain("\n\na **word** b  c\n");
+  });
+
+  it("escapes ] in a mentioned link title and wraps urls with parens", () => {
+    const resolved: ResolvedMentions = {
+      links: new Map([["l3", link({ id: "l3", title: "a]b", url: "https://x.com/a(1)", description: null })]]),
+      folders: new Map(),
+    };
+    const md = renderIdeaMarkdown(
+      idea([p(mention("link", "l3", "x", "https://x.com/a(1)"))]),
+      resolved,
+      NOW,
+    );
+    expect(md).toContain("\n\n[a\\]b](<https://x.com/a(1)>)\n");
+    expect(md).toContain("\n- [a\\]b](<https://x.com/a(1)>) · Web\n");
+  });
 });
