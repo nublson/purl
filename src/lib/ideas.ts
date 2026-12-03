@@ -1,0 +1,207 @@
+import "server-only";
+
+import { LimitError } from "@/lib/entitlements";
+import { getFoldersByIds, type FolderSummary } from "@/lib/folders";
+import {
+  ideaContentBytes,
+  ideaMentions,
+  ideaPlainText,
+  ideaSnippet,
+  ideaTitle,
+  isEmptyIdea,
+  parseIdeaDoc,
+  type IdeaDetail,
+  type IdeaDoc,
+  type IdeaSummary,
+} from "@/lib/ideas-shared";
+import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
+import { mapRowToLink } from "@/lib/links";
+import prisma, { type Prisma } from "@/lib/prisma";
+import type { Link } from "@/utils/links";
+
+export class IdeaContentError extends Error {
+  readonly name = "IdeaContentError";
+  constructor(
+    readonly code: "INVALID_CONTENT" | "TOO_LARGE" | "EMPTY_IDEA",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export class IdeaLimitError extends LimitError {
+  readonly name = "IdeaLimitError";
+  readonly feature = "IDEAS_LIMIT";
+}
+
+export class IdeaNotFoundError extends Error {
+  readonly name = "IdeaNotFoundError";
+  constructor() {
+    super("Idea not found");
+  }
+}
+
+type IdeaRow = {
+  id: string;
+  title: string | null;
+  text: string;
+  content: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+function toSummary(row: IdeaRow): IdeaSummary {
+  const doc = parseIdeaDoc(row.content);
+  return {
+    id: row.id,
+    title: row.title,
+    snippet: doc ? ideaSnippet(doc) : "",
+    updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function toDetail(row: IdeaRow): IdeaDetail {
+  return {
+    ...toSummary(row),
+    content: row.content as IdeaDoc,
+    createdAt: row.createdAt.getTime(),
+  };
+}
+
+function validate(content: unknown, allowEmpty: boolean): IdeaDoc {
+  const doc = parseIdeaDoc(content);
+  if (!doc) {
+    throw new IdeaContentError("INVALID_CONTENT", "This idea has content that isn't allowed.");
+  }
+  if (ideaContentBytes(doc) > MAX_IDEA_CONTENT_BYTES) {
+    throw new IdeaContentError("TOO_LARGE", "This idea is too long to save.");
+  }
+  if (!allowEmpty && isEmptyIdea(doc)) {
+    throw new IdeaContentError("EMPTY_IDEA", "An idea can't be empty.");
+  }
+  return doc;
+}
+
+async function listRows(userId: string): Promise<IdeaRow[]> {
+  return (await prisma.idea.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_IDEAS,
+  })) as IdeaRow[];
+}
+
+export async function listIdeas(userId: string): Promise<IdeaSummary[]> {
+  return (await listRows(userId)).map(toSummary);
+}
+
+export async function getIdea(
+  userId: string,
+  id: string,
+): Promise<IdeaDetail | null> {
+  const row = await prisma.idea.findFirst({ where: { id, userId } });
+  return row ? toDetail(row as IdeaRow) : null;
+}
+
+export async function createIdea(
+  userId: string,
+  content: unknown,
+): Promise<IdeaDetail> {
+  const doc = validate(content, false);
+  const row = await prisma.$transaction(async (tx) => {
+    // Own key namespace: ideas never contend with the folder lock.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ideas:' || ${userId}))`;
+    const count = await tx.idea.count({ where: { userId } });
+    if (count >= MAX_IDEAS) {
+      throw new IdeaLimitError(
+        `You've reached ${MAX_IDEAS} ideas. Delete some to start new ones.`,
+      );
+    }
+    return tx.idea.create({
+      data: {
+        userId,
+        title: ideaTitle(doc),
+        text: ideaPlainText(doc),
+        content: doc as unknown as Prisma.InputJsonValue,
+      },
+    });
+  });
+  return toDetail(row as IdeaRow);
+}
+
+/** Last write wins: no version check. An empty document is allowed (title becomes null). */
+export async function updateIdea(
+  userId: string,
+  id: string,
+  content: unknown,
+): Promise<IdeaDetail> {
+  const doc = validate(content, true);
+  const { count } = await prisma.idea.updateMany({
+    where: { id, userId },
+    data: {
+      title: ideaTitle(doc),
+      text: ideaPlainText(doc),
+      content: doc as unknown as Prisma.InputJsonValue,
+    },
+  });
+  if (count === 0) throw new IdeaNotFoundError();
+  const row = await prisma.idea.findFirst({ where: { id, userId } });
+  if (!row) throw new IdeaNotFoundError();
+  return toDetail(row as IdeaRow);
+}
+
+export async function deleteIdea(userId: string, id: string): Promise<void> {
+  const { count } = await prisma.idea.deleteMany({ where: { id, userId } });
+  if (count === 0) throw new IdeaNotFoundError();
+}
+
+/**
+ * Looks up the links and folders an idea mentions. Both queries filter by
+ * `userId`, so a forged id (another account's, or deleted) is simply absent.
+ */
+export async function resolveIdeaMentions(
+  userId: string,
+  doc: IdeaDoc,
+): Promise<{ links: Map<string, Link>; folders: Map<string, FolderSummary> }> {
+  const mentions = ideaMentions(doc);
+  const linkIds = mentions.filter((m) => m.kind === "link").map((m) => m.id as string);
+  const folderIds = mentions.filter((m) => m.kind === "folder").map((m) => m.id as string);
+  const [linkRows, folderList] = await Promise.all([
+    linkIds.length > 0
+      ? prisma.link.findMany({ where: { id: { in: linkIds }, userId } })
+      : [],
+    folderIds.length > 0 ? getFoldersByIds(userId, folderIds) : [],
+  ]);
+  return {
+    links: new Map(linkRows.map((r) => [r.id, mapRowToLink(r)])),
+    folders: new Map(folderList.map((f) => [f.id, f])),
+  };
+}
+
+const MAX_FIND_RESULTS = 10;
+
+function words(s: string): string[] {
+  return s.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+export async function findIdeas(
+  userId: string,
+  query: string,
+): Promise<{ idea: IdeaSummary; score: number }[]> {
+  const q = query.trim().toLowerCase();
+  const qWords = words(q);
+  if (qWords.length === 0) return [];
+  const scored: { idea: IdeaSummary; score: number }[] = [];
+  for (const row of await listRows(userId)) {
+    const title = (row.title ?? "").toLowerCase();
+    const text = row.text.toLowerCase();
+    let score = 0;
+    if (title === q) score = 3;
+    else if (qWords.every((w) => title.includes(w))) score = 2;
+    else if (qWords.every((w) => text.includes(w))) score = 1;
+    if (score > 0) scored.push({ idea: toSummary(row), score });
+  }
+  scored.sort(
+    (a, b) => b.score - a.score || b.idea.updatedAt - a.idea.updatedAt,
+  );
+  return scored.slice(0, MAX_FIND_RESULTS);
+}

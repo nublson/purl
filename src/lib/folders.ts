@@ -287,6 +287,20 @@ export async function listFoldersForUser(
   return (rows as FolderRowWithCount[]).map(toSummary);
 }
 
+/** The user's folders among `ids`, as summaries (ids that are missing or not theirs are left out). */
+export async function getFoldersByIds(
+  userId: string,
+  ids: string[],
+): Promise<FolderSummary[]> {
+  if (ids.length === 0) return [];
+  const rows = await prisma.folder.findMany({
+    where: { id: { in: ids }, userId },
+    include: { _count: { select: { links: true } } },
+    orderBy: [{ position: "asc" }, { name: "asc" }],
+  });
+  return (rows as FolderRowWithCount[]).map(toSummary);
+}
+
 /**
  * Sets the user's folder order: `ids` must list every one of their folders
  * exactly once, first to last (positions become 1..n). A stale or partial
