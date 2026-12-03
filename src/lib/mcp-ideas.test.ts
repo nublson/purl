@@ -64,7 +64,7 @@ const detail = (id: string, title: string) => ({
   },
 });
 
-async function rpc(userId: string, method: string) {
+async function rpc(userId: string, method: string, params: unknown = {}) {
   mockVerifyToken.mockResolvedValue({
     token: "t",
     clientId: "c",
@@ -79,7 +79,7 @@ async function rpc(userId: string, method: string) {
         accept: "application/json, text/event-stream",
         authorization: "Bearer t",
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: {} }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     }),
   );
   const text = await res.text();
@@ -183,5 +183,32 @@ describe("listIdeasTool", () => {
         { id: "a", title: "Alpha", updatedAt: "1970-01-01T00:00:00.000Z", snippet: "snip a" },
       ],
     });
+  });
+});
+
+describe("MCP idea access per request", () => {
+  it("refuses a non-allowed user's get_idea call and resource read without touching data", async () => {
+    const call = await rpc("other", "tools/call", { name: "get_idea", arguments: { id: "x" } });
+    expect(call.error ?? call.result?.isError).toBeTruthy();
+    const read = await rpc("other", "resources/read", { uri: "purl://ideas/x" });
+    expect(read.error).toBeTruthy();
+    for (const m of [mockListIdeas, mockGetIdea, mockFindIdeas, mockResolve]) {
+      expect(m).not.toHaveBeenCalled();
+    }
+  });
+
+  it("passes each request's own userId to the data layer", async () => {
+    vi.stubEnv("IDEAS_USER_IDS", "u1,u2");
+    mockListIdeas.mockResolvedValue([]);
+    mockGetIdea.mockResolvedValue(null);
+    await rpc("u1", "tools/call", { name: "list_ideas", arguments: {} });
+    await rpc("u2", "tools/call", { name: "list_ideas", arguments: {} });
+    expect(mockListIdeas.mock.calls.map((c) => c[0])).toEqual(["u1", "u2"]);
+    await rpc("u1", "tools/call", { name: "get_idea", arguments: { id: "i" } });
+    await rpc("u2", "tools/call", { name: "get_idea", arguments: { id: "i" } });
+    expect(mockGetIdea.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ["u1", "i"],
+      ["u2", "i"],
+    ]);
   });
 });

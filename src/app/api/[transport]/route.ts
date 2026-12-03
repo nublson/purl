@@ -7,7 +7,7 @@ import { createMcpHandler, withMcpAuth } from "mcp-handler";
 export const maxDuration = 60;
 
 const handler = createMcpHandler(
-  async (server) => {
+  (server) => {
     registerPurlTools(server);
     registerPurlResources(server);
     // Ideas are a test version: only allow-listed accounts see them.

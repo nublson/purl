@@ -79,20 +79,13 @@ export async function getIdeaTool(
           type: "text",
           text: "Several ideas match; ask the user which one, then call get_idea with its id.",
         },
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              candidates: found.map(({ idea }) => ({
-                id: idea.id,
-                title: idea.title,
-                updatedAt: iso(idea.updatedAt),
-              })),
-            },
-            null,
-            2,
-          ),
-        },
+        ...jsonContent({
+          candidates: found.map(({ idea }) => ({
+            id: idea.id,
+            title: idea.title,
+            updatedAt: iso(idea.updatedAt),
+          })),
+        }).content,
       ],
     };
   }
