@@ -144,12 +144,45 @@ describe("idea saver", () => {
     await tick();
     expect(JSON.parse(calls[0].call.body).content).toEqual(stripped);
     // In flight: the draft's inFlight copy is the stripped one too.
-    saver.schedule(withChips);
+    const edited = JSON.parse(JSON.stringify(withChips).replace('"A "', '"B "')) as IdeaDoc;
+    const editedStripped = JSON.parse(JSON.stringify(stripped).replace('"A "', '"B "'));
+    saver.schedule(edited);
     expect(readDraft(draftKey("i1"), storage)?.inFlight).toEqual(stripped);
+    expect(readDraft(draftKey("i1"), storage)?.content).toEqual(editedStripped);
     saver.flushOnHide();
     expect(calls[1].call.keepalive).toBe(true);
-    expect(JSON.parse(calls[1].call.body).content).toEqual(stripped);
+    expect(JSON.parse(calls[1].call.body).content).toEqual(editedStripped);
     expect(calls.some((c) => c.call.body.includes('"id":null'))).toBe(false);
+  });
+
+  it("sends nothing when the stripped document hasn't changed", async () => {
+    const { saver, calls } = setup();
+    const base = doc("A");
+    saver.schedule(base);
+    await tick();
+    expect(calls).toHaveLength(1);
+    calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
+    await settle();
+    // An upload chip appears: stripped, it's the same text.
+    const p0 = base.content![0];
+    saver.schedule({
+      type: "doc",
+      content: [
+        {
+          ...p0,
+          content: [
+            ...p0.content!,
+            { type: "purlMention", attrs: { kind: "link", id: null, label: "a.png", url: null } },
+          ],
+        },
+      ],
+    });
+    await tick();
+    expect(calls).toHaveLength(1);
+    // A real edit still saves.
+    saver.schedule(doc("AB"));
+    await tick();
+    expect(calls).toHaveLength(2);
   });
 
   it("never POSTs an empty new idea", async () => {

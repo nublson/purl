@@ -1,6 +1,7 @@
 import {
   clearDraft,
   draftKey,
+  jsonEqual,
   writeDraft,
   type DraftStorage,
 } from "@/lib/idea-draft";
@@ -186,6 +187,10 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       // Transient chips (a file uploading, a link saving) never leave the
       // page: the draft, the in-flight copy and every request see this.
       const content = ideaDocForSave(edited);
+      // Nothing that would be saved changed (a chip appeared or settled
+      // into the same text): no new version, no request. After a failure
+      // it still goes on, as the retry.
+      if (!failed && latest !== null && jsonEqual(content, latest)) return;
       latest = content;
       version += 1;
       const key = draftKey(id ?? "new");

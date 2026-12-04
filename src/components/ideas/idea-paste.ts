@@ -8,8 +8,7 @@ import {
 } from "@/lib/idea-pending-chips";
 import { toMentionLink } from "@/lib/idea-mentions";
 import { isHttpUrl, MENTION_NODE, type MentionAttrs } from "@/lib/ideas-shared";
-import { MAX_PASTED_URLS } from "@/lib/limits";
-import { parsePastedUrls } from "@/lib/pasted-urls";
+import { parsePastedUrls, TOO_MANY_PASTED_URLS_MESSAGE } from "@/lib/pasted-urls";
 import { saveLink } from "@/lib/save-link";
 import { batchSummary, saveLinks } from "@/lib/save-links";
 import { forgetUpload, uploadFiles } from "@/lib/save-uploads";
@@ -132,7 +131,7 @@ function pasteUrls(editor: Editor, text: string, at?: number): boolean {
   const pasted = parsePastedUrls(text.trim());
   if (pasted.urls.length === 0 || pasted.skipped > 0) return false;
   if (pasted.tooMany) {
-    toast.error(`Paste up to ${MAX_PASTED_URLS} links at a time.`);
+    toast.error(TOO_MANY_PASTED_URLS_MESSAGE);
     return true;
   }
   const links = pasted.urls
@@ -205,6 +204,37 @@ function pasteFiles(
   dispatch(editor, insertPendingChips(editor.state, chips, at));
 }
 
+/**
+ * The clipboard carries text of its own beside its files. Office apps
+ * (Word, Pages, Excel, Numbers) add a PNG rendering to a copied paragraph
+ * or table; that text is what the user meant. The name of a copied file,
+ * which browsers put in text/plain beside it, is only a placeholder.
+ */
+function hasRealText(data: DataTransfer, files: readonly File[]): boolean {
+  const html = data
+    .getData("text/html")
+    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .trim();
+  if (html) return true;
+  const plain = data.getData("text/plain").trim();
+  if (!plain) return false;
+  const names = new Set(files.map((file) => file.name.trim()));
+  return !plain.split(/\r?\n/).every((line) => names.has(line.trim()));
+}
+
+/**
+ * Files are taken over the text beside them unless they're all images and
+ * the clipboard has real text (a picture of copied text): then the text is
+ * the paste, left to the editor.
+ */
+function takesFiles(data: DataTransfer, files: readonly File[]): boolean {
+  if (files.length === 0) return false;
+  if (files.some((file) => !file.type.startsWith("image/"))) return true;
+  return !hasRealText(data, files);
+}
+
 /** Pasted HTML that carries chips (a copy from an idea) is the editor's. */
 function hasMentionHtml(data: DataTransfer): boolean {
   return data.getData("text/html").includes(`data-type="${MENTION_NODE}"`);
@@ -224,11 +254,13 @@ export function handleIdeaPaste(
   const data = event.clipboardData;
   if (!data) return false;
   const files = Array.from(data.files ?? []);
-  if (files.length > 0) {
+  if (takesFiles(data, files)) {
     // The text browsers put beside files is a placeholder name: never kept.
     pasteFiles(editor, files, ctx);
     return true;
   }
+  // Image renderings of copied text (Office apps): the text is the paste.
+  if (files.length > 0) return false;
   if (hasMentionHtml(data)) return false;
   return pasteUrls(editor, data.getData("text/plain"));
 }
@@ -247,6 +279,8 @@ export function handleIdeaDrop(
   const data = event.dataTransfer;
   if (!data) return false;
   const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+  // Outside the text (a margin): not a place to insert anything.
+  if (at === undefined) return false;
   const files = Array.from(data.files ?? []);
   if (files.length > 0) {
     event.preventDefault();

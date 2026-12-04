@@ -27,6 +27,7 @@ import { handleIdeaDrop, handleIdeaPaste } from "@/components/ideas/idea-paste";
 import { pendingChipsPlugin } from "@/lib/idea-pending-chips";
 import { MENTION_NODE, parseIdeaDoc, ideaDocForSave } from "@/lib/ideas-shared";
 import { MAX_PASTED_URLS } from "@/lib/limits";
+import { TOO_MANY_PASTED_URLS_MESSAGE } from "@/lib/pasted-urls";
 import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
 
 const schema = getSchema(
@@ -244,7 +245,7 @@ describe("pasting URLs", () => {
     const urls = Array.from({ length: MAX_PASTED_URLS + 1 }, (_, i) => `https://a.test/${i}`);
     const editor = fakeEditor();
     expect(handleIdeaPaste(editor, paste({ "text/plain": urls.join("\n") }), ctx)).toBe(true);
-    expect(toastMock.error).toHaveBeenCalledWith(`Paste up to ${MAX_PASTED_URLS} links at a time.`);
+    expect(toastMock.error).toHaveBeenCalledWith(TOO_MANY_PASTED_URLS_MESSAGE);
     expect(chips(editor)).toHaveLength(0);
     expect(saveLinkMock).not.toHaveBeenCalled();
   });
@@ -276,6 +277,40 @@ describe("pasting and dropping files", () => {
     expect(toastMock.error).toHaveBeenCalledWith(UPLOADS_UNAVAILABLE_MESSAGE);
     expect(uploadMock.uploadFiles).not.toHaveBeenCalled();
     expect(chips(editor)).toHaveLength(0);
+  });
+
+  it("leaves copied text with an image rendering of it (Office) to the editor", () => {
+    captureUploads();
+    const editor = fakeEditor();
+    expect(
+      handleIdeaPaste(
+        editor,
+        paste({ "text/html": "<p>Hello</p>", "text/plain": "Hello" }, [png("image.png")]),
+        ctx,
+      ),
+    ).toBe(false);
+    expect(uploadMock.uploadFiles).not.toHaveBeenCalled();
+  });
+
+  it("uploads an image with no text, or with only its file name", () => {
+    captureUploads();
+    const editor = fakeEditor();
+    expect(handleIdeaPaste(editor, paste({}, [png("a.png")]), ctx)).toBe(true);
+    expect(
+      handleIdeaPaste(editor, paste({ "text/plain": "b.png" }, [png("b.png")]), ctx),
+    ).toBe(true);
+    expect(uploadMock.uploadFiles).toHaveBeenCalledTimes(2);
+    expect(chips(editor)).toHaveLength(2);
+  });
+
+  it("uploads a non-image file even with text beside it", () => {
+    captureUploads();
+    const editor = fakeEditor();
+    const audio = new File([new Uint8Array(4)], "a.mp3", { type: "audio/mpeg" });
+    expect(
+      handleIdeaPaste(editor, paste({ "text/html": "<p>Hello</p>" }, [audio]), ctx),
+    ).toBe(true);
+    expect(uploadMock.uploadFiles).toHaveBeenCalledTimes(1);
   });
 
   it("shows a chip per file, resolving same-name files separately", async () => {
@@ -337,5 +372,11 @@ describe("pasting and dropping files", () => {
 
     const moving = fakeEditor("abc", { slice: null, move: true });
     expect(handleIdeaDrop(moving, drop, ctx)).toBe(false);
+
+    // Outside the text: ignored, nothing inserted at the selection.
+    const outside = fakeEditor("abc");
+    (outside.view as unknown as { posAtCoords: () => null }).posAtCoords = () => null;
+    expect(handleIdeaDrop(outside, drop, ctx)).toBe(false);
+    expect(chips(outside)).toHaveLength(0);
   });
 });
