@@ -1,16 +1,15 @@
 import { LimitError } from "@/lib/entitlements";
 import { FolderNotFoundError } from "@/lib/folders";
-import {
-  createLink,
-  getLinksPageForCurrentUser,
-  UnauthorizedError,
-} from "@/lib/links";
+import { getFeedPage } from "@/lib/feed";
+import { createLink, UnauthorizedError } from "@/lib/links";
+import prisma from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
 import { HOME_LINKS_PAGE_SIZE, MAX_SAVED_LINKS } from "@/lib/limits";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { LINKS_ORIGIN_HEADER, parseLinksOrigin } from "@/lib/realtime-constants";
 import { serializeLink } from "@/lib/serialize-link";
 import { resolveRequestTimeZone } from "@/lib/time-zone";
-import { groupLinksByDate } from "@/utils/links";
+import { groupFeedByDate } from "@/utils/feed";
 import { TIME_ZONE_COOKIE } from "@/utils/time-zone";
 import { isValidUrl } from "@/utils/url";
 import { NextRequest, NextResponse } from "next/server";
@@ -51,7 +50,7 @@ export async function OPTIONS(request: NextRequest) {
  * Session-authenticated list for the /home infinite scroll and reloads.
  * `limit` (1..MAX_SAVED_LINKS, default one page), `cursor` (ISO createdAt of
  * the last loaded link), `folderId`, and `q` (search: title, domain, URL or description,
- * case-insensitive). Returns date-grouped links plus the user's total count.
+ * case-insensitive). Returns date-grouped feed items (links and ideas) plus the user's total link count.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -69,17 +68,18 @@ export async function GET(request: NextRequest) {
   });
 
   try {
-    const page = await getLinksPageForCurrentUser(
-      limit,
-      cursor,
-      true,
-      folderId,
-      query,
-    );
+    const user = await getSessionUser();
+    if (!user) throw new UnauthorizedError();
+    // `total` is the user's overall saved-link count (the Usage meter),
+    // whatever `folderId` or `query` filter the page.
+    const [page, total] = await Promise.all([
+      getFeedPage(user.id, { limit, cursor, folderId, query }),
+      prisma.link.count({ where: { userId: user.id } }),
+    ]);
     return NextResponse.json({
-      groups: groupLinksByDate(page.links, { timeZone }),
+      groups: groupFeedByDate(page.items, { timeZone }),
       nextCursor: page.nextCursor,
-      total: page.total,
+      total,
       timeZone,
     });
   } catch (e) {

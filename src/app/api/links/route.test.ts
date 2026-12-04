@@ -36,6 +36,9 @@ vi.mock("@/lib/prisma", () => {
       update: vi.fn(),
       count: vi.fn(),
     },
+    idea: {
+      findMany: vi.fn(),
+    },
     folder: {
       findFirst: vi.fn(),
     },
@@ -976,7 +979,32 @@ describe("GET /api/links", () => {
   beforeEach(() => {
     vi.mocked(prisma.link.findMany).mockReset();
     vi.mocked(prisma.link.count).mockReset();
+    vi.mocked(prisma.idea.findMany).mockReset().mockResolvedValue([] as never);
     vi.mocked(prisma.folder.findFirst).mockReset();
+  });
+
+  it("returns feed groups with ideas", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([MOCK_LINK] as never);
+    vi.mocked(prisma.idea.findMany).mockResolvedValue([
+      {
+        id: "idea-1",
+        title: "Plan",
+        text: "Plan\nbody",
+        folderId: null,
+        updatedAt: new Date("2025-06-15T11:00:00Z"),
+      },
+    ] as never);
+    vi.mocked(prisma.link.count).mockResolvedValue(1 as never);
+
+    const res = await GET(getRequest());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    const items = body.groups.flatMap((g: { items: unknown[] }) => g.items);
+    expect(items.map((i: { kind: string }) => i.kind)).toEqual(["idea", "link"]);
+    expect(items[0].idea).toMatchObject({ id: "idea-1", title: "Plan" });
+    expect(body.total).toBe(1);
   });
 
   it("returns 401 when not authenticated", async () => {
@@ -1002,15 +1030,16 @@ describe("GET /api/links", () => {
     expect(vi.mocked(prisma.link.findMany)).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { userId: "user-123" },
-        take: 2,
+        take: 3,
       }),
     );
     expect(body.total).toBe(42);
-    expect(body.nextCursor).toBe(`${CREATED_AT.toISOString()}_${MOCK_LINK.id}`);
+    // Same createdAt: the shared order breaks the tie by id, descending.
+    expect(body.nextCursor).toBe(`${CREATED_AT.toISOString()}_link-2`);
     const ids = body.groups.flatMap(
-      (g: { links: { id: string }[] }) => g.links.map((l) => l.id),
+      (g: { items: { link: { id: string } }[] }) => g.items.map((i) => i.link.id),
     );
-    expect(ids).toEqual([MOCK_LINK.id]);
+    expect(ids).toEqual(["link-2"]);
   });
 
   it("clamps limit to the save cap and applies the cursor", async () => {
@@ -1023,7 +1052,7 @@ describe("GET /api/links", () => {
     expect(vi.mocked(prisma.link.findMany)).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { userId: "user-123", createdAt: { lt: CREATED_AT } },
-        take: 1001,
+        take: 1002,
       }),
     );
   });
@@ -1044,7 +1073,10 @@ describe("GET /api/links", () => {
 
       expect(body.timeZone).toBe("Asia/Tokyo");
       expect(body.groups).toEqual([
-        { label: "Today", links: [expect.objectContaining({ id: link.id })] },
+        {
+          label: "Today",
+          items: [{ kind: "link", link: expect.objectContaining({ id: link.id }) }],
+        },
       ]);
     } finally {
       vi.useRealTimers();

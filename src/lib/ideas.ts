@@ -198,6 +198,51 @@ export async function moveIdea(
 }
 
 /**
+ * Files every idea in `ids` owned by `userId` into `folderId` (`null` unfiles)
+ * in one write and returns `{ id, previousFolderId }` for each one found, in
+ * request order. A move is not an edit, so `updatedAt` is left alone: the
+ * UPDATE is raw SQL, which Prisma's client-side `@updatedAt` doesn't touch.
+ * The caller has already checked `folderId` is the user's.
+ */
+export async function moveIdeasToFolder(
+  userId: string,
+  ids: string[],
+  folderId: string | null,
+): Promise<{ id: string; previousFolderId: string | null }[]> {
+  if (ids.length === 0) return [];
+  const rows = await prisma.$transaction(async (tx) => {
+    const found = await tx.$queryRaw<{ id: string; folderId: string | null }[]>`
+      SELECT "id", "folderId" FROM "ideas"
+      WHERE "id" = ANY(${ids}) AND "userId" = ${userId}
+      FOR UPDATE`;
+    if (found.length > 0) {
+      await tx.$executeRaw`
+        UPDATE "ideas" SET "folderId" = ${folderId}
+        WHERE "id" = ANY(${found.map((row) => row.id)}) AND "userId" = ${userId}`;
+    }
+    return found;
+  });
+  const previousById = new Map(rows.map((row) => [row.id, row.folderId]));
+  return ids.flatMap((id) =>
+    previousById.has(id)
+      ? [{ id, previousFolderId: previousById.get(id) ?? null }]
+      : [],
+  );
+}
+
+/** Deletes every idea in `ids` owned by `userId`; returns how many went. No blobs are involved. */
+export async function deleteIdeasForUser(
+  userId: string,
+  ids: string[],
+): Promise<number> {
+  if (ids.length === 0) return 0;
+  const { count } = await prisma.idea.deleteMany({
+    where: { id: { in: ids }, userId },
+  });
+  return count;
+}
+
+/**
  * Looks up the links and folders an idea mentions. Both queries filter by
  * `userId`, so a forged id (another account's, or deleted) is simply absent.
  */
@@ -287,6 +332,8 @@ export type ListIdeasPageOptions = {
   limit: number;
   cursor?: string | null;
   folderId?: string;
+  /** Leave out ideas in this folder (unfiled ones stay). */
+  notInFolderId?: string;
   query?: string;
 };
 
@@ -299,8 +346,12 @@ export async function listIdeasPage(
   userId: string,
   opts: ListIdeasPageOptions,
 ): Promise<IdeaItem[]> {
-  const { limit, cursor, folderId, query } = opts;
+  const { limit, cursor, folderId, notInFolderId, query } = opts;
   const and: Prisma.IdeaWhereInput[] = [];
+  if (notInFolderId !== undefined) {
+    // `not` alone would also drop unfiled ideas (SQL NULL comparison).
+    and.push({ OR: [{ folderId: null }, { folderId: { not: notInFolderId } }] });
+  }
   const q = query?.trim();
   if (q) {
     and.push({

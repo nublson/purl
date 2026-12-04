@@ -9,6 +9,9 @@ vi.mock("@/lib/session", () => ({ getSessionUser: mockGetSessionUser }));
 const mockSearch = vi.fn();
 vi.mock("@/lib/links", () => ({ searchLinksForUser: mockSearch }));
 
+const mockSearchFeed = vi.fn();
+vi.mock("@/lib/feed", () => ({ searchFeedNotInFolder: mockSearchFeed }));
+
 class MockFolderNotFoundError extends Error {}
 vi.mock("@/lib/folders", () => ({ FolderNotFoundError: MockFolderNotFoundError }));
 
@@ -26,11 +29,30 @@ describe("GET /api/links/search", () => {
     mockSearch.mockResolvedValue({ links: [{ id: "l1" }], hasMore: true });
   });
 
-  it("searches with the query, folder to leave out and limit", async () => {
-    const res = await get("?q=react&notInFolderId=f1&limit=20");
+  it("searches links only, with the query and limit, without notInFolderId", async () => {
+    const res = await get("?q=react&limit=20");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ links: [{ id: "l1" }], hasMore: true });
     expect(mockSearch).toHaveBeenCalledWith("user-1", {
+      query: "react",
+      notInFolderId: undefined,
+      limit: 20,
+    });
+    expect(mockSearchFeed).not.toHaveBeenCalled();
+  });
+
+  it("with notInFolderId returns links and ideas outside the folder as items", async () => {
+    const idea = { id: "i1", title: "T", snippet: "", folderId: null, updatedAt: "2026-12-01T00:00:00.000Z" };
+    mockSearchFeed.mockResolvedValue({
+      items: [{ kind: "link", link: { id: "l1" } }, { kind: "idea", idea }],
+      hasMore: false,
+    });
+    const res = await get("?q=react&notInFolderId=f1&limit=20");
+    expect(await res.json()).toEqual({
+      items: [{ kind: "link", link: { id: "l1" } }, { kind: "idea", idea }],
+      hasMore: false,
+    });
+    expect(mockSearchFeed).toHaveBeenCalledWith("user-1", {
       query: "react",
       notInFolderId: "f1",
       limit: 20,
@@ -50,7 +72,7 @@ describe("GET /api/links/search", () => {
     mockGetSessionUser.mockResolvedValueOnce(null);
     expect((await get("")).status).toBe(401);
 
-    mockSearch.mockRejectedValueOnce(new MockFolderNotFoundError());
+    mockSearchFeed.mockRejectedValueOnce(new MockFolderNotFoundError());
     expect((await get("?notInFolderId=nope")).status).toBe(404);
   });
 });

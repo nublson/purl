@@ -16,9 +16,9 @@ vi.mock("@/lib/realtime-broadcast", () => ({
 
 const mockMoveLinksToFolder = vi.fn();
 const mockDeleteLinksForUser = vi.fn();
-vi.mock("@/lib/links", () => ({
-  moveLinksToFolder: mockMoveLinksToFolder,
-  deleteLinksForUser: mockDeleteLinksForUser,
+vi.mock("@/lib/feed", () => ({
+  moveFeedItemsToFolder: mockMoveLinksToFolder,
+  deleteFeedItemsForUser: mockDeleteLinksForUser,
 }));
 
 class MockFolderNotFoundError extends Error {}
@@ -47,6 +47,29 @@ describe("PATCH /api/links/bulk", () => {
     expect(await res.json()).toEqual(result);
     expect(mockMoveLinksToFolder).toHaveBeenCalledWith("user-1", ["l1", "l2"], "f1");
     expect(mockBroadcast).toHaveBeenCalledWith("user-1", null);
+  });
+
+  it("moves an idea and reports its previousFolderId", async () => {
+    const result = {
+      moved: [
+        { id: "l1", previousFolderId: null },
+        { id: "i1", previousFolderId: "f0" },
+      ],
+      notFound: [],
+    };
+    mockMoveLinksToFolder.mockResolvedValue(result);
+    const res = await route.PATCH(request("PATCH", { ids: ["l1", "i1"], folderId: "f1" }));
+    expect(await res.json()).toEqual(result);
+    expect(mockBroadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it("broadcasts once when only ideas moved", async () => {
+    mockMoveLinksToFolder.mockResolvedValue({
+      moved: [{ id: "i1", previousFolderId: null }],
+      notFound: [],
+    });
+    await route.PATCH(request("PATCH", { ids: ["i1"], folderId: "f1" }));
+    expect(mockBroadcast).toHaveBeenCalledTimes(1);
   });
 
   it("does not broadcast when nothing moved", async () => {
@@ -106,6 +129,14 @@ describe("DELETE /api/links/bulk", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ deleted: 2 });
     expect(mockDeleteLinksForUser).toHaveBeenCalledWith("user-1", ["l1", "l2"]);
+    expect(mockBroadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes links and ideas (a foreign id is skipped) and broadcasts once", async () => {
+    mockDeleteLinksForUser.mockResolvedValue(2);
+    const res = await route.DELETE(request("DELETE", { ids: ["l1", "i1", "foreign"] }));
+    expect(await res.json()).toEqual({ deleted: 2 });
+    expect(mockDeleteLinksForUser).toHaveBeenCalledWith("user-1", ["l1", "i1", "foreign"]);
     expect(mockBroadcast).toHaveBeenCalledTimes(1);
   });
 

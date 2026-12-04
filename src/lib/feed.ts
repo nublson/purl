@@ -1,7 +1,16 @@
 import "server-only";
 
-import { listIdeasPage } from "@/lib/ideas";
-import { listLinksForUser, mapRowToLink } from "@/lib/links";
+import { deleteIdeasForUser, listIdeasPage, moveIdeasToFolder } from "@/lib/ideas";
+import {
+  deleteLinksForUser,
+  listLinksForUser,
+  mapRowToLink,
+  MAX_LINK_SEARCH_RESULTS,
+  moveLinksToFolder,
+  searchLinksForUser,
+} from "@/lib/links";
+import type { MoveLinksResult } from "@/lib/bulk-links";
+import prisma from "@/lib/prisma";
 import { feedItemId, feedSortAt, type FeedItem } from "@/utils/feed";
 
 export type FeedPageOptions = {
@@ -54,4 +63,79 @@ export async function getFeedPage(
       ? `${feedSortAt(last).toISOString()}_${feedItemId(last)}`
       : null;
   return { items, nextCursor };
+}
+
+/**
+ * Bulk writes for the app's selection bar, which selects links and ideas
+ * alike. Ids found among the user's links go through the links-only
+ * `moveLinksToFolder` / `deleteLinksForUser` (which v1 and MCP keep using
+ * directly, so they never touch ideas); only the rest are tried as ideas.
+ */
+export async function moveFeedItemsToFolder(
+  userId: string,
+  ids: string[],
+  folderId: string | null,
+): Promise<MoveLinksResult> {
+  // Throws FolderNotFoundError before anything is written.
+  const links = await moveLinksToFolder(userId, ids, folderId);
+  if (links.notFound.length === 0) return links;
+  const ideas = await moveIdeasToFolder(userId, links.notFound, folderId);
+  const ideaIds = new Set(ideas.map((idea) => idea.id));
+  const movedById = new Map(
+    [...links.moved, ...ideas].map((entry) => [entry.id, entry]),
+  );
+  return {
+    // Request order, as for links alone.
+    moved: ids.flatMap((id) => {
+      const entry = movedById.get(id);
+      return entry ? [entry] : [];
+    }),
+    notFound: links.notFound.filter((id) => !ideaIds.has(id)),
+  };
+}
+
+export async function deleteFeedItemsForUser(
+  userId: string,
+  ids: string[],
+): Promise<number> {
+  const linkRows = await prisma.link.findMany({
+    where: { id: { in: ids }, userId },
+    select: { id: true },
+  });
+  const linkIds = new Set(linkRows.map((row) => row.id));
+  const [links, ideas] = await Promise.all([
+    linkIds.size > 0 ? deleteLinksForUser(userId, [...linkIds]) : 0,
+    deleteIdeasForUser(
+      userId,
+      ids.filter((id) => !linkIds.has(id)),
+    ),
+  ]);
+  return links + ideas;
+}
+
+/**
+ * The folder page's "Add to" search: links and ideas outside `notInFolderId`
+ * matching `query`, newest first, up to `limit`. Each source supplies its own
+ * top `limit`, so the merged top `limit` is exact.
+ */
+export async function searchFeedNotInFolder(
+  userId: string,
+  opts: { query: string; notInFolderId: string; limit: number },
+): Promise<{ items: FeedItem[]; hasMore: boolean }> {
+  const limit = Math.min(Math.max(Math.trunc(opts.limit), 1), MAX_LINK_SEARCH_RESULTS);
+  // Also checks the folder is the user's (FolderNotFoundError).
+  const linkPage = await searchLinksForUser(userId, { ...opts, limit });
+  const ideas = await listIdeasPage(userId, {
+    limit: limit + 1,
+    notInFolderId: opts.notInFolderId,
+    query: opts.query,
+  });
+  const merged: FeedItem[] = [
+    ...linkPage.links.map((link) => ({ kind: "link" as const, link })),
+    ...ideas.map((idea) => ({ kind: "idea" as const, idea })),
+  ].sort(compareFeed);
+  return {
+    items: merged.slice(0, limit),
+    hasMore: linkPage.hasMore || ideas.length > limit || merged.length > limit,
+  };
 }
