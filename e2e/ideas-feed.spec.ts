@@ -317,14 +317,16 @@ test.describe("Ideas in the feed, on a phone", () => {
   // The New idea button is for touch screens.
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("New idea on a folder page files the idea there", async ({ page, seed }) => {
+  test("New idea from the + menu on a folder page files the idea there", async ({ page, seed }) => {
     const reading = await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
 
+    // Desktop: the header's + menu (the round button is for touch screens).
     await page.goto("/folders/reading");
-    const button = page.getByRole("link", { name: "New idea" });
-    await expect(button).toHaveAttribute("href", `/ideas/new?folder=${reading}`);
-    await waitForHydration(page, '[data-cy="new-idea-button"]');
-    await button.click();
+    await waitForHydration(page, 'button[aria-label="Add"]');
+    await page.getByRole("button", { name: "Add" }).click();
+    const item = page.getByRole("menuitem", { name: "New idea" });
+    await expect(item).toHaveAttribute("href", `/ideas/new?folder=${reading}`);
+    await item.click();
     await expect(page).toHaveURL(new RegExp(`/ideas/new\\?folder=${reading}$`));
     const editor = page.locator('[role="textbox"][aria-label="Idea"]');
     await expect(editor).toBeVisible();

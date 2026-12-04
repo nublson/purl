@@ -41,11 +41,11 @@ export function HomeSkeleton() {
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <Skeleton className="h-3.5 w-40" />
       </div>
-      {/* Touch screens: the New idea button's place beside the field. */}
+      {/* The New idea button's place beside the field. */}
       {ideasEnabled ? (
         <div
           aria-hidden
-          className={cn(NEW_IDEA_BUTTON_SPOT, "hidden bg-foreground pointer-coarse:block")}
+          className={cn(NEW_IDEA_BUTTON_SPOT, "bg-foreground")}
         />
       ) : null}
     </div>

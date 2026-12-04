@@ -5,6 +5,7 @@ import {
   ideaPath,
   isIdeasPath,
   isStaleNewIdeaShell,
+  newIdeaPath,
 } from "@/lib/ideas-path";
 
 describe("isIdeasPath", () => {
@@ -41,5 +42,16 @@ describe("ideaDocumentTitle / ideaHeading", () => {
     expect(ideaHeading(null)).toBe("Untitled idea");
     expect(ideaDocumentTitle("Plan")).toBe("Plan · Purl");
     expect(ideaDocumentTitle(null)).toBe("Untitled idea · Purl");
+  });
+});
+
+describe("newIdeaPath", () => {
+  it("is /ideas/new without a folder", () => {
+    expect(newIdeaPath()).toBe("/ideas/new");
+    expect(newIdeaPath(null)).toBe("/ideas/new");
+  });
+
+  it("files the idea in the given folder", () => {
+    expect(newIdeaPath("cm1 a&b")).toBe("/ideas/new?folder=cm1%20a%26b");
   });
 });

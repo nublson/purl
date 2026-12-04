@@ -16,6 +16,16 @@ export function ideaPath(id: string): string {
 /** Where a new idea is written until its first save. */
 export const NEW_IDEA_PATH = `${IDEAS_PATH}/new`;
 
+/** The `N` shortcut that starts a new idea (Home and folder pages). */
+export const NEW_IDEA_SHORTCUT = "N";
+
+/** A new idea, filed in `folderId` when it's given (a folder page's). */
+export function newIdeaPath(folderId?: string | null): string {
+  return folderId
+    ? `${NEW_IDEA_PATH}?folder=${encodeURIComponent(folderId)}`
+    : NEW_IDEA_PATH;
+}
+
 /**
  * The first save moves `/ideas/new` to `/ideas/<id>` with `replaceState`, but
  * Next's router keeps the `new` segment for that history entry: Back onto it

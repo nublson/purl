@@ -1,13 +1,23 @@
 "use client";
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
-import { useCurrentFolder } from "@/hooks/use-folders";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { useCurrentFolder, useFolders } from "@/hooks/use-folders";
 import { addLinksPopover, ADD_LINKS_SHORTCUT } from "@/lib/add-links-popover";
+import { newIdeaPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
 import { isApplePlatform } from "@/lib/platform";
-import { Chrome, Export5, Plus } from "reicon-react";
-import { useEffect, useId, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { Chrome, Export5, FolderPlus, Lightbulb, Plus } from "reicon-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AddLinksPopover } from "./add-links-popover";
+import { DialogFolderForm } from "./dialog-folder-form";
 import { DropdownWrapper } from "./dropdown-wrapper";
 import { Button } from "./ui/button";
 import {
@@ -37,15 +47,26 @@ function safeHttpsUrl(value: string | undefined) {
 }
 
 /**
- * The header's + menu, for pointers that hover (desktop): teaches
- * paste-anywhere and links the apps and extensions. Nothing else: saving,
+ * The header's + menu, for pointers that hover (desktop): headed by the
+ * paste-anywhere hint, then New idea (with Ideas on; filed in the folder on
+ * a folder page), New folder and the apps and extensions. Nothing else: saving,
  * uploading and adding links have their own ways in (paste, drop, `U`, the
- * search field, `A`). On a folder page `A` opens `AddLinksPopover` under
+ * search field, `A`). Touch screens start ideas from `NewIdeaButton`. On a folder page `A` opens `AddLinksPopover` under
  * the + button.
  */
 export function HeaderAddMenu() {
   const currentFolder = useCurrentFolder();
   const isDemo = useIsDemo();
+  const { ideasEnabled } = useCurrentUser();
+  const canStartIdea = ideasEnabled && !isDemo;
+  const { folders, max } = useFolders();
+  const atFolderCap = folders.length >= max;
+  const folderCapHintId = useId();
+  // New folder opens its dialog once the menu has closed, and the dialog
+  // hands focus back to the + button when it closes.
+  const wantsNewFolder = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
   const hintId = useId();
   // The server can't know the platform: Ctrl+V until hydrated.
   const pasteKeys = useSyncExternalStore(
@@ -76,6 +97,7 @@ export function HeaderAddMenu() {
   // which screen readers skip while moving between the menu's items.
   const trigger = (
     <Button
+      ref={triggerRef}
       aria-label="Add"
       aria-describedby={hintId}
       variant="ghost"
@@ -86,9 +108,9 @@ export function HeaderAddMenu() {
     </Button>
   );
 
-  // Without the extension's link the menu would hold no items, only the
-  // hint: a tooltip instead.
-  const menu = !CHROME_EXTENSION_URL ? (
+  // In the demo without the extension's link the menu would hold no items,
+  // only the hint: a tooltip instead.
+  const menu = isDemo && !CHROME_EXTENSION_URL ? (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
@@ -97,7 +119,16 @@ export function HeaderAddMenu() {
       </TooltipContent>
     </Tooltip>
   ) : (
-    <DropdownWrapper align="end" className="w-64" trigger={trigger}>
+    <DropdownWrapper
+      align="end"
+      className="w-64"
+      trigger={trigger}
+      onCloseAutoFocus={() => {
+        if (!wantsNewFolder.current) return;
+        wantsNewFolder.current = false;
+        setNewFolderOpen(true);
+      }}
+    >
       <DropdownMenuLabel className="flex flex-col gap-1 px-2 py-1.5">
         <span className="text-sm font-medium text-foreground">
           Paste to save
@@ -107,28 +138,80 @@ export function HeaderAddMenu() {
           link.
         </span>
       </DropdownMenuLabel>
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Apps & Extensions</DropdownMenuLabel>
-        <DropdownMenuItem asChild>
-          <a
-            href={CHROME_EXTENSION_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Chrome />
-            Chrome Extension
-            <span className="sr-only">(opens in new tab)</span>
-            <Export5 className="ml-auto text-muted-foreground" />
-          </a>
-        </DropdownMenuItem>
-      </DropdownMenuGroup>
+      {!isDemo && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            {canStartIdea && (
+              <DropdownMenuItem asChild>
+                <Link
+                  href={newIdeaPath(currentFolder?.id)}
+                  data-cy="menu-new-idea"
+                >
+                  <Lightbulb />
+                  New idea
+                </Link>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              disabled={atFolderCap}
+              aria-describedby={atFolderCap ? folderCapHintId : undefined}
+              data-cy="menu-new-folder"
+              onSelect={() => {
+                wantsNewFolder.current = true;
+              }}
+            >
+              <FolderPlus />
+              New folder
+            </DropdownMenuItem>
+            {atFolderCap && (
+              <p
+                id={folderCapHintId}
+                className="px-2 pb-1.5 text-xs text-muted-foreground"
+              >
+                You’ve reached {max} folders. Delete one to add another.
+              </p>
+            )}
+          </DropdownMenuGroup>
+        </>
+      )}
+      {CHROME_EXTENSION_URL && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Apps & Extensions</DropdownMenuLabel>
+            <DropdownMenuItem asChild>
+              <a
+                href={CHROME_EXTENSION_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Chrome />
+                Chrome Extension
+                <span className="sr-only">(opens in new tab)</span>
+                <Export5 className="ml-auto text-muted-foreground" />
+              </a>
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </>
+      )}
     </DropdownWrapper>
   );
   const hint = (
     <span id={hintId} hidden>
       Press {pasteKeys} anywhere on this page to save a link.
     </span>
+  );
+  const newFolderDialog = isDemo ? null : (
+    <DialogFolderForm
+      mode="create"
+      open={newFolderOpen}
+      onOpenChange={setNewFolderOpen}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        triggerRef.current?.focus();
+      }}
+    />
   );
 
   // On a folder page, "Add links" opens under the + button.
@@ -137,12 +220,14 @@ export function HeaderAddMenu() {
       <div className="inline-flex">
         {menu}
         {hint}
+        {newFolderDialog}
       </div>
     </AddLinksPopover>
   ) : (
     <>
       {menu}
       {hint}
+      {newFolderDialog}
     </>
   );
 }
