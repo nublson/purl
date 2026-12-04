@@ -52,6 +52,16 @@ export type FolderSummary = {
   ideaCount: number;
 };
 
+/** A folder as v1 and MCP report it: links only, without `ideaCount`. */
+export type LinksOnlyFolder = Omit<FolderSummary, "ideaCount">;
+
+/** Strips `ideaCount` for the links-only surfaces (v1 folder routes, MCP folder tools). */
+export function toLinksOnlyFolder(folder: FolderSummary): LinksOnlyFolder {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { ideaCount, ...rest } = folder;
+  return rest;
+}
+
 /** Thrown when a folder id/slug doesn't resolve to one owned by the given user. Routes map this to 404. */
 export class FolderNotFoundError extends Error {
   readonly name = "FolderNotFoundError";

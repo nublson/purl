@@ -62,6 +62,11 @@ vi.mock("@/lib/folders", () => ({
   FolderDescriptionError: MockFolderDescriptionError,
   FolderUpdateEmptyError: MockFolderUpdateEmptyError,
   FolderLimitError: MockFolderLimitError,
+  toLinksOnlyFolder: (folder: { ideaCount?: number }) => {
+    const rest = { ...folder };
+    delete rest.ideaCount;
+    return rest;
+  },
 }));
 
 const mockBroadcast = vi.fn();
@@ -774,6 +779,15 @@ describe("listFoldersTool", () => {
     const result = await listFoldersTool("user-1");
     expect(mockListFoldersForUser).toHaveBeenCalledWith("user-1");
     expect(parse(result)).toEqual(folders);
+  });
+
+  it("leaves ideaCount out: MCP folders are links-only", async () => {
+    mockListFoldersForUser.mockResolvedValue([
+      { id: "f1", name: "Reading", slug: "reading", emoji: "🦪", linkCount: 3, ideaCount: 2 },
+    ]);
+    const [folder] = parse(await listFoldersTool("user-1")) as Record<string, unknown>[];
+    expect(folder).toMatchObject({ id: "f1", linkCount: 3 });
+    expect(folder).not.toHaveProperty("ideaCount");
   });
 });
 

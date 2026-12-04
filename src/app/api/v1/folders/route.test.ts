@@ -66,6 +66,16 @@ describe("GET /api/v1/folders", () => {
     expect(mockListFoldersForUser).toHaveBeenCalledWith("user-1");
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
+
+  it("leaves ideaCount out: v1 folders are links-only", async () => {
+    mockGetSessionUser.mockResolvedValue({ id: "user-1" });
+    mockListFoldersForUser.mockResolvedValue([
+      { id: "f1", name: "Reading", slug: "reading", emoji: "🦪", linkCount: 3, ideaCount: 2 },
+    ]);
+    const [folder] = await (await GET(getRequest())).json();
+    expect(folder).toMatchObject({ id: "f1", linkCount: 3 });
+    expect(folder).not.toHaveProperty("ideaCount");
+  });
 });
 
 describe("POST /api/v1/folders", () => {
