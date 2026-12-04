@@ -1,6 +1,7 @@
 import { LimitError } from "@/lib/entitlements";
 import { FolderNotFoundError } from "@/lib/folders";
 import { getFeedPage } from "@/lib/feed";
+import { ideasEnabledFor } from "@/lib/ideas-access";
 import { createLink, UnauthorizedError } from "@/lib/links";
 import prisma from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -50,7 +51,7 @@ export async function OPTIONS(request: NextRequest) {
  * Session-authenticated list for the /home infinite scroll and reloads.
  * `limit` (1..MAX_SAVED_LINKS, default one page), `cursor` (ISO createdAt of
  * the last loaded link), `folderId`, and `q` (search: title, domain, URL or description,
- * case-insensitive). Returns date-grouped feed items (links and ideas) plus the user's total link count.
+ * case-insensitive). Returns date-grouped feed items (links, plus ideas when Ideas is on for the user) and the user's total link count.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -73,7 +74,13 @@ export async function GET(request: NextRequest) {
     // `total` is the user's overall saved-link count (the Usage meter),
     // whatever `folderId` or `query` filter the page.
     const [page, total] = await Promise.all([
-      getFeedPage(user.id, { limit, cursor, folderId, query }),
+      getFeedPage(user.id, {
+        includeIdeas: ideasEnabledFor(user.id),
+        limit,
+        cursor,
+        folderId,
+        query,
+      }),
       prisma.link.count({ where: { userId: user.id } }),
     ]);
     return NextResponse.json({

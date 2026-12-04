@@ -197,6 +197,7 @@ describe("createFolder", () => {
       isPublic: false,
       position: 0,
       linkCount: 0,
+      ideaCount: 0,
     });
     expect(prisma.folder.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -290,6 +291,7 @@ describe("createFolder", () => {
       isPublic: false,
       position: 1,
       linkCount: 0,
+      ideaCount: 0,
     });
     expect(order).toEqual([
       "lock:SELECT pg_advisory_xact_lock(hashtext(?)):user-1",
@@ -415,17 +417,34 @@ describe("createFolder position", () => {
 describe("listFoldersForUser", () => {
   beforeEach(resetMocks);
 
-  it("counts links and ideas in linkCount", async () => {
+  it("counts links in linkCount and ideas in ideaCount when Ideas is on", async () => {
+    vi.stubEnv("IDEAS_USER_IDS", "user-1");
     vi.mocked(prisma.folder.findMany).mockResolvedValue([
       { id: "a", name: "A", slug: "a", position: 1, _count: { links: 2, ideas: 1 } },
     ] as never);
     const folders = await listFoldersForUser("user-1");
-    expect(folders[0].linkCount).toBe(3);
+    expect(folders[0]).toMatchObject({ linkCount: 2, ideaCount: 1 });
     expect(prisma.folder.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         include: { _count: { select: { links: true, ideas: true } } },
       }),
     );
+    vi.unstubAllEnvs();
+  });
+
+  it("doesn't count ideas when Ideas is off", async () => {
+    vi.stubEnv("IDEAS_USER_IDS", "someone-else");
+    vi.mocked(prisma.folder.findMany).mockResolvedValue([
+      { id: "a", name: "A", slug: "a", position: 1, _count: { links: 2 } },
+    ] as never);
+    const folders = await listFoldersForUser("user-1");
+    expect(folders[0]).toMatchObject({ linkCount: 2, ideaCount: 0 });
+    expect(prisma.folder.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: { _count: { select: { links: true, ideas: false } } },
+      }),
+    );
+    vi.unstubAllEnvs();
   });
 
   it("orders by position then name in the database", async () => {
@@ -554,6 +573,7 @@ describe("updateFolder", () => {
       isPublic: false,
       position: 0,
       linkCount: 3,
+      ideaCount: 0,
     });
     expect(prisma.folder.findFirst).toHaveBeenNthCalledWith(2, {
       where: {
@@ -694,6 +714,7 @@ describe("updateFolder", () => {
       isPublic: false,
       position: 0,
       linkCount: 2,
+      ideaCount: 0,
     });
     expect(prisma.folder.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "folder-1" }, data: { emoji: "📚" } }),
@@ -1064,13 +1085,16 @@ describe("deleteFolder", () => {
     expect(result).toEqual({ deletedLinks: 5, deletedIdeas: 0 });
   });
 
-  it("deletes the folder's ideas when withLinks", async () => {
+  it("deletes the folder's ideas with withLinks and withIdeas", async () => {
     vi.mocked(prisma.folder.findFirst).mockResolvedValue(owned as never);
     vi.mocked(prisma.link.deleteMany).mockResolvedValue({ count: 0 } as never);
     vi.mocked(prisma.idea.deleteMany).mockResolvedValue({ count: 2 } as never);
     vi.mocked(prisma.folder.delete).mockResolvedValue({} as never);
 
-    const result = await deleteFolder("user-1", "folder-1", { withLinks: true });
+    const result = await deleteFolder("user-1", "folder-1", {
+      withLinks: true,
+      withIdeas: true,
+    });
 
     expect(result).toEqual({ deletedLinks: 0, deletedIdeas: 2 });
     expect(prisma.idea.deleteMany).toHaveBeenCalledWith({
@@ -1082,6 +1106,17 @@ describe("deleteFolder", () => {
     vi.mocked(prisma.folder.findFirst).mockResolvedValue(owned as never);
     vi.mocked(prisma.folder.delete).mockResolvedValue({} as never);
     await deleteFolder("user-1", "folder-1", { withLinks: false });
+    expect(prisma.idea.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps the folder's ideas (unfiled) with withLinks alone, as v1 and MCP do", async () => {
+    vi.mocked(prisma.folder.findFirst).mockResolvedValue(owned as never);
+    vi.mocked(prisma.link.deleteMany).mockResolvedValue({ count: 3 } as never);
+    vi.mocked(prisma.folder.delete).mockResolvedValue({} as never);
+
+    const result = await deleteFolder("user-1", "folder-1", { withLinks: true });
+
+    expect(result).toEqual({ deletedLinks: 3, deletedIdeas: 0 });
     expect(prisma.idea.deleteMany).not.toHaveBeenCalled();
   });
 
@@ -1195,6 +1230,7 @@ describe("listFoldersForUser summaries", () => {
       isPublic: false,
       position: 2,
       linkCount: 0,
+      ideaCount: 0,
     });
     // A stored emoji wins over the default.
     expect(result[0].emoji).toBe("🍎");
@@ -1228,6 +1264,7 @@ describe("getFolderBySlug", () => {
       isPublic: false,
       position: 0,
       linkCount: 4,
+      ideaCount: 0,
     });
   });
 });
@@ -1241,7 +1278,7 @@ describe("getFolderById", () => {
     expect(result).toBeNull();
     expect(prisma.folder.findFirst).toHaveBeenCalledWith({
       where: { id: "f-1", userId: "user-1" },
-      include: { _count: { select: { links: true, ideas: true } } },
+      include: { _count: { select: { links: true, ideas: false } } },
     });
   });
 
@@ -1263,6 +1300,7 @@ describe("getFolderById", () => {
       isPublic: false,
       position: 0,
       linkCount: 4,
+      ideaCount: 0,
     });
   });
 });

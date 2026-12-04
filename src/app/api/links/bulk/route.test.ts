@@ -45,7 +45,9 @@ describe("PATCH /api/links/bulk", () => {
     const res = await route.PATCH(request("PATCH", { ids: ["l1", "l2"], folderId: "f1" }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(result);
-    expect(mockMoveLinksToFolder).toHaveBeenCalledWith("user-1", ["l1", "l2"], "f1");
+    expect(mockMoveLinksToFolder).toHaveBeenCalledWith("user-1", ["l1", "l2"], "f1", {
+      includeIdeas: false,
+    });
     expect(mockBroadcast).toHaveBeenCalledWith("user-1", null);
   });
 
@@ -58,8 +60,13 @@ describe("PATCH /api/links/bulk", () => {
       notFound: [],
     };
     mockMoveLinksToFolder.mockResolvedValue(result);
+    vi.stubEnv("IDEAS_USER_IDS", "user-1");
     const res = await route.PATCH(request("PATCH", { ids: ["l1", "i1"], folderId: "f1" }));
     expect(await res.json()).toEqual(result);
+    expect(mockMoveLinksToFolder).toHaveBeenCalledWith("user-1", ["l1", "i1"], "f1", {
+      includeIdeas: true,
+    });
+    vi.unstubAllEnvs();
     expect(mockBroadcast).toHaveBeenCalledTimes(1);
   });
 
@@ -128,16 +135,22 @@ describe("DELETE /api/links/bulk", () => {
     const res = await route.DELETE(request("DELETE", { ids: ["l1", "l2", "l1"] }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ deleted: 2 });
-    expect(mockDeleteLinksForUser).toHaveBeenCalledWith("user-1", ["l1", "l2"]);
+    expect(mockDeleteLinksForUser).toHaveBeenCalledWith("user-1", ["l1", "l2"], {
+      includeIdeas: false,
+    });
     expect(mockBroadcast).toHaveBeenCalledTimes(1);
   });
 
   it("deletes links and ideas (a foreign id is skipped) and broadcasts once", async () => {
+    vi.stubEnv("IDEAS_USER_IDS", "user-1");
     mockDeleteLinksForUser.mockResolvedValue(2);
     const res = await route.DELETE(request("DELETE", { ids: ["l1", "i1", "foreign"] }));
     expect(await res.json()).toEqual({ deleted: 2 });
-    expect(mockDeleteLinksForUser).toHaveBeenCalledWith("user-1", ["l1", "i1", "foreign"]);
+    expect(mockDeleteLinksForUser).toHaveBeenCalledWith("user-1", ["l1", "i1", "foreign"], {
+      includeIdeas: true,
+    });
     expect(mockBroadcast).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 
   it("returns 400 for bad ids and 401 without a session", async () => {

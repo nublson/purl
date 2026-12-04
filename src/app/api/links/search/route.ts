@@ -1,5 +1,6 @@
 import { FolderNotFoundError } from "@/lib/folders";
 import { searchFeedNotInFolder } from "@/lib/feed";
+import { ideasEnabledFor } from "@/lib/ideas-access";
 import { searchLinksForUser } from "@/lib/links";
 import { serializeLink } from "@/lib/serialize-link";
 import { getSessionUser } from "@/lib/session";
@@ -13,7 +14,7 @@ const DEFAULT_LIMIT = 50;
  * description, case-insensitive; blank lists everything), `notInFolderId` (leave out that
  * folder's links), `limit`. Newest first. Responds `{ links, hasMore }`.
  * With `notInFolderId` and `include=ideas` (the search field's Add section)
- * it also searches ideas outside the folder and responds `{ items, hasMore }`
+ * it also searches ideas outside the folder (when Ideas is on for the user) and responds `{ items, hasMore }`
  * (links and ideas as feed items); without it (the Add links popover) it
  * stays links-only.
  */
@@ -33,6 +34,7 @@ export async function GET(request: NextRequest) {
         query: params.get("q") ?? "",
         notInFolderId,
         limit,
+        includeIdeas: ideasEnabledFor(user.id),
       });
       return NextResponse.json({
         items: found.items.map((item) =>

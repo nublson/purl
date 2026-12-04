@@ -56,6 +56,7 @@ describe("GET /api/links/search", () => {
       query: "react",
       notInFolderId: "f1",
       limit: 20,
+      includeIdeas: false,
     });
   });
 

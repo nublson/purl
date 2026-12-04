@@ -40,6 +40,7 @@ function folder(overrides: Partial<FolderSummary> = {}): FolderSummary {
     isPublic: false,
     position: 1,
     linkCount: 1,
+    ideaCount: 0,
     ...overrides,
   };
 }

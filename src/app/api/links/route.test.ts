@@ -984,6 +984,7 @@ describe("GET /api/links", () => {
   });
 
   it("returns feed groups with ideas", async () => {
+    vi.stubEnv("IDEAS_USER_IDS", MOCK_SESSION.user.id);
     vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
     vi.mocked(prisma.link.findMany).mockResolvedValue([MOCK_LINK] as never);
     vi.mocked(prisma.idea.findMany).mockResolvedValue([
@@ -1005,6 +1006,22 @@ describe("GET /api/links", () => {
     expect(items.map((i: { kind: string }) => i.kind)).toEqual(["idea", "link"]);
     expect(items[0].idea).toMatchObject({ id: "idea-1", title: "Plan" });
     expect(body.total).toBe(1);
+    vi.unstubAllEnvs();
+  });
+
+  it("lists links only, without querying ideas, when Ideas is off", async () => {
+    vi.stubEnv("IDEAS_USER_IDS", "someone-else");
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([MOCK_LINK] as never);
+    vi.mocked(prisma.link.count).mockResolvedValue(1 as never);
+
+    const res = await GET(getRequest());
+    const body = await res.json();
+
+    const items = body.groups.flatMap((g: { items: unknown[] }) => g.items);
+    expect(items.map((i: { kind: string }) => i.kind)).toEqual(["link"]);
+    expect(prisma.idea.findMany).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 
   it("returns 401 when not authenticated", async () => {

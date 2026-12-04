@@ -14,6 +14,17 @@ export function formatFolderLabel(folder: { emoji: string; name: string }): stri
   return `${folder.emoji} ${folder.name}`;
 }
 
+/**
+ * What a folder holds as the app counts it: its links and ideas
+ * (`ideaCount` is 0 when Ideas is off). v1 and MCP report `linkCount` alone.
+ */
+export function folderItemCount(folder: {
+  linkCount: number;
+  ideaCount?: number;
+}): number {
+  return folder.linkCount + (folder.ideaCount ?? 0);
+}
+
 /** "1 link", "0 links", "3 links". */
 export function formatLinkCount(count: number): string {
   return `${count} ${count === 1 ? "link" : "links"}`;

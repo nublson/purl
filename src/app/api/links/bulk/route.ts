@@ -1,6 +1,7 @@
 import { parseBulkDeleteBody, parseBulkMoveBody } from "@/lib/bulk-links";
 import { FolderNotFoundError } from "@/lib/folders";
 import { deleteFeedItemsForUser, moveFeedItemsToFolder } from "@/lib/feed";
+import { ideasEnabledFor } from "@/lib/ideas-access";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { LINKS_ORIGIN_HEADER, parseLinksOrigin } from "@/lib/realtime-constants";
 import { getSessionUser } from "@/lib/session";
@@ -15,7 +16,7 @@ async function readJson(request: NextRequest): Promise<unknown> {
 }
 
 /**
- * Moves many links and ideas at once: `{ ids, folderId }` (`folderId: null` takes them
+ * Moves many links and ideas (ideas only when Ideas is on) at once: `{ ids, folderId }` (`folderId: null` takes them
  * out of their folders). Responds `{ moved: [{ id, previousFolderId }],
  * notFound: [id] }`; ids that aren't yours are reported, not an error.
  */
@@ -38,7 +39,9 @@ export async function PATCH(request: NextRequest) {
   }
 
   try {
-    const result = await moveFeedItemsToFolder(user.id, parsed.ids, parsed.folderId);
+    const result = await moveFeedItemsToFolder(user.id, parsed.ids, parsed.folderId, {
+      includeIdeas: ideasEnabledFor(user.id),
+    });
     if (result.moved.length > 0) {
       broadcastLinksChanged(
         user.id,
@@ -54,7 +57,7 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-/** Deletes many links and ideas at once: `{ ids }`. Responds `{ deleted: number }`. */
+/** Deletes many links and ideas (ideas only when Ideas is on) at once: `{ ids }`. Responds `{ deleted: number }`. */
 export async function DELETE(request: NextRequest) {
   const body = await readJson(request);
   if (body === undefined) {
@@ -73,7 +76,9 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const deleted = await deleteFeedItemsForUser(user.id, parsed.ids);
+  const deleted = await deleteFeedItemsForUser(user.id, parsed.ids, {
+    includeIdeas: ideasEnabledFor(user.id),
+  });
   if (deleted > 0) {
     broadcastLinksChanged(
       user.id,

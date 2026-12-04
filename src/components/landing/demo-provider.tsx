@@ -35,6 +35,7 @@ export function DemoProvider({
         isPublic: true,
         position: i + 1,
         linkCount: f.linkCount,
+        ideaCount: 0,
       })),
     [data.folders],
   );

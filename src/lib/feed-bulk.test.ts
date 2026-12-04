@@ -50,7 +50,9 @@ describe("moveFeedItemsToFolder", () => {
       notFound: ["i1", "foreign"],
     });
     tx.$queryRaw.mockResolvedValue([{ id: "i1", folderId: "f0" }]);
-    const result = await moveFeedItemsToFolder("u1", ["i1", "l1", "foreign"], "f1");
+    const result = await moveFeedItemsToFolder("u1", ["i1", "l1", "foreign"], "f1", {
+      includeIdeas: true,
+    });
     expect(result).toEqual({
       moved: [
         { id: "i1", previousFolderId: "f0" },
@@ -66,7 +68,22 @@ describe("moveFeedItemsToFolder", () => {
       moved: [{ id: "l1", previousFolderId: null }],
       notFound: [],
     });
-    await moveFeedItemsToFolder("u1", ["l1"], null);
+    await moveFeedItemsToFolder("u1", ["l1"], null, { includeIdeas: true });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("tries ids as links only when Ideas is off", async () => {
+    vi.mocked(moveLinksToFolder).mockResolvedValue({
+      moved: [{ id: "l1", previousFolderId: null }],
+      notFound: ["i1"],
+    });
+    const result = await moveFeedItemsToFolder("u1", ["l1", "i1"], "f1", {
+      includeIdeas: false,
+    });
+    expect(result).toEqual({
+      moved: [{ id: "l1", previousFolderId: null }],
+      notFound: ["i1"],
+    });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
@@ -76,11 +93,24 @@ describe("deleteFeedItemsForUser", () => {
     vi.mocked(prisma.link.findMany).mockResolvedValue([{ id: "l1" }] as never);
     vi.mocked(deleteLinksForUser).mockResolvedValue(1);
     vi.mocked(prisma.idea.deleteMany).mockResolvedValue({ count: 1 } as never);
-    const n = await deleteFeedItemsForUser("u1", ["l1", "i1", "foreign"]);
+    const n = await deleteFeedItemsForUser("u1", ["l1", "i1", "foreign"], {
+      includeIdeas: true,
+    });
     expect(n).toBe(2);
     expect(deleteLinksForUser).toHaveBeenCalledWith("u1", ["l1"]);
     expect(prisma.idea.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ["i1", "foreign"] }, userId: "u1" },
     });
+  });
+
+  it("deletes links only when Ideas is off", async () => {
+    vi.mocked(deleteLinksForUser).mockResolvedValue(1);
+    const n = await deleteFeedItemsForUser("u1", ["l1", "i1"], {
+      includeIdeas: false,
+    });
+    expect(n).toBe(1);
+    expect(deleteLinksForUser).toHaveBeenCalledWith("u1", ["l1", "i1"]);
+    expect(prisma.link.findMany).not.toHaveBeenCalled();
+    expect(prisma.idea.deleteMany).not.toHaveBeenCalled();
   });
 });

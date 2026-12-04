@@ -13,6 +13,7 @@ import {
   matchFolderShortcut,
 } from "@/lib/folder-shortcuts";
 import { useDemoFolderSelect, useIsDemo } from "@/contexts/demo-mode-context";
+import { folderItemCount } from "@/lib/folder-display";
 import { useIdeaPageFolderId } from "@/lib/idea-page-folder";
 import { isIdeasPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
@@ -298,7 +299,7 @@ export function FolderSelectDropdown() {
                 />
               ) : null}
             </span>
-            <RowLabel name={folder.name} count={folder.linkCount} />
+            <RowLabel name={folder.name} count={folderItemCount(folder)} />
             <CurrentMark
               active={active}
               shortcut={shortcut}
@@ -492,7 +493,7 @@ export function FolderSelectDropdown() {
                     onSelect={() => demoSelectFolder(folder.id)}
                   >
                     <FolderEmoji emoji={folder.emoji} />
-                    <RowLabel name={folder.name} count={folder.linkCount} />
+                    <RowLabel name={folder.name} count={folderItemCount(folder)} />
                     <CurrentMark
                       active={active}
                       shortcut={folderShortcutKey(index)}

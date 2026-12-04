@@ -187,6 +187,7 @@ describe("registerPurlResources", () => {
     isPublic: false,
     position: 1,
     linkCount: 2,
+    ideaCount: 0,
   };
   const folderB = {
     ...folderA,
@@ -380,6 +381,7 @@ describe("registerPurlResources through a real server", () => {
     isPublic: false,
     position: 1,
     linkCount: 0,
+    ideaCount: 0,
   });
 
   beforeEach(() => {

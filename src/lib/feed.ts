@@ -14,6 +14,11 @@ import prisma from "@/lib/prisma";
 import { feedItemId, feedSortAt, type FeedItem } from "@/utils/feed";
 
 export type FeedPageOptions = {
+  /**
+   * Whether ideas join the feed: `ideasEnabledFor(userId)`. When false the
+   * ideas query never runs and the feed is links only.
+   */
+  includeIdeas: boolean;
   limit: number;
   cursor?: string | null;
   folderId?: string;
@@ -38,7 +43,7 @@ export async function getFeedPage(
   userId: string,
   opts: FeedPageOptions,
 ): Promise<{ items: FeedItem[]; nextCursor: string | null }> {
-  const { limit, cursor = null, folderId, query } = opts;
+  const { includeIdeas, limit, cursor = null, folderId, query } = opts;
   const [linkPage, ideas] = await Promise.all([
     listLinksForUser(userId, {
       limit: limit + 1,
@@ -47,7 +52,9 @@ export async function getFeedPage(
       folderId,
       query,
     }),
-    listIdeasPage(userId, { limit: limit + 1, cursor, folderId, query }),
+    includeIdeas
+      ? listIdeasPage(userId, { limit: limit + 1, cursor, folderId, query })
+      : [],
   ]);
   const merged: FeedItem[] = [
     ...linkPage.links.map((row) => ({
@@ -65,20 +72,25 @@ export async function getFeedPage(
   return { items, nextCursor };
 }
 
+/** `includeIdeas` is `ideasEnabledFor(userId)`: false tries every id as a link only. */
+export type FeedBulkOptions = { includeIdeas: boolean };
+
 /**
  * Bulk writes for the app's selection bar, which selects links and ideas
  * alike. Ids found among the user's links go through the links-only
  * `moveLinksToFolder` / `deleteLinksForUser` (which v1 and MCP keep using
- * directly, so they never touch ideas); only the rest are tried as ideas.
+ * directly, so they never touch ideas); only the rest are tried as ideas,
+ * and only with `includeIdeas`.
  */
 export async function moveFeedItemsToFolder(
   userId: string,
   ids: string[],
   folderId: string | null,
+  { includeIdeas }: FeedBulkOptions,
 ): Promise<MoveLinksResult> {
   // Throws FolderNotFoundError before anything is written.
   const links = await moveLinksToFolder(userId, ids, folderId);
-  if (links.notFound.length === 0) return links;
+  if (!includeIdeas || links.notFound.length === 0) return links;
   const ideas = await moveIdeasToFolder(userId, links.notFound, folderId);
   const ideaIds = new Set(ideas.map((idea) => idea.id));
   const movedById = new Map(
@@ -97,7 +109,9 @@ export async function moveFeedItemsToFolder(
 export async function deleteFeedItemsForUser(
   userId: string,
   ids: string[],
+  { includeIdeas }: FeedBulkOptions,
 ): Promise<number> {
+  if (!includeIdeas) return deleteLinksForUser(userId, ids);
   const linkRows = await prisma.link.findMany({
     where: { id: { in: ids }, userId },
     select: { id: true },
@@ -120,16 +134,25 @@ export async function deleteFeedItemsForUser(
  */
 export async function searchFeedNotInFolder(
   userId: string,
-  opts: { query: string; notInFolderId: string; limit: number },
+  opts: {
+    query: string;
+    notInFolderId: string;
+    limit: number;
+    /** `ideasEnabledFor(userId)`; false searches links only (no ideas query). */
+    includeIdeas: boolean;
+  },
 ): Promise<{ items: FeedItem[]; hasMore: boolean }> {
-  const limit = Math.min(Math.max(Math.trunc(opts.limit), 1), MAX_LINK_SEARCH_RESULTS);
+  const { includeIdeas, ...search } = opts;
+  const limit = Math.min(Math.max(Math.trunc(search.limit), 1), MAX_LINK_SEARCH_RESULTS);
   // Also checks the folder is the user's (FolderNotFoundError).
-  const linkPage = await searchLinksForUser(userId, { ...opts, limit });
-  const ideas = await listIdeasPage(userId, {
-    limit: limit + 1,
-    notInFolderId: opts.notInFolderId,
-    query: opts.query,
-  });
+  const linkPage = await searchLinksForUser(userId, { ...search, limit });
+  const ideas = includeIdeas
+    ? await listIdeasPage(userId, {
+        limit: limit + 1,
+        notInFolderId: search.notInFolderId,
+        query: search.query,
+      })
+    : [];
   const merged: FeedItem[] = [
     ...linkPage.links.map((link) => ({ kind: "link" as const, link })),
     ...ideas.map((idea) => ({ kind: "idea" as const, idea })),

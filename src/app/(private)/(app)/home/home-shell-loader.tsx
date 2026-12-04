@@ -1,6 +1,7 @@
 import { HomeShell } from "@/components/home-shell";
 import { HOME_LINKS_PAGE_SIZE } from "@/lib/limits";
 import { getFeedPage } from "@/lib/feed";
+import { ideasEnabledFor } from "@/lib/ideas-access";
 import { UnauthorizedError } from "@/lib/links";
 import { getSessionUser } from "@/lib/session";
 import { getRequestTimeZone } from "@/lib/time-zone";
@@ -13,6 +14,7 @@ export async function HomeShellLoader() {
   ]);
   if (!user) throw new UnauthorizedError();
   const { items, nextCursor } = await getFeedPage(user.id, {
+    includeIdeas: ideasEnabledFor(user.id),
     limit: HOME_LINKS_PAGE_SIZE,
   });
   return (

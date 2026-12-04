@@ -42,6 +42,7 @@ const folder: FolderSummary = {
   isPublic: false,
   position: 1,
   linkCount: 1,
+  ideaCount: 0,
 };
 const folderLink: ResourceLink = {
   url: "https://example.com/a",

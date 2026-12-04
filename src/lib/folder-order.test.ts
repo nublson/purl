@@ -13,6 +13,7 @@ function folder(id: string, name: string, position: number): FolderSummary {
     isPublic: false,
     position,
     linkCount: 0,
+    ideaCount: 0,
   };
 }
 
