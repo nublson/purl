@@ -23,8 +23,8 @@ import {
   formatBulkMoveMessage,
   pluralizeNoun,
   type ItemNoun,
+  formatFolderDeletedMessage,
   formatFolderLabel,
-  formatLinkCount,
 } from "@/lib/folder-display";
 import { announceLinksMoved } from "@/lib/leaving-links";
 import { MAX_FOLDERS } from "@/lib/limits";
@@ -128,7 +128,7 @@ export function useFolderActions(): {
   deleteFolder: (
     id: string,
     opts: { withLinks: boolean },
-  ) => Promise<ActionResult<{ deletedLinks: number }>>;
+  ) => Promise<ActionResult<{ deletedLinks: number; deletedIdeas?: number }>>;
   moveLink: (
     linkId: string,
     folderId: string | null,
@@ -219,7 +219,7 @@ export function useFolderActions(): {
     async (
       id: string,
       opts: { withLinks: boolean },
-    ): Promise<ActionResult<{ deletedLinks: number }>> => {
+    ): Promise<ActionResult<{ deletedLinks: number; deletedIdeas?: number }>> => {
       const result = await removeFolder(id, opts.withLinks);
       if (result.ok) {
         // Patch locally before the /home redirect below, for the same
@@ -234,10 +234,13 @@ export function useFolderActions(): {
         }
         // Deleted uploads free storage (Settings → Usage).
         if (result.data.deletedLinks > 0) requestUsageRefresh();
+        // Counts its ideas too ("Folder and 4 items deleted"); Home's
+        // total above is links only.
         toast.success(
-          result.data.deletedLinks > 0
-            ? `Folder and ${formatLinkCount(result.data.deletedLinks)} deleted`
-            : "Folder deleted",
+          formatFolderDeletedMessage(
+            result.data.deletedLinks,
+            result.data.deletedIdeas ?? 0,
+          ),
         );
         notifyLinksChanged();
         if (currentFolder?.id === id) {

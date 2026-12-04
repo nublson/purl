@@ -1000,7 +1000,10 @@ describe("folder description", () => {
 });
 
 describe("deleteFolder", () => {
-  beforeEach(resetMocks);
+  beforeEach(() => {
+    resetMocks();
+    vi.mocked(prisma.idea.deleteMany).mockResolvedValue({ count: 0 } as never);
+  });
 
   const owned = {
     id: "folder-1",
@@ -1058,16 +1061,18 @@ describe("deleteFolder", () => {
     expect(prisma.folder.delete).toHaveBeenCalledWith({
       where: { id: "folder-1" },
     });
-    expect(result).toEqual({ deletedLinks: 5 });
+    expect(result).toEqual({ deletedLinks: 5, deletedIdeas: 0 });
   });
 
   it("deletes the folder's ideas when withLinks", async () => {
     vi.mocked(prisma.folder.findFirst).mockResolvedValue(owned as never);
     vi.mocked(prisma.link.deleteMany).mockResolvedValue({ count: 0 } as never);
+    vi.mocked(prisma.idea.deleteMany).mockResolvedValue({ count: 2 } as never);
     vi.mocked(prisma.folder.delete).mockResolvedValue({} as never);
 
-    await deleteFolder("user-1", "folder-1", { withLinks: true });
+    const result = await deleteFolder("user-1", "folder-1", { withLinks: true });
 
+    expect(result).toEqual({ deletedLinks: 0, deletedIdeas: 2 });
     expect(prisma.idea.deleteMany).toHaveBeenCalledWith({
       where: { userId: "user-1", folderId: "folder-1" },
     });
@@ -1112,7 +1117,7 @@ describe("deleteFolder", () => {
 
     const result = await deleteFolder("user-1", "folder-1", { withLinks: true });
 
-    expect(result).toEqual({ deletedLinks: 1 });
+    expect(result).toEqual({ deletedLinks: 1, deletedIdeas: 0 });
     expect(prisma.link.findMany).toHaveBeenCalledWith({
       where: { userId: "user-1", folderId: "folder-1", fileKey: { not: null } },
       select: { url: true, fileKey: true, thumbnail: true },
@@ -1139,7 +1144,7 @@ describe("deleteFolder", () => {
     const result = await deleteFolder("user-1", "folder-1", {
       withLinks: false,
     });
-    expect(result).toEqual({ deletedLinks: 0 });
+    expect(result).toEqual({ deletedLinks: 0, deletedIdeas: 0 });
     expect(prisma.folder.delete).toHaveBeenCalledWith({
       where: { id: "folder-1" },
     });

@@ -5,6 +5,7 @@ vi.mock("@/lib/prisma", () => ({ default: {} }));
 const {
   DEFAULT_FOLDER_EMOJI,
   MAX_FOLDER_DESCRIPTION_LENGTH,
+  formatFolderDeletedMessage,
   formatFolderLabel,
   formatLinkCount,
   formatBulkMoveMessage,
@@ -105,5 +106,16 @@ describe("formatItemCount / pluralizeNoun", () => {
         noun: "item",
       }),
     ).toBe("Moved 2 items to 📚 Reading");
+  });
+});
+
+describe("formatFolderDeletedMessage", () => {
+  it("names what went with the folder", () => {
+    expect(formatFolderDeletedMessage(0, 0)).toBe("Folder deleted");
+    expect(formatFolderDeletedMessage(1, 0)).toBe("Folder and 1 link deleted");
+    expect(formatFolderDeletedMessage(3, 0)).toBe("Folder and 3 links deleted");
+    expect(formatFolderDeletedMessage(0, 1)).toBe("Folder and 1 idea deleted");
+    expect(formatFolderDeletedMessage(0, 2)).toBe("Folder and 2 ideas deleted");
+    expect(formatFolderDeletedMessage(3, 1)).toBe("Folder and 4 items deleted");
   });
 });

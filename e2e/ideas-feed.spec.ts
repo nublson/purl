@@ -10,6 +10,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const rows = (page: Page) =>
   page.locator('[data-cy="link-item"], [data-cy="idea-row"]');
 
+const searchField = (page: Page) =>
+  page.getByRole("searchbox", { name: "Search your links or paste a link to save" });
+
 async function openHome(page: Page) {
   await page.goto("/home");
   await waitForHydration(page, '[data-cy="link-item"], [data-cy="idea-row"]');
@@ -232,5 +235,122 @@ test.describe("Ideas in the feed", () => {
   test("/ideas redirects to /home", async ({ page }) => {
     await page.goto("/ideas");
     await expect(page).toHaveURL(/\/home$/);
+  });
+
+  test("search on Home finds an idea by a word in its body", async ({ page, seed }) => {
+    await seed.link({ url: "https://example.com/unrelated", title: "Unrelated link" });
+    await seed.idea({ text: "Weekend plan\nBuy a kayak paddle before Saturday." });
+    await seed.idea({ text: "Other thought\nNothing about boats." });
+
+    await openHome(page);
+    await expect(rows(page)).toHaveCount(3);
+    await searchField(page).fill("kayak");
+    // Only the idea whose body has the word, not its title.
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toHaveAttribute("data-cy", "idea-row");
+    await expect(rows(page).first()).toContainText("Weekend plan");
+  });
+
+  test("a folder page lists its ideas, and its Add section adds an idea from elsewhere", async ({
+    page,
+    seed,
+  }) => {
+    const reading = await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
+    await seed.idea({ text: "Filed idea\nabout books", folderId: reading });
+    await seed.link({ url: "https://example.com/filed", title: "Filed link", folderId: reading });
+    await seed.idea({ text: "Loose idea\nabout books too" });
+
+    await page.goto("/folders/reading");
+    await waitForHydration(page, '[data-cy="idea-row"]');
+    // Its own links and ideas, not the unfiled idea.
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page.locator('[data-cy="idea-row"]')).toContainText("Filed idea");
+
+    // A search lists the unfiled idea under "Add to 📚 Reading".
+    await searchField(page).fill("books");
+    const section = page.locator('[data-cy="omnibox-add-section"]');
+    await expect(section.getByRole("heading")).toHaveText(/Add to\s*.*Reading/);
+    const addRows = page.locator('[data-cy="omnibox-add-row"]');
+    await expect(addRows).toHaveCount(1);
+    await expect(addRows).toContainText("Loose idea");
+    await expect(addRows).toContainText("Idea · edited");
+
+    // Adding it moves it in at once, with Undo; without Undo it stays.
+    await page.getByRole("button", { name: "Add Loose idea to Reading" }).click();
+    await expect(addRows).toHaveCount(0);
+    await expect(page.locator('[data-cy="idea-row"]')).toHaveCount(2);
+    await expect(page.getByText("Moved 1 idea to 📚 Reading")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(addRows).toHaveCount(1);
+    await expect(page.locator('[data-cy="idea-row"]')).toHaveCount(1);
+
+    const moved = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/api/links/bulk") && res.request().method() === "PATCH",
+    );
+    await page.getByRole("button", { name: "Add Loose idea to Reading" }).click();
+    await moved;
+    await page.goto("/folders/reading");
+    await expect(page.locator('[data-cy="idea-row"]')).toHaveCount(2);
+    await expect(page.locator('[data-cy="idea-row"]').filter({ hasText: "Loose idea" })).toHaveCount(1);
+  });
+
+  test("an idea page's folder menu reads its folder", async ({ page, seed }) => {
+    const reading = await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
+    const filed = await seed.idea({ text: "Filed idea", folderId: reading });
+    const loose = await seed.idea({ text: "Loose idea" });
+
+    await page.goto(`/ideas/${filed}`);
+    await expect(page.getByRole("button", { name: "Folder: Reading" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Folder: Ideas" })).toHaveCount(0);
+
+    await page.goto(`/ideas/${loose}`);
+    await expect(page.getByRole("button", { name: "Folder: Home" })).toBeVisible();
+
+    // A new idea started from a folder reads as that folder too.
+    await page.goto(`/ideas/new?folder=${reading}`);
+    await expect(page.getByRole("button", { name: "Folder: Reading" })).toBeVisible();
+  });
+});
+
+test.describe("Ideas in the feed, on a phone", () => {
+  // The New idea button is for touch screens.
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("New idea on a folder page files the idea there", async ({ page, seed }) => {
+    const reading = await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
+
+    await page.goto("/folders/reading");
+    const button = page.getByRole("link", { name: "New idea" });
+    await expect(button).toHaveAttribute("href", `/ideas/new?folder=${reading}`);
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await button.click();
+    await expect(page).toHaveURL(new RegExp(`/ideas/new\\?folder=${reading}$`));
+    const editor = page.locator('[role="textbox"][aria-label="Idea"]');
+    await expect(editor).toBeVisible();
+    await editor.click();
+    await page.keyboard.type("Started in Reading");
+    await expect(page).toHaveURL(/\/ideas\/(?!new)[^/?#]+$/);
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    const res = await page.request.get(`/api/ideas/${id}`);
+    expect(((await res.json()) as { idea: { folderId: string | null } }).idea.folderId).toBe(
+      reading,
+    );
+
+    await page.goto("/folders/reading");
+    await expect(page.locator('[data-cy="idea-row"]')).toContainText("Started in Reading");
+  });
+
+  test("a ?folder= that isn't one of yours starts the idea unfiled", async ({ page }) => {
+    await page.goto("/ideas/new?folder=not-a-folder");
+    await expect(page.getByRole("button", { name: "Folder: Home" })).toBeVisible();
+    const editor = page.locator('[role="textbox"][aria-label="Idea"]');
+    await expect(editor).toBeVisible();
+    await editor.click();
+    await page.keyboard.type("Unfiled after all");
+    await expect(page).toHaveURL(/\/ideas\/(?!new)[^/?#]+$/);
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    const res = await page.request.get(`/api/ideas/${id}`);
+    expect(((await res.json()) as { idea: { folderId: string | null } }).idea.folderId).toBeNull();
   });
 });

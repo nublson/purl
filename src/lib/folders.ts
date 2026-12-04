@@ -553,18 +553,19 @@ export async function updateFolder(
   }
 }
 
-/** Deletes a folder owned by `userId`. With `withLinks`, its links are deleted too (in the same transaction, their uploaded files after it commits); otherwise they're kept (and un-foldered via the DB's `SetNull`). */
+/** Deletes a folder owned by `userId`. With `withLinks`, its links and ideas are deleted too (in the same transaction, uploaded files after it commits); otherwise they're kept (and un-foldered via the DB's `SetNull`). `deletedIdeas` is for the app only: v1 and MCP stay links-only and report `deletedLinks` alone. */
 export async function deleteFolder(
   userId: string,
   id: string,
   opts: { withLinks: boolean },
-): Promise<{ deletedLinks: number }> {
+): Promise<{ deletedLinks: number; deletedIdeas: number }> {
   // The per-user lock (as in createFolder/reorderFolders) so a reorder
   // can't check this folder, then find it gone when it writes.
-  const { deletedLinks, uploads } = await prisma.$transaction(async (tx) => {
+  const { deletedLinks, deletedIdeas, uploads } = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
     await assertFolderOwned(userId, id, tx);
     let deletedLinks = 0;
+    let deletedIdeas = 0;
     let uploads: BlobOwningRow[] = [];
     if (opts.withLinks) {
       uploads = await tx.link.findMany({
@@ -574,12 +575,14 @@ export async function deleteFolder(
       ({ count: deletedLinks } = await tx.link.deleteMany({
         where: { userId, folderId: id },
       }));
-      await tx.idea.deleteMany({ where: { userId, folderId: id } });
+      ({ count: deletedIdeas } = await tx.idea.deleteMany({
+        where: { userId, folderId: id },
+      }));
     }
     await tx.folder.delete({ where: { id } });
-    return { deletedLinks, uploads };
+    return { deletedLinks, deletedIdeas, uploads };
   });
   // Only once the rows are gone for good: a rolled-back delete keeps its files.
   if (opts.withLinks) await deleteBlobsFor(userId, uploads);
-  return { deletedLinks };
+  return { deletedLinks, deletedIdeas };
 }

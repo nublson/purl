@@ -41,13 +41,13 @@ describe("GET /api/links/search", () => {
     expect(mockSearchFeed).not.toHaveBeenCalled();
   });
 
-  it("with notInFolderId returns links and ideas outside the folder as items", async () => {
+  it("with notInFolderId and include=ideas returns links and ideas outside the folder as items", async () => {
     const idea = { id: "i1", title: "T", snippet: "", folderId: null, updatedAt: "2026-12-01T00:00:00.000Z" };
     mockSearchFeed.mockResolvedValue({
       items: [{ kind: "link", link: { id: "l1" } }, { kind: "idea", idea }],
       hasMore: false,
     });
-    const res = await get("?q=react&notInFolderId=f1&limit=20");
+    const res = await get("?q=react&notInFolderId=f1&limit=20&include=ideas");
     expect(await res.json()).toEqual({
       items: [{ kind: "link", link: { id: "l1" } }, { kind: "idea", idea }],
       hasMore: false,
@@ -57,6 +57,17 @@ describe("GET /api/links/search", () => {
       notInFolderId: "f1",
       limit: 20,
     });
+  });
+
+  it("with notInFolderId alone stays links-only (the Add links popover)", async () => {
+    const res = await get("?q=react&notInFolderId=f1&limit=10");
+    expect(await res.json()).toEqual({ links: [{ id: "l1" }], hasMore: true });
+    expect(mockSearch).toHaveBeenCalledWith("user-1", {
+      query: "react",
+      notInFolderId: "f1",
+      limit: 10,
+    });
+    expect(mockSearchFeed).not.toHaveBeenCalled();
   });
 
   it("defaults to everything, 50 at a time, and ignores a bad limit", async () => {
@@ -73,6 +84,9 @@ describe("GET /api/links/search", () => {
     expect((await get("")).status).toBe(401);
 
     mockSearchFeed.mockRejectedValueOnce(new MockFolderNotFoundError());
+    expect((await get("?notInFolderId=nope&include=ideas")).status).toBe(404);
+
+    mockSearch.mockRejectedValueOnce(new MockFolderNotFoundError());
     expect((await get("?notInFolderId=nope")).status).toBe(404);
   });
 });

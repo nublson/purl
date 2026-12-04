@@ -242,11 +242,12 @@ export async function deleteFolderTool(
   deleteLinks = false,
 ): Promise<ToolResult> {
   try {
-    const result = await deleteFolder(userId, folderId, {
+    // Link tools stay links-only: ideas deleted with it aren't reported.
+    const { deletedLinks } = await deleteFolder(userId, folderId, {
       withLinks: deleteLinks,
     });
     broadcastLinksChanged(userId);
-    return jsonContent(result);
+    return jsonContent({ deletedLinks });
   } catch (e) {
     const content = folderErrorContent(e);
     if (content) return content;

@@ -380,15 +380,18 @@ export function HomeShell({
   const alreadySaved =
     saveUrl !== null &&
     feedLinks(groups).some((link) => isSameLinkUrl(link.url, saveUrl));
-  // A folder's search also finds your other links, to add here. A URL in
-  // the field is the Save row's (saving it files it here).
+  // A folder's search also finds your other links and ideas, to add here.
+  // A URL in the field is the Save row's (saving it files it here).
   const otherResults = useOmniboxAddResults(folderId, searchQuery);
-  const addLinks = useMemo(
+  const addItems = useMemo(
     () =>
       saveUrl
-        ? otherResults.links.filter((link) => !isSameLinkUrl(link.url, saveUrl))
-        : otherResults.links,
-    [otherResults.links, saveUrl],
+        ? otherResults.items.filter(
+            (item) =>
+              item.kind !== "link" || !isSameLinkUrl(item.link.url, saveUrl),
+          )
+        : otherResults.items,
+    [otherResults.items, saveUrl],
   );
 
   // A search on its way (typing, its debounce, the list's reload and, in a
@@ -404,7 +407,7 @@ export function HomeShell({
     query: loadedQuery,
     groups: initialGroups,
     nextCursor: initialNextCursor,
-    addLinks,
+    addItems,
     addHasMore: otherResults.hasMore,
   }));
   if (
@@ -412,20 +415,20 @@ export function HomeShell({
     (settled.query !== loadedQuery ||
       settled.groups !== groups ||
       settled.nextCursor !== nextCursor ||
-      settled.addLinks !== addLinks ||
+      settled.addItems !== addItems ||
       settled.addHasMore !== otherResults.hasMore)
   ) {
     setSettled({
       query: loadedQuery,
       groups,
       nextCursor,
-      addLinks,
+      addItems,
       addHasMore: otherResults.hasMore,
     });
   }
   const addResults = useMemo(
-    () => ({ ...otherResults, links: settled.addLinks, hasMore: settled.addHasMore }),
-    [otherResults, settled.addLinks, settled.addHasMore],
+    () => ({ ...otherResults, items: settled.addItems, hasMore: settled.addHasMore }),
+    [otherResults, settled.addItems, settled.addHasMore],
   );
 
   // The first search from the whole list has nothing relevant to keep on
@@ -469,24 +472,31 @@ export function HomeShell({
     "transition-opacity duration-150 ease-out motion-reduce:transition-none",
     pending && !skeletonShown ? "opacity-60 delay-150" : "delay-0",
   );
-  // A link added from the Add section joins this folder's results at once,
+  // A link or idea added from the Add section joins this folder's results at once,
   // under its day (as the server will list it), gliding there from its row
   // in the section while everything it displaces slides into place (FLIP:
   // positions recorded here, played once that render is on screen). The
   // reload that follows the move confirms it; a failed move takes it out.
   const onAddingFromSearch = useCallback(
-    (link: Link) => {
+    (item: FeedItem) => {
       glide();
+      const id = feedItemId(item);
       // A reload already on its way predates this: its list mustn't drop
-      // the link again (the move's own reload replaces it).
+      // the item again (the move's own reload replaces it).
       reloadSeq.current++;
+      // Filed here now. A move isn't an edit: an idea keeps its updatedAt,
+      // so it lands under the same day the server will list it.
+      const filed: FeedItem =
+        item.kind === "link"
+          ? { kind: "link", link: { ...item.link, folderId: folderId ?? null } }
+          : { kind: "idea", idea: { ...item.idea, folderId: folderId ?? null } };
       setGroups((current) =>
         groupFeedByDate(
           [
             ...current.flatMap((group) =>
-              group.items.filter((other) => feedItemId(other) !== link.id),
+              group.items.filter((other) => feedItemId(other) !== id),
             ),
-            { kind: "link", link: { ...link, folderId: folderId ?? null } },
+            filed,
           ],
           { timeZone: groupsTimeZone },
         ),
@@ -502,7 +512,7 @@ export function HomeShell({
           current
             .map((group) => ({
               ...group,
-              items: group.items.filter((other) => feedItemId(other) !== link.id),
+              items: group.items.filter((other) => feedItemId(other) !== id),
             }))
             .filter((group) => group.items.length > 0),
         );
@@ -1078,7 +1088,7 @@ export function HomeShell({
         // A URL that matches nothing: the Save row above is the answer.
         // In a folder, so are your other links that match (below).
         (shownQuery && settledOffersSave) ||
-        (folderId && shownQuery && addResults.links.length > 0) ? null : (
+        (folderId && shownQuery && addResults.items.length > 0) ? null : (
           <div className={dimClass}>
             <LinkGroupEmpty
               inFolder={Boolean(folderId)}

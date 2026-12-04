@@ -73,3 +73,23 @@ export function formatBulkMoveMessage({
   if (source) return `Removed ${links} from ${formatFolderLabel(source)}`;
   return `Removed ${links} from their folders`;
 }
+
+/**
+ * Toast copy for a folder deleted with its contents: "Folder and 3 links
+ * deleted", "Folder and 1 idea deleted", "Folder and 4 items deleted" (both
+ * kinds), or "Folder deleted" when it held nothing.
+ */
+export function formatFolderDeletedMessage(
+  deletedLinks: number,
+  deletedIdeas: number,
+): string {
+  const count = deletedLinks + deletedIdeas;
+  if (count === 0) return "Folder deleted";
+  const noun: ItemNoun =
+    deletedLinks > 0 && deletedIdeas > 0
+      ? "item"
+      : deletedIdeas > 0
+        ? "idea"
+        : "link";
+  return `Folder and ${formatItemCount(count, noun)} deleted`;
+}

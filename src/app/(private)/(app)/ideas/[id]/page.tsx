@@ -46,6 +46,7 @@ export default async function IdeaByIdPage({
         idea={{ content: idea.content, updatedAt: idea.updatedAt }}
         links={links}
         heading={ideaHeading(idea.title)}
+        folderId={idea.folderId}
       />
     </div>
   );

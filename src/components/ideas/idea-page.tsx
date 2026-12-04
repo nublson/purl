@@ -4,6 +4,7 @@ import {
   IdeaEditorLazy,
   type IdeaEditorHandle,
 } from "@/components/ideas/idea-editor-lazy";
+import { useFolders } from "@/hooks/use-folders";
 import { useIdeaAutosave } from "@/hooks/use-idea-autosave";
 import { useReturnRefresh } from "@/hooks/use-return-refresh";
 import { useStrayFileDropGuard } from "@/hooks/use-stray-file-drop-guard";
@@ -16,6 +17,7 @@ import {
   shouldAdoptServer,
 } from "@/lib/idea-draft";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
+import { setIdeaPageFolderId } from "@/lib/idea-page-folder";
 import {
   ideaDocumentTitle,
   ideaHeading,
@@ -29,7 +31,14 @@ import {
   type IdeaDoc,
   type MentionLink,
 } from "@/lib/ideas-shared";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 type ServerIdea = { content: IdeaDoc; updatedAt: number };
 
@@ -42,9 +51,18 @@ export type IdeaPageProps = {
   links: MentionLink[];
   /** The page's visually hidden `h1`: the idea's title, or "New idea". */
   heading: string;
+  /**
+   * The folder the saved idea is filed in; on `/ideas/new`, the `?folder=`
+   * it was started from (a folder page's New idea), unchecked: only one of
+   * the user's folders is kept (`useFolders()`), anything else starts it
+   * unfiled.
+   */
+  folderId: string | null;
 };
 
-type IdeaDocumentProps = Omit<IdeaPageProps, "heading"> & {
+type IdeaDocumentProps = Omit<IdeaPageProps, "heading" | "folderId"> & {
+  /** A new idea's folder, sent with its create. */
+  newFolderId: string | null;
   /** The idea was created: its title as stored. */
   onTitle(title: string | null): void;
 };
@@ -57,7 +75,11 @@ const noSubscription = () => () => {};
  * instance serves one idea, and creating a new one keeps it mounted (the
  * URL moves to `/ideas/<id>` with `history.replaceState`).
  */
-export function IdeaPage({ heading: initialHeading, ...props }: IdeaPageProps) {
+export function IdeaPage({
+  heading: initialHeading,
+  folderId: givenFolderId,
+  ...props
+}: IdeaPageProps) {
   // The draft lives in this device's storage: read it on the client only,
   // after hydration (the server renders the editor's placeholder).
   const hydrated = useSyncExternalStore(
@@ -66,6 +88,23 @@ export function IdeaPage({ heading: initialHeading, ...props }: IdeaPageProps) {
     () => false,
   );
   const [heading, setHeading] = useState(initialHeading);
+  const { folders } = useFolders();
+  // A new idea's `?folder=` is only taken if it's one of the user's
+  // folders (no request: the list is already here), so a stale or foreign
+  // id never fails the create. Decided once: a folder deleted later is the
+  // saver's to handle (it retries unfiled on a 404).
+  const [folderId] = useState(() =>
+    props.ideaId === null &&
+    givenFolderId !== null &&
+    !folders.some((folder) => folder.id === givenFolderId)
+      ? null
+      : givenFolderId,
+  );
+  // The header's folder menu shows this idea's folder (else Home).
+  useLayoutEffect(() => {
+    setIdeaPageFolderId(folderId);
+    return () => setIdeaPageFolderId(null);
+  }, [folderId]);
   useStrayFileDropGuard();
   // Created in place: the URL already moved; the tab title and the heading
   // follow, as the idea's own page would have them.
@@ -77,7 +116,11 @@ export function IdeaPage({ heading: initialHeading, ...props }: IdeaPageProps) {
     <>
       <h1 className="sr-only">{heading}</h1>
       {hydrated ? (
-        <IdeaShell {...props} onTitle={onTitle} />
+        <IdeaShell
+          {...props}
+          newFolderId={props.ideaId === null ? folderId : null}
+          onTitle={onTitle}
+        />
       ) : (
         <div className="min-h-40" aria-hidden />
       )}
@@ -106,6 +149,7 @@ function IdeaDocument({
   ideaId,
   idea,
   links: initialLinks,
+  newFolderId,
   onTitle,
 }: IdeaDocumentProps) {
   const [start] = useState(() => {
@@ -134,6 +178,7 @@ function IdeaDocument({
   const { schedule, hasUnsaved, baseUpdatedAt, adopt } = useIdeaAutosave({
     ideaId,
     clientId: start.clientId,
+    folderId: newFolderId,
     initialUpdatedAt: idea?.updatedAt ?? null,
     onCreated,
   });

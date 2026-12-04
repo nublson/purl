@@ -13,6 +13,7 @@ import {
   matchFolderShortcut,
 } from "@/lib/folder-shortcuts";
 import { useDemoFolderSelect, useIsDemo } from "@/contexts/demo-mode-context";
+import { useIdeaPageFolderId } from "@/lib/idea-page-folder";
 import { isIdeasPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,6 @@ import {
 } from "./ui/dropdown-menu";
 
 const HOME_EMOJI = "🏠";
-const IDEAS_EMOJI = "💡";
 
 // Motion's drag, for reordering folders: its own chunk, loaded on demand.
 const loadReorderableRows = () =>
@@ -59,7 +59,8 @@ type FolderDialog =
   | { kind: "delete"; folder: FolderSummary };
 
 /**
- * Header folder switcher: shows where you are (Home or the current folder),
+ * Header folder switcher: shows where you are (Home or the current folder;
+ * on an idea's page, the idea's folder, else Home),
  * links to every folder (in the user's order), and opens the New / Edit /
  * Delete folder dialogs. Digit keys switch folders anywhere in the app
  * (1 = Home, then 2–9 and 0 for the first nine folders in menu order); each
@@ -75,6 +76,7 @@ export function FolderSelectDropdown() {
   const pathname = usePathname();
   const onHome = pathname === "/home";
   const onIdeas = isIdeasPath(pathname);
+  const ideaFolderId = useIdeaPageFolderId();
   const atCap = folders.length >= max;
   const capHintId = React.useId();
   const router = useRouter();
@@ -353,10 +355,12 @@ export function FolderSelectDropdown() {
     );
   };
 
-  const label = onIdeas ? "Ideas" : (currentFolder?.name ?? "Home");
-  const triggerEmoji = onIdeas
-    ? IDEAS_EMOJI
-    : (currentFolder?.emoji ?? HOME_EMOJI);
+  // An idea's page reads as where the idea is filed (Home when unfiled).
+  const shownFolder = onIdeas
+    ? (folders.find((folder) => folder.id === ideaFolderId) ?? null)
+    : currentFolder;
+  const label = shownFolder?.name ?? "Home";
+  const triggerEmoji = shownFolder?.emoji ?? HOME_EMOJI;
 
   return (
     <>

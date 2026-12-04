@@ -23,6 +23,14 @@ export type IdeaSaverOptions = {
    * repeated create returns the same idea.
    */
   clientId?: string | null;
+  /**
+   * For a new idea: the folder to file it in (started on a folder page).
+   * Sent with the create (every POST, retries included); never with a
+   * PATCH. If the server answers 404 (the folder is gone, or isn't the
+   * user's), it's dropped and the create goes again, unfiled: the text
+   * matters more than where it's filed.
+   */
+  folderId?: string | null;
   baseUpdatedAt: number | null;
   /** `title`: the created idea's title as the server stored it. */
   onCreated(id: string, title: string | null): void;
@@ -59,6 +67,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
   const now = opts.now ?? Date.now;
   let id = opts.ideaId;
   const clientId = opts.clientId ?? null;
+  let folderId = opts.folderId ?? null;
   let base = opts.baseUpdatedAt;
   let latest: IdeaDoc | null = null;
   let version = 0;
@@ -90,7 +99,13 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     keepalive: boolean,
   ): Promise<Response> {
     const body = JSON.stringify(
-      !targetId && clientId ? { content, clientId } : { content },
+      targetId
+        ? { content }
+        : {
+            content,
+            ...(clientId ? { clientId } : {}),
+            ...(folderId ? { folderId } : {}),
+          },
     );
     return opts.fetch(targetId ? `/api/ideas/${targetId}` : "/api/ideas", {
       method: targetId ? "PATCH" : "POST",
@@ -138,6 +153,11 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
         return;
       }
       keepalive = false;
+      if (!res.ok && res.status === 404 && !id && folderId) {
+        // The folder, not the idea: create it unfiled instead.
+        folderId = null;
+        continue;
+      }
       if (!res.ok) {
         fail(await failureMessage(res));
         return;

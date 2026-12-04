@@ -11,6 +11,8 @@ type Options = {
   ideaId: string | null;
   /** A new idea's draft nonce (see `IdeaSaverOptions.clientId`); null for a saved idea. */
   clientId: string | null;
+  /** A new idea's folder (see `IdeaSaverOptions.folderId`); null otherwise. */
+  folderId?: string | null;
   /** Server `updatedAt` the editor opened with; null for a new idea. */
   initialUpdatedAt: number | null;
   onCreated(id: string, title: string | null): void;
@@ -23,6 +25,7 @@ type Options = {
 export function useIdeaAutosave({
   ideaId,
   clientId,
+  folderId = null,
   initialUpdatedAt,
   onCreated,
 }: Options): {
@@ -39,7 +42,7 @@ export function useIdeaAutosave({
   const [status, setStatus] = useState<AutosaveStatus>("idle");
   const saverRef = useRef<IdeaSaver | null>(null);
   const onCreatedRef = useRef(onCreated);
-  const initial = useRef({ ideaId, clientId, initialUpdatedAt });
+  const initial = useRef({ ideaId, clientId, folderId, initialUpdatedAt });
 
   useEffect(() => {
     onCreatedRef.current = onCreated;
@@ -49,6 +52,7 @@ export function useIdeaAutosave({
     const saver = createIdeaSaver({
       ideaId: initial.current.ideaId,
       clientId: initial.current.clientId,
+      folderId: initial.current.folderId,
       baseUpdatedAt: initial.current.initialUpdatedAt,
       onCreated: (id, title) => onCreatedRef.current(id, title),
       onStatus: (s, message) => {

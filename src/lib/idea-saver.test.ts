@@ -269,6 +269,50 @@ describe("idea saver", () => {
     });
   });
 
+  describe("folderId (a new idea started on a folder page)", () => {
+    const body = (c: { call: Call }) => JSON.parse(c.call.body);
+
+    it("is sent with the create, never with a PATCH", async () => {
+      const { saver, calls } = setup({
+        ideaId: null,
+        baseUpdatedAt: null,
+        clientId: "c1",
+        folderId: "f1",
+      });
+      saver.schedule(doc("A"));
+      await tick();
+      expect(body(calls[0])).toEqual({
+        content: doc("A"),
+        clientId: "c1",
+        folderId: "f1",
+      });
+      saver.schedule(doc("AB"));
+      calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
+      await settle();
+      expect(calls[1].call.method).toBe("PATCH");
+      expect(body(calls[1])).toEqual({ content: doc("AB") });
+    });
+
+    it("a 404 (the folder is gone or not the user's) creates it unfiled", async () => {
+      const { saver, calls, onStatus, onCreated } = setup({
+        ideaId: null,
+        baseUpdatedAt: null,
+        clientId: "c1",
+        folderId: "gone",
+      });
+      saver.schedule(doc("A"));
+      await tick();
+      calls[0].resolve(res(404, { error: "Folder not found" }));
+      await settle();
+      expect(calls).toHaveLength(2);
+      expect(body(calls[1])).toEqual({ content: doc("A"), clientId: "c1" });
+      calls[1].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
+      await settle();
+      expect(onCreated).toHaveBeenCalledWith("n1", null);
+      expect(onStatus).not.toHaveBeenCalledWith("error", expect.anything());
+    });
+  });
+
   it("never POSTs an empty new idea", async () => {
     const { saver, calls, storage } = setup({ ideaId: null, baseUpdatedAt: null });
     saver.schedule({ type: "doc", content: [] });

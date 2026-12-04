@@ -76,11 +76,10 @@ test.describe("Ideas", () => {
     );
   });
 
-  test("New idea saves once there's text and the list shows it", async ({ page }) => {
-    await page.goto("/ideas");
-    await expect(page.getByText("No ideas yet.")).toBeVisible();
-    await page.getByRole("link", { name: "New idea" }).click();
-    await expect(page).toHaveURL(/\/ideas\/new$/);
+  test("New idea saves once there's text and Home lists it", async ({ page }) => {
+    await page.goto("/home");
+    await expect(page.getByText("Nothing here yet")).toBeVisible();
+    await page.goto("/ideas/new");
     await expect(editor(page)).toBeVisible();
     // Focused on mount: typing goes straight in.
     await expect(editor(page)).toBeFocused();
@@ -92,22 +91,19 @@ test.describe("Ideas", () => {
     await expect(page).toHaveTitle(/^Plan.* · Purl$/);
     await expect(page.locator("h1.sr-only")).toHaveText(/^Plan/);
 
-    // The list shows exactly this idea.
-    await page.goto("/ideas");
+    // Home shows exactly this idea, as a row that opens it.
+    await page.goto("/home");
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("Plan the onboarding");
-    await expect(rows(page)).toContainText(/Edited/);
-    await expect(rows(page).locator("a[data-idea-link]")).toHaveAttribute(
-      "href",
-      ideaUrlPath,
-    );
+    await expect(rows(page)).toContainText("Idea · edited");
+    await expect(rows(page).locator(`a[href="${ideaUrlPath}"]`)).toHaveCount(1);
 
     // Back lands on the saved idea, not on an empty New idea at its URL.
     await page.goBack();
     await expect(page).toHaveURL(IDEA_URL);
     expect(new URL(page.url()).pathname).toBe(ideaUrlPath);
     await expect(editor(page)).toContainText("Plan the onboarding");
-    await page.goto("/ideas");
+    await page.goto("/home");
     await expect(rows(page)).toHaveCount(1);
   });
 
@@ -194,7 +190,7 @@ test.describe("Ideas", () => {
     await expect(page).toHaveURL(IDEA_URL);
     await waitForSaved(page);
 
-    await page.goto("/ideas");
+    await page.goto("/home");
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("Metro thought");
   });
@@ -214,12 +210,12 @@ test.describe("Ideas", () => {
 
   test("leaving New idea without typing adds nothing", async ({ page }) => {
     await openNewIdea(page);
-    await page.goto("/ideas");
-    await expect(page.getByText("No ideas yet.")).toBeVisible();
+    await page.goto("/home");
+    await expect(page.getByText("Nothing here yet")).toBeVisible();
     await expect(rows(page)).toHaveCount(0);
   });
 
-  test("Delete idea removes the row and keeps the mentioned link", async ({
+  test("deleting an idea on Home keeps the link it mentions", async ({
     page,
     seed,
   }) => {
@@ -250,20 +246,23 @@ test.describe("Ideas", () => {
     });
     expect(created.status()).toBe(201);
 
-    await page.goto("/ideas");
-    await expect(rows(page)).toHaveCount(1);
-    const menu = page.getByRole("button", { name: /^Open menu for / });
-    await waitForHydration(page, 'button[aria-label^="Open menu for"]');
-    await rows(page).hover();
-    await menu.click();
-    await page.getByRole("menuitem", { name: "Delete idea" }).click();
-    const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Delete idea" }).click();
-    await expect(rows(page)).toHaveCount(0);
-    await expect(page.getByText("No ideas yet.")).toBeVisible();
-
     await page.goto("/home");
+    await expect(rows(page)).toHaveCount(1);
+    await waitForHydration(page, 'button[aria-label="Open idea menu"]');
+    await rows(page).hover();
+    await rows(page).getByRole("button", { name: "Open idea menu" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(page.getByText("Idea deleted")).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+    // The delete goes out when the toast closes (5s).
+    await page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/api/links/bulk") && res.request().method() === "DELETE",
+      { timeout: 10_000 },
+    );
+
+    await page.reload();
+    await expect(rows(page)).toHaveCount(0);
     await expect(page.locator('[data-cy="link-item"]')).toContainText("Kept link");
   });
 });

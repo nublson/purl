@@ -1,6 +1,7 @@
 "use client";
 
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useCurrentFolder } from "@/hooks/use-folders";
 import { NEW_IDEA_PATH } from "@/lib/ideas-path";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -10,14 +11,20 @@ import { NEW_IDEA_BUTTON_SPOT } from "./omnibox-shell";
 /**
  * Touch screens' quick way to start an idea: a round button at the search
  * field's start (the field makes room for it, `OMNIBOX_IDEA_ROOM`). Only
- * with Ideas on; pointers that hover have the header and folder menu.
+ * with Ideas on. On a folder page the new idea is filed in that folder
+ * (`/ideas/new?folder=<id>`).
  */
 export function NewIdeaButton() {
   const { ideasEnabled } = useCurrentUser();
+  const folder = useCurrentFolder();
   if (!ideasEnabled) return null;
   return (
     <Link
-      href={NEW_IDEA_PATH}
+      href={
+        folder
+          ? `${NEW_IDEA_PATH}?folder=${encodeURIComponent(folder.id)}`
+          : NEW_IDEA_PATH
+      }
       aria-label="New idea"
       data-cy="new-idea-button"
       className={cn(

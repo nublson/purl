@@ -82,9 +82,10 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const result = await deleteFolder(user.id, id, { withLinks });
+    // Links-only API: ideas deleted with the folder aren't reported.
+    const { deletedLinks } = await deleteFolder(user.id, id, { withLinks });
     broadcastLinksChanged(user.id);
-    return addCors(NextResponse.json(result));
+    return addCors(NextResponse.json({ deletedLinks }));
   } catch (e) {
     const mapped = mapFolderError(e);
     if (mapped) return addCors(mapped);

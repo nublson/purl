@@ -5,9 +5,15 @@ import { useLinksSyncState } from "@/hooks/use-links-sync";
 import type { FolderSummary } from "@/lib/folders";
 import { afterTap, haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-import { formatDomain } from "@/utils/formatter";
-import { parseJsonLinks, type Link } from "@/utils/links";
-import { ChevronDown, FolderMove } from "reicon-react";
+import { useNow } from "@/hooks/use-now";
+import { ideaHeading } from "@/lib/ideas-path";
+import {
+  feedItemId,
+  parseJsonFeedGroups,
+  type FeedItem,
+} from "@/utils/feed";
+import { formatDomain, formatIdeaMeta } from "@/utils/formatter";
+import { ChevronDown, FolderMove, Lightbulb } from "reicon-react";
 import * as React from "react";
 import { FolderEmoji } from "./folder-emoji";
 import { FolderTag } from "./folder-tag";
@@ -16,40 +22,44 @@ import { LinkIcon } from "./link-icon";
 import { Typography } from "./typography";
 import { buttonVariants } from "./ui/button";
 
-/** Links the section shows at first, and how many more each "Show more" adds. */
+/** Items the section shows at first, and how many more each "Show more" adds. */
 export const OMNIBOX_ADD_PAGE = 5;
 
 export type OmniboxAddResults = {
   /** Still fetching the first results for this search. */
   loading: boolean;
-  /** Matching links outside the folder, newest first (minus ones just added). */
-  links: Link[];
+  /**
+   * Matching links and ideas outside the folder, newest first (minus ones
+   * just added).
+   */
+  items: FeedItem[];
   hasMore: boolean;
   showMore: () => void;
   /** Hides `id` at once (it's being added); `undo` brings it back if that fails. */
   hide: (id: string) => { settle: () => void; undo: () => void };
   /**
-   * Shows `link` again at `index` at once (its add was undone), until a
+   * Shows `item` again at `index` at once (its add was undone), until a
    * fetch started after `settle` (the revert saved) lists it where it is.
    */
-  restore: (link: Link, index: number) => { settle: () => void };
+  restore: (item: FeedItem, index: number) => { settle: () => void };
 };
 
-type Restored = { key: string; link: Link; index: number; after: number | null };
+type Restored = { key: string; item: FeedItem; index: number; after: number | null };
 
 type Fetched = {
   key: string;
-  links: Link[];
+  items: FeedItem[];
   hasMore: boolean;
   /** Which fetch this was (see `hidden`). */
   seq: number;
 };
 
 /**
- * On a folder page with a search: your other links that match it (`GET
- * /api/links/search?notInFolderId=`, title/domain/URL), for the "Add to
- * folder" section under the folder's own results. Refetches when links
- * change anywhere (a link added here leaves the list; Undo brings it back).
+ * On a folder page with a search: your other links and ideas that match it
+ * (`GET /api/links/search?notInFolderId=&include=ideas`: a link's
+ * title/domain/URL, an idea's title/text), for the "Add to folder" section
+ * under the folder's own results. Refetches when links or ideas change
+ * anywhere (an item added here leaves the list; Undo brings it back).
  */
 export function useOmniboxAddResults(
   folderId: string | undefined,
@@ -62,12 +72,12 @@ export function useOmniboxAddResults(
   const count = limit.key === key ? limit.count : OMNIBOX_ADD_PAGE;
   const [fetched, setFetched] = React.useState<Fetched | null>(null);
   const seqRef = React.useRef(0);
-  // Links being added, by id: hidden until a fetch started after the move
+  // Items being added, by id: hidden until a fetch started after the move
   // was saved (`after`) shows where they are now. Null while it's saving.
   const [hidden, setHidden] = React.useState<ReadonlyMap<string, number | null>>(
     () => new Map(),
   );
-  // Links put back by Undo, by id, the same way round.
+  // Items put back by Undo, by id, the same way round.
   const [restored, setRestored] = React.useState<ReadonlyMap<string, Restored>>(
     () => new Map(),
   );
@@ -80,17 +90,16 @@ export function useOmniboxAddResults(
       q: query,
       notInFolderId: folderId,
       limit: String(count),
+      include: "ideas",
     });
     fetch(`/api/links/search?${params}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as {
-          links: Parameters<typeof parseJsonLinks>[0];
-          hasMore: boolean;
-        };
+        const body = (await res.json()) as { items: unknown; hasMore: boolean };
+        const [group] = parseJsonFeedGroups([{ label: "", items: body.items }]);
         setFetched({
           key: `${folderId}\n${query}`,
-          links: parseJsonLinks(body.links),
+          items: group?.items ?? [],
           hasMore: body.hasMore,
           seq,
         });
@@ -116,19 +125,22 @@ export function useOmniboxAddResults(
       .catch(() => {
         // An error reads as no results: the empty state stays the answer.
         if (controller.signal.aborted) return;
-        setFetched({ key: `${folderId}\n${query}`, links: [], hasMore: false, seq });
+        setFetched({ key: `${folderId}\n${query}`, items: [], hasMore: false, seq });
       });
     return () => controller.abort();
   }, [folderId, query, count, version]);
 
   const current = fetched?.key === key ? fetched : null;
-  const links = React.useMemo(() => {
-    const shown = (current?.links ?? []).filter((link) => !hidden.has(link.id));
+  const items = React.useMemo(() => {
+    const shown = (current?.items ?? []).filter(
+      (item) => !hidden.has(feedItemId(item)),
+    );
     for (const entry of restored.values()) {
-      if (entry.key !== key || shown.some((link) => link.id === entry.link.id)) {
+      const id = feedItemId(entry.item);
+      if (entry.key !== key || shown.some((item) => feedItemId(item) === id)) {
         continue;
       }
-      shown.splice(Math.min(entry.index, shown.length), 0, entry.link);
+      shown.splice(Math.min(entry.index, shown.length), 0, entry.item);
     }
     return shown;
   }, [current, hidden, restored, key]);
@@ -155,22 +167,23 @@ export function useOmniboxAddResults(
   }, []);
 
   const restore = React.useCallback(
-    (link: Link, index: number) => {
+    (item: FeedItem, index: number) => {
+      const id = feedItemId(item);
       setHidden((map) => {
-        if (!map.has(link.id)) return map;
+        if (!map.has(id)) return map;
         const next = new Map(map);
-        next.delete(link.id);
+        next.delete(id);
         return next;
       });
       setRestored((map) =>
-        new Map(map).set(link.id, { key, link, index, after: null }),
+        new Map(map).set(id, { key, item, index, after: null }),
       );
       return {
         settle: () =>
           setRestored((map) => {
-            const entry = map.get(link.id);
+            const entry = map.get(id);
             if (!entry) return map;
-            return new Map(map).set(link.id, { ...entry, after: seqRef.current });
+            return new Map(map).set(id, { ...entry, after: seqRef.current });
           }),
       };
     },
@@ -179,7 +192,7 @@ export function useOmniboxAddResults(
 
   return {
     loading: Boolean(key) && !current,
-    links,
+    items,
     hasMore: current?.hasMore ?? false,
     showMore,
     hide,
@@ -193,10 +206,12 @@ const ROW =
 
 /**
  * "Add to 🛠 Dev Tools": on a folder page, the search's matches among your
- * other links, under the folder's own. Each row moves its link into the
- * folder (it's one link, wherever it's filed: a link in another folder
- * leaves that one, so its folder shows as a tag). Up to five, then "Show
- * more". One toast with Undo per add, as the selection bar's Move.
+ * other links and ideas, under the folder's own. Each row moves its item
+ * into the folder (it's one item, wherever it's filed: one in another
+ * folder leaves that one, so its folder shows as a tag). An idea's row has
+ * the lightbulb and "Idea · edited 2h ago" where a link's has its favicon
+ * and domain. Up to five, then "Show more". One toast with Undo per add, as
+ * the selection bar's Move.
  */
 export function OmniboxAddSection({
   folder,
@@ -206,14 +221,15 @@ export function OmniboxAddSection({
   folder: FolderSummary;
   results: OmniboxAddResults;
   /**
-   * The link is on its way into the folder: shown in its results at once,
+   * The item is on its way into the folder: shown in its results at once,
    * in the same frame its row leaves this section (no moment where it's
    * nowhere, or the empty state stands in). Returns how to take it back
    * out (Undo, or a failed move; `reload` when nothing else will).
    */
-  onAdding: (link: Link) => (opts: { reload: boolean }) => void;
+  onAdding: (item: FeedItem) => (opts: { reload: boolean }) => void;
 }) {
   const { folders } = useFolders();
+  const now = useNow();
   const { moveLinks } = useFolderActions();
   const listRef = React.useRef<HTMLDivElement>(null);
   // A row added from the keyboard leaves: focus goes to the row taking its
@@ -228,22 +244,23 @@ export function OmniboxAddSection({
       "button[data-add-row]",
     );
     if (buttons?.length) buttons[Math.min(index, buttons.length - 1)]?.focus();
-  }, [results.links]);
+  }, [results.items]);
 
-  if (results.links.length === 0) return null;
+  if (results.items.length === 0) return null;
 
-  const add = async (link: Link, index: number, fromKeyboard: boolean) => {
+  const add = async (item: FeedItem, index: number, fromKeyboard: boolean) => {
     if (fromKeyboard) refocusRef.current = index;
+    const id = feedItemId(item);
     // One update: the row leaves here and arrives in the folder's results.
-    const { settle, undo } = results.hide(link.id);
-    const takeBack = onAdding(link);
-    const result = await moveLinks([link.id], folder.id, {
+    const { settle, undo } = results.hide(id);
+    const takeBack = onAdding(item);
+    const result = await moveLinks([id], folder.id, {
       target: folder,
-      // Undo, the same way back: in one update the link leaves the
+      // Undo, the same way back: in one update the item leaves the
       // folder's results and its row returns here, where it was.
       onUndo: () => {
         takeBack({ reload: false });
-        return results.restore(link, index).settle;
+        return results.restore(item, index).settle;
       },
     });
     if (!result.ok) {
@@ -272,15 +289,21 @@ export function OmniboxAddSection({
         {folder.name}
       </h2>
       <div ref={listRef} role="list" aria-labelledby={headingId} className="w-full">
-        {results.links.map((link, index) => {
-          const source = link.folderId
-            ? (folders.find((f) => f.id === link.folderId) ?? null)
+        {results.items.map((item, index) => {
+          const id = feedItemId(item);
+          const folderId =
+            item.kind === "link" ? item.link.folderId : item.idea.folderId;
+          const source = folderId
+            ? (folders.find((f) => f.id === folderId) ?? null)
             : null;
-          const title = link.title || formatDomain(link.domain);
+          const title =
+            item.kind === "link"
+              ? item.link.title || formatDomain(item.link.domain)
+              : ideaHeading(item.idea.title);
           return (
             // Same key as its row in the folder's results: added, it glides
             // there (see onAdding).
-            <div key={link.id} role="listitem" data-flip={`link:${link.id}`}>
+            <div key={id} role="listitem" data-flip={`${item.kind}:${id}`}>
               <button
                 type="button"
                 data-add-row=""
@@ -296,7 +319,7 @@ export function OmniboxAddSection({
                   // Enter or Space: a click with no pointer presses.
                   const fromKeyboard = event.detail === 0;
                   // The row leaves: after the tap, so iOS still ticks.
-                  afterTap(() => void add(link, index, fromKeyboard));
+                  afterTap(() => void add(item, index, fromKeyboard));
                 }}
               >
                 <Typography
@@ -304,7 +327,11 @@ export function OmniboxAddSection({
                   aria-hidden
                   className="relative flex size-5 items-center justify-center overflow-hidden rounded"
                 >
-                  <LinkIcon link={link} size="default" />
+                  {item.kind === "link" ? (
+                    <LinkIcon link={item.link} size="default" />
+                  ) : (
+                    <Lightbulb className="size-5 text-muted-foreground" />
+                  )}
                 </Typography>
                 <Typography component="span" className="flex min-w-0 items-baseline gap-2">
                   <Typography
@@ -314,8 +341,15 @@ export function OmniboxAddSection({
                   >
                     {title}
                   </Typography>
-                  <Typography component="span" size="small" className="hidden shrink-0 md:block">
-                    {formatDomain(link.domain)}
+                  <Typography
+                    component="span"
+                    size="small"
+                    className="hidden shrink-0 md:block"
+                    suppressHydrationWarning
+                  >
+                    {item.kind === "link"
+                      ? formatDomain(item.link.domain)
+                      : formatIdeaMeta(item.idea.updatedAt.getTime(), now)}
                   </Typography>
                   {source ? <FolderTag folder={source} /> : null}
                 </Typography>
