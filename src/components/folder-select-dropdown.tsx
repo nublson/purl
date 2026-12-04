@@ -13,8 +13,7 @@ import {
   matchFolderShortcut,
 } from "@/lib/folder-shortcuts";
 import { useDemoFolderSelect, useIsDemo } from "@/contexts/demo-mode-context";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { IDEAS_PATH, isIdeasPath } from "@/lib/ideas-path";
+import { isIdeasPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import type {
@@ -76,7 +75,6 @@ export function FolderSelectDropdown() {
   const pathname = usePathname();
   const onHome = pathname === "/home";
   const onIdeas = isIdeasPath(pathname);
-  const { ideasEnabled } = useCurrentUser();
   const atCap = folders.length >= max;
   const capHintId = React.useId();
   const router = useRouter();
@@ -472,34 +470,6 @@ export function FolderSelectDropdown() {
               </Link>
             </DropdownMenuItem>
           )}
-          {/* Ideas (test version): a page, not a folder, so no digit key;
-              1 stays Home and folders keep 2–9 and 0. */}
-          {ideasEnabled && !isDemo ? (
-            <DropdownMenuItem asChild>
-              <Link
-                href={IDEAS_PATH}
-                aria-current={onIdeas ? "page" : undefined}
-              >
-                <FolderEmoji emoji={IDEAS_EMOJI} />
-                <RowLabel name="Ideas" count={null} />
-                <CurrentMark
-                  active={onIdeas}
-                  className={canReorder ? "pointer-coarse:hidden" : undefined}
-                />
-                {/* Touch: like Home, the check sits in the grip column. */}
-                {canReorder ? (
-                  <Typography
-                    component="span"
-                    data-current-mark=""
-                    aria-hidden="true"
-                    className="-my-1.5 -me-1.5 ms-auto hidden size-8 shrink-0 items-center justify-center pointer-coarse:flex"
-                  >
-                    {onIdeas ? <Check /> : null}
-                  </Typography>
-                ) : null}
-              </Link>
-            </DropdownMenuItem>
-          ) : null}
         </DropdownMenuGroup>
         {/*
           Only the folders scroll, so Home and the New/Edit/Delete actions stay

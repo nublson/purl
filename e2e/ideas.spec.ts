@@ -76,18 +76,6 @@ test.describe("Ideas", () => {
     );
   });
 
-  test("the folder menu links Ideas under Home, with no digit key", async ({ page }) => {
-    await page.goto("/home");
-    await waitForHydration(page, 'button[aria-label^="Folder:"]');
-    await page.getByRole("button", { name: /^Folder:/ }).click();
-    const ideas = page.getByRole("menuitem", { name: /Ideas/ });
-    await expect(ideas).toHaveAttribute("href", "/ideas");
-    await expect(ideas).not.toHaveAttribute("aria-keyshortcuts", /.+/);
-    await ideas.click();
-    await expect(page).toHaveURL(/\/ideas$/);
-    await expect(page.getByRole("button", { name: "Folder: Ideas" })).toBeVisible();
-  });
-
   test("New idea saves once there's text and the list shows it", async ({ page }) => {
     await page.goto("/ideas");
     await expect(page.getByText("No ideas yet.")).toBeVisible();
@@ -104,11 +92,8 @@ test.describe("Ideas", () => {
     await expect(page).toHaveTitle(/^Plan.* · Purl$/);
     await expect(page.locator("h1.sr-only")).toHaveText(/^Plan/);
 
-    // The list, reached in the app, shows exactly this idea.
-    await waitForHydration(page, 'button[aria-label^="Folder:"]');
-    await page.getByRole("button", { name: /^Folder:/ }).click();
-    await page.getByRole("menuitem", { name: /Ideas/ }).click();
-    await expect(page).toHaveURL(/\/ideas$/);
+    // The list shows exactly this idea.
+    await page.goto("/ideas");
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("Plan the onboarding");
     await expect(rows(page)).toContainText(/Edited/);
