@@ -204,3 +204,36 @@ export function ideaMentions(doc: IdeaDoc): MentionAttrs[] {
 export function ideaContentBytes(doc: IdeaDoc): number {
   return new TextEncoder().encode(JSON.stringify(doc)).length;
 }
+
+/**
+ * The document as it's saved: chips that only exist while this page waits
+ * for something are taken out. A file still uploading (no id, no url) is
+ * dropped; a pasted link still saving (no id, an http(s) url) becomes its
+ * URL as linked text, since a stored pending chip would spin forever after a
+ * reload. Mentions with an id stay as they are. The input isn't changed.
+ */
+export function ideaDocForSave(doc: IdeaDoc): IdeaDoc {
+  const strip = (nodes: IdeaNode[]): IdeaNode[] => {
+    const out: IdeaNode[] = [];
+    for (const n of nodes) {
+      if (n.type === MENTION_NODE) {
+        const attrs = (n.attrs ?? {}) as Partial<MentionAttrs>;
+        if (attrs.id === null || attrs.id === undefined) {
+          if (isHttpUrl(attrs.url)) {
+            out.push({
+              type: "text",
+              text: attrs.url,
+              marks: [{ type: "link", attrs: { href: attrs.url } }],
+            });
+          }
+          continue;
+        }
+        out.push(n);
+        continue;
+      }
+      out.push(n.content ? { ...n, content: strip(n.content) } : n);
+    }
+    return out;
+  };
+  return doc.content ? { ...doc, content: strip(doc.content) } : doc;
+}

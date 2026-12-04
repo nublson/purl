@@ -125,7 +125,10 @@ function ChipBody({
     case "pending":
       return (
         <>
-          <Spinner className="size-3.5" aria-label="Saving link" />
+          <Spinner
+            className="size-3.5"
+            aria-label={target.url ? "Saving link" : "Uploading file"}
+          />
           <span className="truncate">{target.url ?? attrs.label}</span>
         </>
       );

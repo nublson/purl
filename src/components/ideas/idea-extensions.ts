@@ -1,11 +1,13 @@
+import { handleIdeaDrop, handleIdeaPaste } from "@/components/ideas/idea-paste";
 import { MentionChip, MENTION_CHIP_ATTR } from "@/components/ideas/mention-chip";
+import { pendingChipsPlugin } from "@/lib/idea-pending-chips";
 import { mentionAttrsFromHtml } from "@/lib/idea-mentions";
 import { MENTION_NODE, type MentionAttrs } from "@/lib/ideas-shared";
-import type { Extensions } from "@tiptap/core";
+import { Extension, type Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
 import { Placeholder } from "@tiptap/extensions";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
@@ -106,10 +108,44 @@ export const PurlMention = Mention.extend({
 export type IdeaPasteOptions = { userId: string; uploadsEnabled: boolean };
 
 /**
+ * Paste and drop: URLs and files become mention chips saved to Home
+ * (`idea-paste.ts`), tracked by `pendingChipsPlugin` until they land. Ahead
+ * of the link extension's own paste handling.
+ */
+export const IdeaPaste = Extension.create<IdeaPasteOptions>({
+  name: "ideaPaste",
+  priority: 1100,
+
+  addOptions() {
+    return { userId: "", uploadsEnabled: false };
+  },
+
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    const ctx = () => ({
+      userId: this.options.userId,
+      uploadsEnabled: this.options.uploadsEnabled,
+    });
+    return [
+      pendingChipsPlugin(),
+      new Plugin({
+        key: new PluginKey("ideaPaste"),
+        props: {
+          handlePaste: (_view, event) => handleIdeaPaste(editor, event, ctx()),
+          handleDrop: (_view, event) =>
+            handleIdeaDrop(editor, event as DragEvent, ctx()),
+        },
+      }),
+    ];
+  },
+});
+
+/**
  * The idea editor's extensions: paragraphs, headings 1–3, bullet, numbered
  * and task lists, hard breaks, bold, italic, links (only for a failed
  * paste's fallback text), and mentions. Markdown typing shortcuts come from
- * the input rules; there is no toolbar. `paste` is used from Task 9 on.
+ * the input rules; there is no toolbar. `paste` sets who pasted files
+ * upload for, and whether uploads are on.
  */
 export function ideaExtensions(opts: {
   suggestion: Omit<SuggestionOptions, "editor">;
@@ -130,5 +166,6 @@ export function ideaExtensions(opts: {
     TaskItem.configure({ nested: true }),
     Placeholder.configure({ placeholder: IDEA_PLACEHOLDER }),
     PurlMention.configure({ suggestion: opts.suggestion }),
+    IdeaPaste.configure(opts.paste),
   ];
 }

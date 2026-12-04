@@ -26,6 +26,11 @@ export type UploadHandlers = {
   userId: string;
   /** Files the pearls into this folder (a folder page). */
   folderId?: string | null;
+  /**
+   * A file passed its checks and has its id, called synchronously inside
+   * `uploadFiles` before any file starts (the idea editor places its chip).
+   */
+  onQueued?(id: string, file: File): void;
   /** A file starts: show its pending item (a retry reuses its id). */
   onStart(item: PendingUpload): void;
   /** The file's upload progress, 0–99 (the pearl's arrival is 100). */
@@ -37,8 +42,11 @@ export type UploadHandlers = {
   ): void;
   /** The pearl exists: awaited, so its card takes the item's slot. */
   onDone(id: string, link: Link): Promise<void>;
-  /** This file failed; the item stays, with Retry and Dismiss. */
-  onError(id: string, message: string): void;
+  /**
+   * This file failed; the item stays, with Retry and Dismiss. `toasted`:
+   * the message was already toasted for the batch (a limit, a 429).
+   */
+  onError(id: string, message: string, info?: { toasted: boolean }): void;
   /** Always once, when the batch has nothing left to run. */
   onBatchDone(outcome: { uploaded: number }): void;
   /** Aborted (the page left): files not yet started never start. */
@@ -245,7 +253,8 @@ async function uploadOne(
   } catch (error) {
     // The page left: nothing is shown any more, and nothing to report.
     if (signal?.aborted) return;
-    handlers.onError(id, failureMessage(error, file, batch));
+    const { message, toasted } = failureMessage(error, file, batch);
+    handlers.onError(id, message, { toasted });
   }
 }
 
@@ -334,10 +343,19 @@ async function uploadBytes(
   return body;
 }
 
-/** Toasts what the whole batch needs to know; returns the item's message. */
-function failureMessage(error: unknown, file: File, batch: Batch): string {
+/**
+ * Toasts what the whole batch needs to know; returns the item's message and
+ * whether it was toasted (now or earlier in the batch).
+ */
+function failureMessage(
+  error: unknown,
+  file: File,
+  batch: Batch,
+): { message: string; toasted: boolean } {
   const fallback = `Couldn't upload ${file.name}`;
-  if (!(error instanceof UploadRequestError)) return fallback;
+  if (!(error instanceof UploadRequestError)) {
+    return { message: fallback, toasted: false };
+  }
 
   const stopsQueue =
     (error.status === 403 && error.code === "LIMIT_REACHED") ||
@@ -350,15 +368,15 @@ function failureMessage(error: unknown, file: File, batch: Batch): string {
       batch.toasted = true;
       toast.error(message);
     }
-    return message;
+    return { message, toasted: true };
   }
   if (error.status === 429) {
     // One toast however many files a batch has rate-limited.
     const message = rateLimitedMessage(error.retryAfter);
     toast.error(message, { id: "upload-rate-limited" });
-    return message;
+    return { message, toasted: true };
   }
-  return error.message || fallback;
+  return { message: error.message || fallback, toasted: false };
 }
 
 async function runBatch(files: QueuedFile[], handlers: UploadHandlers) {
@@ -402,7 +420,9 @@ export async function uploadFiles(
       toast.error(check.message);
       continue;
     }
-    queued.push({ id: newUploadId(), file, mimeType: check.mimeType });
+    const id = newUploadId();
+    queued.push({ id, file, mimeType: check.mimeType });
+    handlers.onQueued?.(id, file);
   }
   await runBatch(queued, handlers);
 }

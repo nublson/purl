@@ -111,6 +111,47 @@ describe("idea saver", () => {
     expect(calls.filter((c) => c.call.method === "POST")).toHaveLength(1);
   });
 
+  it("strips transient chips before the draft, the request and the keepalive", async () => {
+    const { saver, storage, calls } = setup();
+    const url = "https://a.test/x";
+    const withChips: IdeaDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "A " },
+            { type: "purlMention", attrs: { kind: "link", id: null, label: "a.png", url: null } },
+            { type: "purlMention", attrs: { kind: "link", id: null, label: url, url } },
+          ],
+        },
+      ],
+    };
+    const stripped: IdeaDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "A " },
+            { type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] },
+          ],
+        },
+      ],
+    };
+    saver.schedule(withChips);
+    expect(readDraft(draftKey("i1"), storage)?.content).toEqual(stripped);
+    await tick();
+    expect(JSON.parse(calls[0].call.body).content).toEqual(stripped);
+    // In flight: the draft's inFlight copy is the stripped one too.
+    saver.schedule(withChips);
+    expect(readDraft(draftKey("i1"), storage)?.inFlight).toEqual(stripped);
+    saver.flushOnHide();
+    expect(calls[1].call.keepalive).toBe(true);
+    expect(JSON.parse(calls[1].call.body).content).toEqual(stripped);
+    expect(calls.some((c) => c.call.body.includes('"id":null'))).toBe(false);
+  });
+
   it("never POSTs an empty new idea", async () => {
     const { saver, calls, storage } = setup({ ideaId: null, baseUpdatedAt: null });
     saver.schedule({ type: "doc", content: [] });

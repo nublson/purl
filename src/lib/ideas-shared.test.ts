@@ -6,6 +6,7 @@ import {
   isEmptyIdea,
   parseIdeaDoc,
   ideaContentBytes,
+  ideaDocForSave,
   ideaPlainText,
   type IdeaDoc,
 } from "./ideas-shared";
@@ -123,5 +124,57 @@ describe("text helpers", () => {
     expect(ideaContentBytes(doc(p(t("é"))))).toBe(
       new TextEncoder().encode(JSON.stringify(doc(p(t("é"))))).length,
     );
+  });
+});
+
+describe("ideaDocForSave", () => {
+  const file = mention({ kind: "link", id: null, label: "photo.png", url: null });
+  const pending = mention({ kind: "link", id: null, label: "https://a.test/x", url: "https://a.test/x" });
+  const saved = mention({ kind: "link", id: "l1", label: "A", url: "https://a.test/x" });
+  const linked = t("https://a.test/x", [{ type: "link", attrs: { href: "https://a.test/x" } }]);
+
+  it("removes a pending upload (no id, no url)", () => {
+    const out = ideaDocForSave(doc(p(t("a "), file, t(" b"))));
+    expect(out).toEqual(doc(p(t("a "), t(" b"))));
+    expect(parseIdeaDoc(out)).not.toBeNull();
+  });
+
+  it("keeps a pending link's url as linked text", () => {
+    const out = ideaDocForSave(doc(p(t("see "), pending)));
+    expect(out).toEqual(doc(p(t("see "), linked)));
+    expect(parseIdeaDoc(out)).not.toBeNull();
+  });
+
+  it("keeps mentions with an id as they are", () => {
+    const folder = mention();
+    const input = doc(p(saved, t(" "), folder));
+    expect(ideaDocForSave(input)).toEqual(input);
+  });
+
+  it("does the same inside list and task items", () => {
+    const input = doc(
+      { type: "bulletList", content: [{ type: "listItem", content: [p(file, pending)] }] },
+      {
+        type: "taskList",
+        content: [{ type: "taskItem", attrs: { checked: false }, content: [p(saved, file)] }],
+      },
+    );
+    const out = ideaDocForSave(input);
+    expect(out).toEqual(
+      doc(
+        { type: "bulletList", content: [{ type: "listItem", content: [p(linked)] }] },
+        {
+          type: "taskList",
+          content: [{ type: "taskItem", attrs: { checked: false }, content: [p(saved)] }],
+        },
+      ),
+    );
+    expect(parseIdeaDoc(out)).not.toBeNull();
+    // The input is left as it was.
+    expect(parseIdeaDoc(input)).toBeNull();
+  });
+
+  it("makes a doc that holds only an upload empty", () => {
+    expect(isEmptyIdea(ideaDocForSave(doc(p(file))))).toBe(true);
   });
 });

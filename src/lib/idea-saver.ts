@@ -4,7 +4,7 @@ import {
   writeDraft,
   type DraftStorage,
 } from "@/lib/idea-draft";
-import { isEmptyIdea, type IdeaDoc } from "@/lib/ideas-shared";
+import { ideaDocForSave, isEmptyIdea, type IdeaDoc } from "@/lib/ideas-shared";
 
 export const AUTOSAVE_DEBOUNCE_MS = 800;
 /** Browsers cap a keepalive body at ~64 KB; stay under it. */
@@ -182,7 +182,10 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
   }
 
   return {
-    schedule(content) {
+    schedule(edited) {
+      // Transient chips (a file uploading, a link saving) never leave the
+      // page: the draft, the in-flight copy and every request see this.
+      const content = ideaDocForSave(edited);
       latest = content;
       version += 1;
       const key = draftKey(id ?? "new");
