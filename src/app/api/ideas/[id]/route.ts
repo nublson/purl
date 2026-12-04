@@ -1,4 +1,4 @@
-import { deleteIdea, getIdea, ideaMentionLinks, moveIdea, updateIdea } from "@/lib/ideas";
+import { deleteIdea, getIdea, ideaMentionLinks, moveIdea, updateIdea, validate } from "@/lib/ideas";
 import {
   ideaJson,
   ideaNoContent,
@@ -38,8 +38,9 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   try {
     let idea;
+    // A rejected request writes nothing: validate the content before moving.
+    if (parsed.content !== undefined) validate(parsed.content, true);
     if (folderId !== undefined) {
-      // Checks the folder before any content is written.
       await moveIdea(userId, id, folderId);
     }
     if (parsed.content === undefined && folderId !== undefined) {

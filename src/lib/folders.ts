@@ -574,8 +574,6 @@ export async function deleteFolder(
       ({ count: deletedLinks } = await tx.link.deleteMany({
         where: { userId, folderId: id },
       }));
-    }
-    if (opts.withLinks) {
       await tx.idea.deleteMany({ where: { userId, folderId: id } });
     }
     await tx.folder.delete({ where: { id } });

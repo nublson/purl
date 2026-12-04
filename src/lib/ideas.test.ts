@@ -28,6 +28,7 @@ const {
   createIdea,
   updateIdea,
   deleteIdea,
+  moveIdea,
   resolveIdeaMentions,
   ideaMentionLinks,
   findIdeas,
@@ -380,5 +381,24 @@ describe("findIdeas", () => {
       ) as never,
     );
     expect(await findIdeas("u1", "foo")).toHaveLength(10);
+  });
+});
+
+describe("moveIdea", () => {
+  it("keeps updatedAt: writes the old value back", async () => {
+    const old = new Date("2026-12-01T10:00:00Z");
+    vi.mocked(prisma.idea.findFirst).mockResolvedValue({ updatedAt: old } as never);
+    vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 1 } as never);
+    await moveIdea("u1", "i1", null);
+    expect(prisma.idea.updateMany).toHaveBeenCalledWith({
+      where: { id: "i1", userId: "u1" },
+      data: { folderId: null, updatedAt: old },
+    });
+  });
+
+  it("throws IdeaNotFoundError for a missing idea", async () => {
+    vi.mocked(prisma.idea.findFirst).mockResolvedValue(null as never);
+    await expect(moveIdea("u1", "i1", null)).rejects.toBeInstanceOf(IdeaNotFoundError);
+    expect(prisma.idea.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -73,7 +73,7 @@ function toDetail(row: IdeaRow): IdeaDetail {
   };
 }
 
-function validate(content: unknown, allowEmpty: boolean): IdeaDoc {
+export function validate(content: unknown, allowEmpty: boolean): IdeaDoc {
   const doc = parseIdeaDoc(content);
   if (!doc) {
     throw new IdeaContentError("INVALID_CONTENT", "This idea has content that isn't allowed.");
@@ -183,9 +183,15 @@ export async function moveIdea(
   folderId: string | null,
 ): Promise<void> {
   if (folderId) await assertFolderOwned(userId, folderId);
+  const row = await prisma.idea.findFirst({
+    where: { id, userId },
+    select: { updatedAt: true },
+  });
+  if (!row) throw new IdeaNotFoundError();
+  // A move is not an edit: write the old updatedAt back so @updatedAt doesn't bump it.
   const { count } = await prisma.idea.updateMany({
     where: { id, userId },
-    data: { folderId },
+    data: { folderId, updatedAt: row.updatedAt },
   });
   if (count === 0) throw new IdeaNotFoundError();
 }

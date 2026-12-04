@@ -183,6 +183,17 @@ describe("PATCH /api/ideas/[id] folderId and broadcast", () => {
     expect(mockUpdateIdea).toHaveBeenCalledWith("u1", "i1", content);
   });
 
+  it("invalid content with folderId is 400 and writes nothing", async () => {
+    const res = await PATCH(
+      req("PATCH", { content: { type: "nope" }, folderId: "f1" }),
+      ctx,
+    );
+    expect(res.status).toBe(400);
+    expect(mockMoveIdea).not.toHaveBeenCalled();
+    expect(mockUpdateIdea).not.toHaveBeenCalled();
+    expect(mockBroadcast).not.toHaveBeenCalled();
+  });
+
   it("another user's folder is 404 Folder not found", async () => {
     const { FolderNotFoundError } = await import("@/lib/folders");
     mockMoveIdea.mockRejectedValue(new FolderNotFoundError());
