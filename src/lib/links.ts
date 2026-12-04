@@ -23,7 +23,6 @@ import { mediaTitleFromUrl } from "@/utils/media-title";
 import { isPdfUrl } from "@/utils/pdf";
 import { derivePdfTitleFromUrl } from "@/utils/pdf-title";
 import { isYouTubeUrl } from "@/utils/youtube";
-import { cache } from "react";
 
 /** Metadata HTML fetch budget (head-only read; allow slower proxy egress). */
 const OGS_FETCH_TIMEOUT_MS = 15_000;
@@ -466,39 +465,6 @@ async function getCurrentUserId(): Promise<string> {
   if (!user) throw new UnauthorizedError();
   return user.id;
 }
-
-export type LinksPage = {
-  links: Link[];
-  nextCursor: string | null;
-  /** The user's total saved links; only set when `withTotal` is true. */
-  total?: number;
-};
-
-/** One page of the current user's links, newest first. `cursor` is the ISO `createdAt` of the last link already loaded. */
-export const getLinksPageForCurrentUser = cache(
-  async (
-    limit: number,
-    cursor: string | null = null,
-    withTotal = false,
-    folderId?: string,
-    query?: string,
-  ): Promise<LinksPage> => {
-    const userId = await getCurrentUserId();
-    // `total` always reflects the user's overall saved-link count (the Usage
-    // meter), regardless of `folderId` or `query` filtering the returned page.
-    const [{ links, nextCursor }, total] = await Promise.all([
-      listLinksForUser(userId, {
-        limit,
-        cursor,
-        contentType: null,
-        folderId,
-        query,
-      }),
-      withTotal ? prisma.link.count({ where: { userId } }) : undefined,
-    ]);
-    return { links: links.map(mapRowToLink), nextCursor, total };
-  },
-);
 
 export type CreateLinkResult = Awaited<ReturnType<typeof prisma.link.create>>;
 export type RefreshLinkResult = Awaited<ReturnType<typeof prisma.link.update>>;

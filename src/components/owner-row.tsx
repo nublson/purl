@@ -37,7 +37,7 @@ export function rowClass({
     // border-0: Item's 1px border is for its outline variant and its own
     // focus ring; this row uses neither (the link draws the focus ring).
     // Two columns: the actions float over the row's end (see
-    // ROW_ACTIONS_CLASS), so the text takes the whole width.
+    // rowActionsClass), so the text takes the whole width.
     "w-full border-0 p-2 gap-4 grid min-h-12 grid-cols-[20px_1fr] relative max-md:min-h-14 max-md:grid-cols-[24px_1fr] max-md:py-3 transition-none hover:bg-accent/40 data-[state=open]:bg-accent/40 has-data-[state=open]:bg-accent/40",
     // The row's color, opaque (its tints are translucent over the page),
     // for what sits on it: the floating actions and the folder badge.

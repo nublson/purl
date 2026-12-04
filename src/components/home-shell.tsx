@@ -1018,7 +1018,7 @@ export function HomeShell({
   const shownQuery = settled.query;
   // Whether the answer on screen was one with Save rows (a URL or several):
   // judged on the settled query, not the field's text, so clearing the field
-  // doesn't flash "no links match" while the whole list loads.
+  // doesn't flash "Nothing matches" while the whole list loads.
   const settledOffersSave =
     Boolean(omniboxSaveUrl(shownQuery)) ||
     parsePastedUrls(shownQuery).urls.length >= 2;
