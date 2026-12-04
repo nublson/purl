@@ -3,6 +3,7 @@
 import { LinkGrid, LinkGroup } from "@/components/link-group";
 import { useLinkView } from "@/contexts/link-view-context";
 import { LinkSelectionBar } from "@/components/link-selection-bar";
+import { NewIdeaButton } from "@/components/new-idea-button";
 import { LinkOmnibox } from "@/components/link-omnibox";
 import {
   forgetLinkPreview,
@@ -1171,6 +1172,8 @@ export function HomeShell({
       {/* Pinned to the bottom, so they come last in the page too: keyboard
           order follows the screen (list, selection bar, search field). */}
       <LinkSelectionBar folderOf={folderOf} />
+      {/* Touch screens: start an idea from the field's start. */}
+      <NewIdeaButton />
       <LinkOmnibox
         value={query}
         onChange={setQuery}

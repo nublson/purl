@@ -1,10 +1,15 @@
 "use client";
 
 import { useLinkView } from "@/contexts/link-view-context";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { LINK_GRID_COLUMNS } from "@/lib/link-view";
 import { cn } from "@/lib/utils";
 import { Search } from "reicon-react";
-import { OMNIBOX_SHELL } from "../omnibox-shell";
+import {
+  NEW_IDEA_BUTTON_SPOT,
+  OMNIBOX_IDEA_ROOM,
+  OMNIBOX_SHELL,
+} from "../omnibox-shell";
 import { Typography } from "../typography";
 import { Skeleton } from "../ui/skeleton";
 import { SharedLinkCardSkeleton } from "./shared-folder";
@@ -22,16 +27,27 @@ const TITLE_WIDTHS = ["w-2/5", "w-3/5", "w-1/3", "w-1/2", "w-2/5", "w-3/5"];
  * placeholders, and the search field pinned at the bottom.
  */
 export function HomeSkeleton() {
+  const { ideasEnabled } = useCurrentUser();
   return (
     <div aria-busy className="flex w-full flex-col gap-4">
       <Typography component="span" className="sr-only" role="status">
         Loading links
       </Typography>
       <LinkResultsSkeleton />
-      <div aria-hidden className={OMNIBOX_SHELL}>
+      <div
+        aria-hidden
+        className={cn(OMNIBOX_SHELL, ideasEnabled && OMNIBOX_IDEA_ROOM)}
+      >
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <Skeleton className="h-3.5 w-40" />
       </div>
+      {/* Touch screens: the New idea button's place beside the field. */}
+      {ideasEnabled ? (
+        <div
+          aria-hidden
+          className={cn(NEW_IDEA_BUTTON_SPOT, "hidden bg-foreground pointer-coarse:block")}
+        />
+      ) : null}
     </div>
   );
 }
