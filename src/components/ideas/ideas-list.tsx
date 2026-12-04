@@ -11,6 +11,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { useReturnRefresh } from "@/hooks/use-return-refresh";
+import { LINK_DELETE_FADE_MS } from "@/lib/pending-link-deletes";
 import { ideaPath } from "@/lib/ideas-path";
 import type { IdeaSummary } from "@/lib/ideas-shared";
 import { cn } from "@/lib/utils";
@@ -64,9 +65,31 @@ export function IdeasList({ initialIdeas }: { initialIdeas: IdeaSummary[] }) {
   // the row that took its place (or the one before, if it was last), or to
   // "New idea" once the list is empty.
   const focusIndexAfterDelete = React.useRef<number | null>(null);
+  // A deleted row first fades out to the left, like a deleted link's row,
+  // then leaves the list.
+  const [leaving, setLeaving] = React.useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const leaveTimers = React.useRef(new Set<ReturnType<typeof setTimeout>>());
+  React.useEffect(() => {
+    const timers = leaveTimers.current;
+    return () => timers.forEach(clearTimeout);
+  }, []);
   const onDeleted = (id: string) => {
-    focusIndexAfterDelete.current = ideas.findIndex((idea) => idea.id === id);
-    setIdeas((current) => current.filter((idea) => idea.id !== id));
+    setLeaving((current) => new Set(current).add(id));
+    const timer = setTimeout(() => {
+      leaveTimers.current.delete(timer);
+      setIdeas((current) => {
+        focusIndexAfterDelete.current = current.findIndex((idea) => idea.id === id);
+        return current.filter((idea) => idea.id !== id);
+      });
+      setLeaving((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    }, LINK_DELETE_FADE_MS);
+    leaveTimers.current.add(timer);
   };
   React.useEffect(() => {
     const index = focusIndexAfterDelete.current;
@@ -107,7 +130,13 @@ export function IdeasList({ initialIdeas }: { initialIdeas: IdeaSummary[] }) {
       </div>
       <ul className="flex flex-col" aria-label="Ideas">
         {ideas.map((idea) => (
-          <IdeaRow key={idea.id} idea={idea} now={now} onDeleted={onDeleted} />
+          <IdeaRow
+            key={idea.id}
+            idea={idea}
+            now={now}
+            leaving={leaving.has(idea.id)}
+            onDeleted={onDeleted}
+          />
         ))}
       </ul>
     </div>
@@ -117,10 +146,12 @@ export function IdeasList({ initialIdeas }: { initialIdeas: IdeaSummary[] }) {
 function IdeaRow({
   idea,
   now,
+  leaving,
   onDeleted,
 }: {
   idea: IdeaSummary;
   now: number;
+  leaving: boolean;
   onDeleted: (id: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -131,7 +162,12 @@ function IdeaRow({
         "group/idea relative flex min-h-14 items-center rounded-lg md:min-h-12",
         "hover:bg-accent/40 has-focus-visible:bg-accent/40",
         menuOpen && "bg-accent/40",
+        // Out to the left like a deleted link's row (a fade only with
+        // reduced motion), held at its end until the row leaves the list.
+        leaving &&
+          "pointer-events-none animate-out fade-out-0 slide-out-to-left-2 fill-mode-forwards duration-200 ease-out-strong motion-reduce:[--tw-exit-translate-x:0]",
       )}
+      inert={leaving}
     >
       {/* The whole row opens the idea; the menu floats over its end. */}
       <Link

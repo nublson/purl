@@ -15,8 +15,12 @@ import { Globe } from "reicon-react";
 /** Marks the chip's own element (the extension's Enter on a selected chip clicks it). */
 export const MENTION_CHIP_ATTR = "data-mention-chip";
 
+// Items sit on the text's baseline, so the chip's baseline is its label's
+// and it lines up with the words around it. An icon (favicon, spinner) has
+// no text baseline: aligned on it, a link chip rode 2px high and grew its
+// line, pushing the text down. Icons centre on their own instead.
 const CHIP =
-  "inline-flex max-w-[min(100%,24rem)] items-center gap-1 rounded bg-muted px-1 align-baseline leading-[inherit] select-none";
+  "inline-flex max-w-[min(100%,24rem)] items-baseline gap-1 rounded bg-muted px-1 align-baseline leading-[inherit] select-none [&>img]:self-center [&>svg]:self-center";
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -69,6 +73,13 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
 
   const interactive = hrefOf(target) !== null || fallbackUrl !== null;
 
+  // A pasted link that finishes saving while shown fades its favicon and
+  // title in over the spinner and URL, instead of swapping in one frame.
+  // Chips that mount already saved (a reload, a pick from the list) don't.
+  const [wasPending, setWasPending] = useState(false);
+  if (target.state === "pending" && !wasPending) setWasPending(true);
+  const resolved = wasPending && target.state === "link";
+
   const onClick = (event: MouseEvent) => {
     event.preventDefault();
     if (!interactive) return;
@@ -95,13 +106,14 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
         className={cn(
           CHIP,
           interactive
-            ? "cursor-pointer outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            ? // Pressed, it gives a little (none with reduced motion).
+              "cursor-pointer outline-hidden focus-visible:ring-2 focus-visible:ring-ring transition-[scale] duration-150 ease-out-strong active:scale-[0.97] motion-reduce:active:scale-100"
             : "cursor-default",
           selected && "ring-2 ring-ring",
           (removed || target.state === "pending") && "text-muted-foreground",
         )}
       >
-        <ChipBody attrs={attrs} target={target} removed={removed} />
+        <ChipBody attrs={attrs} target={target} removed={removed} resolved={resolved} />
       </span>
     </NodeViewWrapper>
   );
@@ -115,10 +127,12 @@ function ChipBody({
   attrs,
   target,
   removed,
+  resolved,
 }: {
   attrs: MentionAttrs;
   target: MentionTarget;
   removed: boolean;
+  resolved: boolean;
 }) {
   if (removed) return <span>Removed</span>;
   switch (target.state) {
@@ -142,8 +156,13 @@ function ChipBody({
     case "link":
       return (
         <>
-          <ChipFavicon src={target.link.favicon} />
-          <span className="truncate">{target.link.title || target.link.url}</span>
+          <ChipFavicon
+            src={target.link.favicon}
+            className={resolved ? RESOLVE_FADE : undefined}
+          />
+          <span className={cn("truncate", resolved && RESOLVE_FADE)}>
+            {target.link.title || target.link.url}
+          </span>
         </>
       );
     default:
@@ -151,11 +170,18 @@ function ChipBody({
   }
 }
 
-export function ChipFavicon({ src }: { src: string }) {
+const RESOLVE_FADE = "animate-in fade-in-0 duration-150 ease-out-strong";
+
+export function ChipFavicon({ src, className }: { src: string; className?: string }) {
   const safe = safeRemoteImgSrc(src);
   const [failed, setFailed] = useState(false);
   if (!safe || failed) {
-    return <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+    return (
+      <Globe
+        className={cn("size-4 shrink-0 text-muted-foreground", className)}
+        aria-hidden
+      />
+    );
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- user-controlled favicon URLs; avoid next/image optimizer SSRF
@@ -166,7 +192,7 @@ export function ChipFavicon({ src }: { src: string }) {
       height={16}
       referrerPolicy="no-referrer"
       decoding="async"
-      className="size-4 shrink-0 rounded-[3px] object-contain"
+      className={cn("size-4 shrink-0 rounded-[3px] object-contain", className)}
       onError={() => setFailed(true)}
     />
   );

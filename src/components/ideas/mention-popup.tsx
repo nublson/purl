@@ -1,7 +1,6 @@
 "use client";
 
 import { ChipFavicon } from "@/components/ideas/mention-chip";
-import { Spinner } from "@/components/ui/spinner";
 import { useFolders } from "@/hooks/use-folders";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
 import {
@@ -287,7 +286,7 @@ function MentionPanel({
       ref={panelRef}
       data-mention-popup=""
       style={{ position: "fixed", top: 0, left: 0, visibility: "hidden" }}
-      className="z-50 max-h-80 w-72 max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 animate-in fade-in-0"
+      className="z-50 max-h-80 w-72 max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
       // Keep the caret in the editor while picking with a pointer.
       onMouseDown={(event) => event.preventDefault()}
     >
@@ -299,9 +298,6 @@ function MentionPanel({
           results.length === 0 ? "py-1.5" : "sr-only",
         )}
       >
-        {results.length === 0 && loading ? (
-          <Spinner className="size-3.5" aria-hidden />
-        ) : null}
         {results.length === 0 ? (loading ? "Searching…" : "No matches") : ""}
       </div>
       <div id={listId} role="listbox" aria-label="Mention a link or folder">
