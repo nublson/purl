@@ -13,7 +13,7 @@ vi.mock("@/lib/prisma", () => ({
       deleteMany: vi.fn(),
     },
     link: { findMany: vi.fn() },
-    folder: { findMany: vi.fn() },
+    folder: { findMany: vi.fn(), findFirst: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -36,9 +36,11 @@ const {
 const { MAX_IDEAS } = await import("./limits");
 
 const txExecuteRaw = vi.fn();
+const txQueryRaw = vi.fn();
 const tx = {
   idea: prisma.idea,
   $executeRaw: txExecuteRaw,
+  $queryRaw: txQueryRaw,
 };
 
 const doc = (...texts: string[]) => ({
@@ -66,6 +68,8 @@ function row(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   txExecuteRaw.mockReset().mockResolvedValue(1);
+  txQueryRaw.mockReset().mockResolvedValue([]);
+  vi.mocked(prisma.folder.findFirst).mockReset();
   for (const m of Object.values(prisma.idea)) vi.mocked(m).mockReset();
   vi.mocked(prisma.link.findMany).mockReset().mockResolvedValue([]);
   vi.mocked(prisma.folder.findMany).mockReset().mockResolvedValue([]);
@@ -385,20 +389,29 @@ describe("findIdeas", () => {
 });
 
 describe("moveIdea", () => {
-  it("keeps updatedAt: writes the old value back", async () => {
-    const old = new Date("2026-12-01T10:00:00Z");
-    vi.mocked(prisma.idea.findFirst).mockResolvedValue({ updatedAt: old } as never);
-    vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 1 } as never);
+  it("moves through one raw UPDATE, never Prisma's updatedAt", async () => {
+    txQueryRaw.mockResolvedValue([{ id: "i1", folderId: "f-old" }]);
     await moveIdea("u1", "i1", null);
-    expect(prisma.idea.updateMany).toHaveBeenCalledWith({
-      where: { id: "i1", userId: "u1" },
-      data: { folderId: null, updatedAt: old },
-    });
+    expect(txExecuteRaw).toHaveBeenCalledTimes(1);
+    expect(String(txExecuteRaw.mock.calls[0][0].join("?"))).toContain(
+      'UPDATE "ideas" SET "folderId"',
+    );
+    expect(prisma.idea.findFirst).not.toHaveBeenCalled();
+    expect(prisma.idea.updateMany).not.toHaveBeenCalled();
   });
 
-  it("throws IdeaNotFoundError for a missing idea", async () => {
-    vi.mocked(prisma.idea.findFirst).mockResolvedValue(null as never);
+  it("throws IdeaNotFoundError when nothing moved", async () => {
+    txQueryRaw.mockResolvedValue([]);
     await expect(moveIdea("u1", "i1", null)).rejects.toBeInstanceOf(IdeaNotFoundError);
-    expect(prisma.idea.updateMany).not.toHaveBeenCalled();
+    expect(txExecuteRaw).not.toHaveBeenCalled();
+  });
+
+  it("refuses a folder that isn't the user's before writing", async () => {
+    vi.mocked(prisma.folder.findFirst).mockResolvedValue(null as never);
+    const { FolderNotFoundError } = await import("./folders");
+    await expect(moveIdea("u1", "i1", "foreign")).rejects.toBeInstanceOf(
+      FolderNotFoundError,
+    );
+    expect(txQueryRaw).not.toHaveBeenCalled();
   });
 });

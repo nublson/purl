@@ -18,7 +18,11 @@ import {
 } from "@/lib/ideas-shared";
 import { jsonEqual } from "@/lib/idea-draft";
 import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
-import { mapRowToLink, parseLinksCursor } from "@/lib/links";
+import {
+  mapRowToLink,
+  MAX_LINK_SEARCH_QUERY_LENGTH,
+  parseLinksCursor,
+} from "@/lib/links";
 import prisma, { type Prisma } from "@/lib/prisma";
 import type { IdeaItem } from "@/utils/feed";
 import type { Link } from "@/utils/links";
@@ -177,24 +181,20 @@ export async function deleteIdea(userId: string, id: string): Promise<void> {
   if (count === 0) throw new IdeaNotFoundError();
 }
 
-/** Files an idea in a folder (`null` unfiles it). The folder must be the user's. */
+/**
+ * Files an idea in a folder (`null` unfiles it). The folder must be the
+ * user's (else `FolderNotFoundError`). One raw UPDATE through
+ * `moveIdeasToFolder`, so `updatedAt` stays put; nothing moved (missing or
+ * not theirs) is `IdeaNotFoundError`.
+ */
 export async function moveIdea(
   userId: string,
   id: string,
   folderId: string | null,
 ): Promise<void> {
   if (folderId) await assertFolderOwned(userId, folderId);
-  const row = await prisma.idea.findFirst({
-    where: { id, userId },
-    select: { updatedAt: true },
-  });
-  if (!row) throw new IdeaNotFoundError();
-  // A move is not an edit: write the old updatedAt back so @updatedAt doesn't bump it.
-  const { count } = await prisma.idea.updateMany({
-    where: { id, userId },
-    data: { folderId, updatedAt: row.updatedAt },
-  });
-  if (count === 0) throw new IdeaNotFoundError();
+  const moved = await moveIdeasToFolder(userId, [id], folderId);
+  if (moved.length === 0) throw new IdeaNotFoundError();
 }
 
 /**
@@ -352,7 +352,8 @@ export async function listIdeasPage(
     // `not` alone would also drop unfiled ideas (SQL NULL comparison).
     and.push({ OR: [{ folderId: null }, { folderId: { not: notInFolderId } }] });
   }
-  const q = query?.trim();
+  // Cut like the links' search (`MAX_LINK_SEARCH_QUERY_LENGTH`).
+  const q = query?.trim().slice(0, MAX_LINK_SEARCH_QUERY_LENGTH);
   if (q) {
     and.push({
       OR: [
