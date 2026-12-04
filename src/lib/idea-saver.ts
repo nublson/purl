@@ -6,6 +6,7 @@ import {
   type DraftStorage,
 } from "@/lib/idea-draft";
 import { ideaDocForSave, isEmptyIdea, type IdeaDoc } from "@/lib/ideas-shared";
+import { linksOriginHeaders } from "@/lib/links-origin";
 
 export const AUTOSAVE_DEBOUNCE_MS = 800;
 /** Browsers cap a keepalive body at ~64 KB; stay under it. */
@@ -31,6 +32,8 @@ export type IdeaSaverOptions = {
    * matters more than where it's filed.
    */
   folderId?: string | null;
+  /** Called once when that 404 drops `folderId` (the page then shows Home). */
+  onFolderDropped?(): void;
   baseUpdatedAt: number | null;
   /** `title`: the created idea's title as the server stored it. */
   onCreated(id: string, title: string | null): void;
@@ -109,7 +112,8 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     );
     return opts.fetch(targetId ? `/api/ideas/${targetId}` : "/api/ideas", {
       method: targetId ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
+      // This tab's origin: the broadcast a save triggers is its own echo.
+      headers: { "Content-Type": "application/json", ...linksOriginHeaders },
       body,
       keepalive: keepalive && new Blob([body]).size < KEEPALIVE_MAX_BYTES,
     });
@@ -156,6 +160,11 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       if (!res.ok && res.status === 404 && !id && folderId) {
         // The folder, not the idea: create it unfiled instead.
         folderId = null;
+        try {
+          opts.onFolderDropped?.();
+        } catch {
+          // A throwing callback is not a save failure.
+        }
         continue;
       }
       if (!res.ok) {

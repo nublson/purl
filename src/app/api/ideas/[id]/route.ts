@@ -38,21 +38,30 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   try {
     let idea;
+    // Only what changes the idea's row in a list (its folder, its title) is
+    // broadcast: content-only autosaves would reload every open tab on each
+    // keystroke pause. Other tabs pick up a new snippet on their next reload.
+    let listChanged = false;
     // A rejected request writes nothing: validate the content before moving.
     if (parsed.content !== undefined) validate(parsed.content, true);
     if (folderId !== undefined) {
-      await moveIdea(userId, id, folderId);
+      const { previousFolderId } = await moveIdea(userId, id, folderId);
+      if (previousFolderId !== folderId) listChanged = true;
     }
     if (parsed.content === undefined && folderId !== undefined) {
       idea = await getIdea(userId, id);
       if (!idea) return ideaJson({ error: "Not found" }, 404);
     } else {
-      idea = await updateIdea(userId, id, parsed.content);
+      const updated = await updateIdea(userId, id, parsed.content);
+      idea = updated.idea;
+      if (updated.titleChanged) listChanged = true;
     }
-    broadcastLinksChanged(
-      userId,
-      parseLinksOrigin(request.headers.get(LINKS_ORIGIN_HEADER)),
-    );
+    if (listChanged) {
+      broadcastLinksChanged(
+        userId,
+        parseLinksOrigin(request.headers.get(LINKS_ORIGIN_HEADER)),
+      );
+    }
     return ideaJson({ idea });
   } catch (e) {
     const mapped = mapIdeaError(e) ?? mapFolderError(e);

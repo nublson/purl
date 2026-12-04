@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IdeaDoc } from "@/lib/ideas-shared";
 import { draftKey, readDraft } from "@/lib/idea-draft";
+import { LINKS_CLIENT_ORIGIN } from "@/lib/links-origin";
+import { LINKS_ORIGIN_HEADER } from "@/lib/realtime-constants";
 import {
   AUTOSAVE_DEBOUNCE_MS,
   createIdeaSaver,
@@ -13,7 +15,13 @@ const doc = (text: string): IdeaDoc => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-type Call = { url: string; method: string; keepalive: boolean; body: string };
+type Call = {
+  url: string;
+  method: string;
+  keepalive: boolean;
+  body: string;
+  headers: Headers;
+};
 type Pending = { call: Call; resolve(r: Response): void; reject(e: unknown): void };
 
 function res(status: number, body: unknown) {
@@ -36,6 +44,7 @@ function setup(over: Partial<IdeaSaverOptions> = {}) {
           method: init.method as string,
           keepalive: !!init.keepalive,
           body: init.body as string,
+          headers: new Headers(init.headers),
         },
         resolve,
         reject,
@@ -294,11 +303,13 @@ describe("idea saver", () => {
     });
 
     it("a 404 (the folder is gone or not the user's) creates it unfiled", async () => {
+      const onFolderDropped = vi.fn();
       const { saver, calls, onStatus, onCreated } = setup({
         ideaId: null,
         baseUpdatedAt: null,
         clientId: "c1",
         folderId: "gone",
+        onFolderDropped,
       });
       saver.schedule(doc("A"));
       await tick();
@@ -310,7 +321,22 @@ describe("idea saver", () => {
       await settle();
       expect(onCreated).toHaveBeenCalledWith("n1", null);
       expect(onStatus).not.toHaveBeenCalledWith("error", expect.anything());
+      expect(onFolderDropped).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("sends this tab's origin header on every POST and PATCH", async () => {
+    const { saver, calls } = setup({ ideaId: null, baseUpdatedAt: null, clientId: "c1" });
+    saver.schedule(doc("A"));
+    await tick();
+    saver.schedule(doc("AB"));
+    calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
+    await settle();
+    await tick();
+    expect(calls.map((c) => c.call.method)).toEqual(["POST", "PATCH"]);
+    for (const c of calls) {
+      expect(c.call.headers.get(LINKS_ORIGIN_HEADER)).toBe(LINKS_CLIENT_ORIGIN);
+    }
   });
 
   it("never POSTs an empty new idea", async () => {

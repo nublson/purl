@@ -187,10 +187,22 @@ describe("updateIdea", () => {
     vi.mocked(prisma.idea.findFirst).mockResolvedValue(
       row({ title: null, text: "" }) as never,
     );
-    await updateIdea("u1", "i1", doc(""));
+    const { titleChanged } = await updateIdea("u1", "i1", doc(""));
     const arg = vi.mocked(prisma.idea.updateMany).mock.calls[0][0];
     expect(arg.where).toEqual({ id: "i1", userId: "u1" });
     expect(arg.data).toMatchObject({ title: null, text: "" });
+    expect(titleChanged).toBe(false);
+  });
+
+  it("reports whether the derived title changed", async () => {
+    vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 1 } as never);
+    vi.mocked(prisma.idea.findFirst)
+      .mockResolvedValueOnce({ title: "Hello" } as never)
+      .mockResolvedValueOnce(row({ title: "Hello" }) as never)
+      .mockResolvedValueOnce({ title: "Hello" } as never)
+      .mockResolvedValueOnce(row({ title: "Bye" }) as never);
+    expect((await updateIdea("u1", "i1", doc("Hello", "more"))).titleChanged).toBe(false);
+    expect((await updateIdea("u1", "i1", doc("Bye"))).titleChanged).toBe(true);
   });
 
   it("throws IdeaNotFoundError for another user's idea", async () => {
@@ -391,7 +403,7 @@ describe("findIdeas", () => {
 describe("moveIdea", () => {
   it("moves through one raw UPDATE, never Prisma's updatedAt", async () => {
     txQueryRaw.mockResolvedValue([{ id: "i1", folderId: "f-old" }]);
-    await moveIdea("u1", "i1", null);
+    expect(await moveIdea("u1", "i1", null)).toEqual({ previousFolderId: "f-old" });
     expect(txExecuteRaw).toHaveBeenCalledTimes(1);
     expect(String(txExecuteRaw.mock.calls[0][0].join("?"))).toContain(
       'UPDATE "ideas" SET "folderId"',

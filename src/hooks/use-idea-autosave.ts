@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { setIdeaPageFolderId } from "@/lib/idea-page-folder";
 import { createIdeaSaver, type AutosaveStatus, type IdeaSaver } from "@/lib/idea-saver";
 import type { IdeaDoc } from "@/lib/ideas-shared";
 
@@ -53,6 +54,8 @@ export function useIdeaAutosave({
       ideaId: initial.current.ideaId,
       clientId: initial.current.clientId,
       folderId: initial.current.folderId,
+      // Created unfiled after all: the header's folder menu shows Home.
+      onFolderDropped: () => setIdeaPageFolderId(null),
       baseUpdatedAt: initial.current.initialUpdatedAt,
       onCreated: (id, title) => onCreatedRef.current(id, title),
       onStatus: (s, message) => {

@@ -155,17 +155,27 @@ export async function createIdea(
   return toDetail(row as IdeaRow);
 }
 
-/** Last write wins: no version check. An empty document is allowed (title becomes null). */
+/**
+ * Last write wins: no version check. An empty document is allowed (title
+ * becomes null). `titleChanged` says whether the derived title moved, so the
+ * route broadcasts only when the idea's row would read differently in a list.
+ */
 export async function updateIdea(
   userId: string,
   id: string,
   content: unknown,
-): Promise<IdeaDetail> {
+): Promise<{ idea: IdeaDetail; titleChanged: boolean }> {
   const doc = validate(content, true);
+  const title = ideaTitle(doc);
+  const before = await prisma.idea.findFirst({
+    where: { id, userId },
+    select: { title: true },
+  });
+  if (!before) throw new IdeaNotFoundError();
   const { count } = await prisma.idea.updateMany({
     where: { id, userId },
     data: {
-      title: ideaTitle(doc),
+      title,
       text: ideaPlainText(doc),
       content: doc as unknown as Prisma.InputJsonValue,
     },
@@ -173,7 +183,7 @@ export async function updateIdea(
   if (count === 0) throw new IdeaNotFoundError();
   const row = await prisma.idea.findFirst({ where: { id, userId } });
   if (!row) throw new IdeaNotFoundError();
-  return toDetail(row as IdeaRow);
+  return { idea: toDetail(row as IdeaRow), titleChanged: before.title !== title };
 }
 
 export async function deleteIdea(userId: string, id: string): Promise<void> {
@@ -185,16 +195,17 @@ export async function deleteIdea(userId: string, id: string): Promise<void> {
  * Files an idea in a folder (`null` unfiles it). The folder must be the
  * user's (else `FolderNotFoundError`). One raw UPDATE through
  * `moveIdeasToFolder`, so `updatedAt` stays put; nothing moved (missing or
- * not theirs) is `IdeaNotFoundError`.
+ * not theirs) is `IdeaNotFoundError`. Returns the folder it was in.
  */
 export async function moveIdea(
   userId: string,
   id: string,
   folderId: string | null,
-): Promise<void> {
+): Promise<{ previousFolderId: string | null }> {
   if (folderId) await assertFolderOwned(userId, folderId);
-  const moved = await moveIdeasToFolder(userId, [id], folderId);
-  if (moved.length === 0) throw new IdeaNotFoundError();
+  const [moved] = await moveIdeasToFolder(userId, [id], folderId);
+  if (!moved) throw new IdeaNotFoundError();
+  return { previousFolderId: moved.previousFolderId };
 }
 
 /**

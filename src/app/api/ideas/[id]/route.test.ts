@@ -118,7 +118,7 @@ describe("PATCH /api/ideas/[id]", () => {
 
   it("200 updates", async () => {
     const idea = { id: "i1", content };
-    mockUpdateIdea.mockResolvedValue(idea);
+    mockUpdateIdea.mockResolvedValue({ idea, titleChanged: false });
     const res = await PATCH(req("PATCH", { content }), ctx);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
@@ -165,7 +165,7 @@ describe("DELETE /api/ideas/[id]", () => {
 describe("PATCH /api/ideas/[id] folderId and broadcast", () => {
   it("{ folderId: null } unfiles the idea", async () => {
     const idea = { id: "i1", folderId: null, content };
-    mockMoveIdea.mockResolvedValue(undefined);
+    mockMoveIdea.mockResolvedValue({ previousFolderId: "f0" });
     mockGetIdea.mockResolvedValue(idea);
     const res = await PATCH(req("PATCH", { folderId: null }), ctx);
     expect(res.status).toBe(200);
@@ -176,7 +176,8 @@ describe("PATCH /api/ideas/[id] folderId and broadcast", () => {
 
   it("content with folderId moves then updates", async () => {
     const idea = { id: "i1", folderId: "f1", content };
-    mockUpdateIdea.mockResolvedValue(idea);
+    mockMoveIdea.mockResolvedValue({ previousFolderId: null });
+    mockUpdateIdea.mockResolvedValue({ idea, titleChanged: false });
     const res = await PATCH(req("PATCH", { content, folderId: "f1" }), ctx);
     expect(res.status).toBe(200);
     expect(mockMoveIdea).toHaveBeenCalledWith("u1", "i1", "f1");
@@ -203,11 +204,31 @@ describe("PATCH /api/ideas/[id] folderId and broadcast", () => {
     expect(mockBroadcast).not.toHaveBeenCalled();
   });
 
-  it("PATCH and DELETE broadcast links changed", async () => {
-    mockUpdateIdea.mockResolvedValue({ id: "i1" });
+  it("a content PATCH that changes the title broadcasts", async () => {
+    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, titleChanged: true });
     await PATCH(req("PATCH", { content }), ctx);
     expect(mockBroadcast).toHaveBeenCalledWith("u1", null);
+  });
+
+  it("a content-only PATCH (same title, same folder) doesn't broadcast", async () => {
+    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, titleChanged: false });
+    const res = await PATCH(req("PATCH", { content }), ctx);
+    expect(res.status).toBe(200);
+    expect(mockBroadcast).not.toHaveBeenCalled();
+  });
+
+  it("a move broadcasts; a move to the folder it's already in doesn't", async () => {
+    mockGetIdea.mockResolvedValue({ id: "i1" });
+    mockMoveIdea.mockResolvedValue({ previousFolderId: null });
+    await PATCH(req("PATCH", { folderId: "f1" }), ctx);
+    expect(mockBroadcast).toHaveBeenCalledTimes(1);
     mockBroadcast.mockClear();
+    mockMoveIdea.mockResolvedValue({ previousFolderId: "f1" });
+    await PATCH(req("PATCH", { folderId: "f1" }), ctx);
+    expect(mockBroadcast).not.toHaveBeenCalled();
+  });
+
+  it("DELETE broadcasts links changed", async () => {
     mockDeleteIdea.mockResolvedValue(undefined);
     await DELETE(req("DELETE"), ctx);
     expect(mockBroadcast).toHaveBeenCalledWith("u1", null);
