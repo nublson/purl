@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { usePendingLinkDeletes } from "@/lib/pending-link-deletes";
 import { parsePastedUrls } from "@/lib/pasted-urls";
 import type { PendingSave } from "@/lib/pending-save";
+import { RETURN_REFRESH_AFTER_MS } from "@/lib/return-refresh";
 import {
   addPending,
   countUploading,
@@ -97,9 +98,6 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { LinkGroupEmpty } from "./link-group-empty";
-
-/** Coming back to the app after at least this long away refreshes the list. */
-const RETURN_REFRESH_AFTER_MS = 30_000;
 
 /** Wait after the last keystroke before the list follows the search field. */
 const SEARCH_DEBOUNCE_MS = 250;

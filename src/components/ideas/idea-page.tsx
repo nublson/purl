@@ -1,0 +1,153 @@
+"use client";
+
+import {
+  IdeaEditorLazy,
+  type IdeaEditorHandle,
+} from "@/components/ideas/idea-editor-lazy";
+import { useIdeaAutosave } from "@/hooks/use-idea-autosave";
+import { useReturnRefresh } from "@/hooks/use-return-refresh";
+import { useStrayFileDropGuard } from "@/hooks/use-stray-file-drop-guard";
+import {
+  clearDraft,
+  draftKey,
+  pickInitialContent,
+  readDraft,
+  shouldAdoptServer,
+} from "@/lib/idea-draft";
+import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
+import { ideaPath } from "@/lib/ideas-path";
+import {
+  ideaDocForSave,
+  isEmptyIdea,
+  type IdeaDetail,
+  type IdeaDoc,
+  type MentionLink,
+} from "@/lib/ideas-shared";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+type ServerIdea = { content: IdeaDoc; updatedAt: number };
+
+export type IdeaPageProps = {
+  /** The idea from the route; null on `/ideas/new`. */
+  ideaId: string | null;
+  /** The saved idea; null on `/ideas/new`. */
+  idea: ServerIdea | null;
+  /** The links the saved idea mentions. */
+  links: MentionLink[];
+};
+
+const noSubscription = () => () => {};
+
+/**
+ * The page around one idea: the editor, its autosave, this device's draft
+ * and the refresh on return. Mount it with `key={ideaId ?? "new"}`: one
+ * instance serves one idea, and creating a new one keeps it mounted (the
+ * URL moves to `/ideas/<id>` with `history.replaceState`).
+ */
+export function IdeaPage(props: IdeaPageProps) {
+  // The draft lives in this device's storage: read it on the client only,
+  // after hydration (the server renders the editor's placeholder).
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+  useStrayFileDropGuard();
+  if (!hydrated) return <div className="min-h-40" aria-hidden />;
+  return <IdeaDocument {...props} />;
+}
+
+function IdeaDocument({ ideaId, idea, links: initialLinks }: IdeaPageProps) {
+  const [start] = useState(() =>
+    pickInitialContent(idea, readDraft(draftKey(ideaId ?? "new"))),
+  );
+  const [links, setLinks] = useState(initialLinks);
+  const currentId = useRef(ideaId);
+  const latest = useRef<IdeaDoc>(start.content);
+  const editor = useRef<IdeaEditorHandle | null>(null);
+
+  const onCreated = useCallback((id: string) => {
+    currentId.current = id;
+    // No navigation: the page stays mounted, the hook follows the id.
+    window.history.replaceState(null, "", ideaPath(id));
+  }, []);
+
+  const { schedule, hasUnsaved, baseUpdatedAt, adopt } = useIdeaAutosave({
+    ideaId,
+    initialUpdatedAt: idea?.updatedAt ?? null,
+    onCreated,
+  });
+
+  // This device's newer text won over the server's: save it right away.
+  useEffect(() => {
+    if (start.fromDraft) schedule(start.content);
+  }, [start, schedule]);
+
+  // Leaving "New idea" with nothing written saves nothing and leaves no draft.
+  useEffect(
+    () => () => {
+      if (!currentId.current && isEmptyIdea(ideaDocForSave(latest.current))) {
+        clearDraft(draftKey("new"));
+      }
+    },
+    [],
+  );
+
+  const onChange = useCallback(
+    (doc: IdeaDoc) => {
+      latest.current = doc;
+      schedule(doc);
+    },
+    [schedule],
+  );
+
+  const onReady = useCallback((handle: IdeaEditorHandle | null) => {
+    editor.current = handle;
+  }, []);
+
+  // Back after a while: take the server's copy if another device saved a
+  // newer one and nothing here is unsaved or still waiting on a paste.
+  useReturnRefresh(() => {
+    const id = currentId.current;
+    if (!id) return;
+    void (async () => {
+      let data: { idea?: IdeaDetail; links?: MentionLink[] };
+      try {
+        const res = await fetch(`/api/ideas/${encodeURIComponent(id)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        data = (await res.json()) as typeof data;
+      } catch {
+        return;
+      }
+      const server = data.idea;
+      const handle = editor.current;
+      if (!server || !handle || currentId.current !== id) return;
+      // Checked after the request: an edit or a paste may have started meanwhile.
+      if (handle.hasPendingChips()) return;
+      if (
+        !shouldAdoptServer(server, baseUpdatedAt() ?? 0, hasUnsaved())
+      ) {
+        return;
+      }
+      const serverLinks = Array.isArray(data.links) ? data.links : [];
+      // The chips draw from the cache: fill it before the new text lands.
+      primeMentionLinks(serverLinks, { silent: true });
+      setLinks(serverLinks);
+      handle.setContent(server.content);
+      latest.current = server.content;
+      adopt(server.content, server.updatedAt);
+    })();
+  });
+
+  return (
+    <IdeaEditorLazy
+      initialContent={start.content}
+      links={links}
+      onChange={onChange}
+      autofocus={ideaId === null}
+      onReady={onReady}
+    />
+  );
+}

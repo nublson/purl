@@ -1,0 +1,147 @@
+"use client";
+
+import { IdeaRowMenu } from "@/components/ideas/idea-row-menu";
+import { Typography } from "@/components/typography";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { useReturnRefresh } from "@/hooks/use-return-refresh";
+import { ideaPath } from "@/lib/ideas-path";
+import type { IdeaSummary } from "@/lib/ideas-shared";
+import { cn } from "@/lib/utils";
+import { formatEditedAgo } from "@/utils/formatter";
+import Link from "next/link";
+import * as React from "react";
+import { Lightbulb, Plus } from "reicon-react";
+
+const NOW_TICK_MS = 60_000;
+
+function NewIdeaButton() {
+  return (
+    <Button asChild variant="outline" size="sm">
+      <Link href="/ideas/new">
+        <Plus data-icon="inline-start" />
+        New idea
+      </Link>
+    </Button>
+  );
+}
+
+/**
+ * The ideas list: most recently edited first, each row its title (or
+ * "Untitled idea") and when it was last edited, with a `⋯` menu to delete
+ * it. Coming back after a while refetches the list.
+ */
+export function IdeasList({ initialIdeas }: { initialIdeas: IdeaSummary[] }) {
+  const [ideas, setIdeas] = React.useState(initialIdeas);
+  // "Edited 2h ago" moves on while the page is open.
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+
+  useReturnRefresh(() => {
+    setNow(Date.now());
+    void (async () => {
+      try {
+        const res = await fetch("/api/ideas", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { ideas?: IdeaSummary[] };
+        if (Array.isArray(data.ideas)) setIdeas(data.ideas);
+      } catch {
+        // Offline: keep what's shown.
+      }
+    })();
+  });
+
+  const onDeleted = React.useCallback((id: string) => {
+    setIdeas((current) => current.filter((idea) => idea.id !== id));
+  }, []);
+
+  if (ideas.length === 0) {
+    return (
+      <Empty data-cy="ideas-empty">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Lightbulb />
+          </EmptyMedia>
+          <EmptyTitle>No ideas yet.</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <NewIdeaButton />
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex">
+        <NewIdeaButton />
+      </div>
+      <ul className="flex flex-col" aria-label="Ideas">
+        {ideas.map((idea) => (
+          <IdeaRow key={idea.id} idea={idea} now={now} onDeleted={onDeleted} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function IdeaRow({
+  idea,
+  now,
+  onDeleted,
+}: {
+  idea: IdeaSummary;
+  now: number;
+  onDeleted: (id: string) => void;
+}) {
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  return (
+    <li
+      data-cy="idea-row"
+      className={cn(
+        "group/idea relative flex min-h-14 items-center rounded-lg md:min-h-12",
+        "hover:bg-accent/40 has-focus-visible:bg-accent/40",
+        menuOpen && "bg-accent/40",
+      )}
+    >
+      {/* The whole row opens the idea; the menu floats over its end. */}
+      <Link
+        href={ideaPath(idea.id)}
+        className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg px-3 py-2 pe-12 outline-none focus-visible:ring-3 focus-visible:ring-ring"
+      >
+        <Typography
+          component="span"
+          className="truncate text-base leading-6 font-medium text-foreground md:text-sm md:leading-5"
+        >
+          {idea.title ?? "Untitled idea"}
+        </Typography>
+        <Typography
+          component="span"
+          size="mini"
+          className="truncate text-muted-foreground"
+          suppressHydrationWarning
+        >
+          {formatEditedAgo(idea.updatedAt, now)}
+        </Typography>
+      </Link>
+      <div
+        className={cn(
+          "absolute end-2 top-1/2 -translate-y-1/2",
+          "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/idea:opacity-100 [@media(hover:hover)]:group-has-focus-visible/idea:opacity-100",
+          menuOpen && "[@media(hover:hover)]:opacity-100",
+        )}
+      >
+        <IdeaRowMenu idea={idea} onDeleted={onDeleted} onOpenChange={setMenuOpen} />
+      </div>
+    </li>
+  );
+}

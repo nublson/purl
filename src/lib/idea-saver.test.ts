@@ -329,4 +329,52 @@ describe("idea saver", () => {
     expect(onStatus).not.toHaveBeenCalledWith("error", expect.anything());
     expect(onStatus).toHaveBeenLastCalledWith("idle");
   });
+
+  describe("hasUnsaved / adopt (refresh on return)", () => {
+    it("is unsaved from the edit until its answer, and after a failure", async () => {
+      const { saver, calls } = setup();
+      expect(saver.hasUnsaved()).toBe(false);
+      saver.schedule(doc("A"));
+      expect(saver.hasUnsaved()).toBe(true);
+      await tick();
+      expect(saver.hasUnsaved()).toBe(true);
+      calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
+      await settle();
+      expect(saver.hasUnsaved()).toBe(false);
+      expect(saver.baseUpdatedAt()).toBe(200);
+
+      saver.schedule(doc("B"));
+      await tick();
+      calls[1].resolve(res(500, {}));
+      await settle();
+      expect(saver.hasUnsaved()).toBe(true);
+    });
+
+    it("adopt re-bases and lets an edit back to the old text save", async () => {
+      const { saver, calls, storage } = setup();
+      saver.schedule(doc("A"));
+      await tick();
+      calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
+      await settle();
+
+      saver.adopt(doc("Server"), 300);
+      expect(saver.baseUpdatedAt()).toBe(300);
+      // The adopted copy is the base: scheduling it again sends nothing.
+      saver.schedule(doc("Server"));
+      await tick();
+      expect(calls).toHaveLength(1);
+      // Typing back to the old text is a real edit.
+      saver.schedule(doc("A"));
+      await tick();
+      expect(calls).toHaveLength(2);
+      expect(readDraft(draftKey("i1"), storage)?.baseUpdatedAt).toBe(300);
+    });
+
+    it("adopt does nothing while an edit is unsaved", async () => {
+      const { saver } = setup();
+      saver.schedule(doc("A"));
+      saver.adopt(doc("Server"), 300);
+      expect(saver.baseUpdatedAt()).toBe(100);
+    });
+  });
 });

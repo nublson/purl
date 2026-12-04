@@ -13,6 +13,8 @@ import {
   matchFolderShortcut,
 } from "@/lib/folder-shortcuts";
 import { useDemoFolderSelect, useIsDemo } from "@/contexts/demo-mode-context";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { IDEAS_PATH, isIdeasPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import type {
@@ -37,6 +39,7 @@ import {
 } from "./ui/dropdown-menu";
 
 const HOME_EMOJI = "🏠";
+const IDEAS_EMOJI = "💡";
 
 // Motion's drag, for reordering folders: its own chunk, loaded on demand.
 const loadReorderableRows = () =>
@@ -72,6 +75,8 @@ export function FolderSelectDropdown() {
   const currentFolder = useCurrentFolder();
   const pathname = usePathname();
   const onHome = pathname === "/home";
+  const onIdeas = isIdeasPath(pathname);
+  const { ideasEnabled } = useCurrentUser();
   const atCap = folders.length >= max;
   const capHintId = React.useId();
   const router = useRouter();
@@ -350,7 +355,10 @@ export function FolderSelectDropdown() {
     );
   };
 
-  const label = currentFolder?.name ?? "Home";
+  const label = onIdeas ? "Ideas" : (currentFolder?.name ?? "Home");
+  const triggerEmoji = onIdeas
+    ? IDEAS_EMOJI
+    : (currentFolder?.emoji ?? HOME_EMOJI);
 
   return (
     <>
@@ -413,7 +421,7 @@ export function FolderSelectDropdown() {
             // `gap-2` matches the menu rows (see MENU_ALIGN_OFFSET).
             className="max-w-52 min-w-0 shrink gap-2 ps-2"
           >
-            <FolderEmoji emoji={currentFolder?.emoji ?? HOME_EMOJI} />
+            <FolderEmoji emoji={triggerEmoji} />
             <Typography
               component="span"
               size="small"
@@ -464,6 +472,34 @@ export function FolderSelectDropdown() {
               </Link>
             </DropdownMenuItem>
           )}
+          {/* Ideas (test version): a page, not a folder, so no digit key;
+              1 stays Home and folders keep 2–9 and 0. */}
+          {ideasEnabled && !isDemo ? (
+            <DropdownMenuItem asChild>
+              <Link
+                href={IDEAS_PATH}
+                aria-current={onIdeas ? "page" : undefined}
+              >
+                <FolderEmoji emoji={IDEAS_EMOJI} />
+                <RowLabel name="Ideas" count={null} />
+                <CurrentMark
+                  active={onIdeas}
+                  className={canReorder ? "pointer-coarse:hidden" : undefined}
+                />
+                {/* Touch: like Home, the check sits in the grip column. */}
+                {canReorder ? (
+                  <Typography
+                    component="span"
+                    data-current-mark=""
+                    aria-hidden="true"
+                    className="-my-1.5 -me-1.5 ms-auto hidden size-8 shrink-0 items-center justify-center pointer-coarse:flex"
+                  >
+                    {onIdeas ? <Check /> : null}
+                  </Typography>
+                ) : null}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuGroup>
         {/*
           Only the folders scroll, so Home and the New/Edit/Delete actions stay

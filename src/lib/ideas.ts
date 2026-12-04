@@ -13,6 +13,7 @@ import {
   type IdeaDetail,
   type IdeaDoc,
   type IdeaSummary,
+  type MentionLink,
 } from "@/lib/ideas-shared";
 import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
 import { mapRowToLink } from "@/lib/links";
@@ -175,6 +176,22 @@ export async function resolveIdeaMentions(
     links: new Map(linkRows.map((r) => [r.id, mapRowToLink(r)])),
     folders: new Map(folderList.map((f) => [f.id, f])),
   };
+}
+
+/** The idea's mentioned links, as the editor's chips draw them. */
+export async function ideaMentionLinks(
+  userId: string,
+  doc: IdeaDoc,
+): Promise<MentionLink[]> {
+  const { links } = await resolveIdeaMentions(userId, doc);
+  return [...links.values()].map((l) => ({
+    id: l.id,
+    title: l.title,
+    url: l.url,
+    favicon: l.favicon,
+    contentType: l.contentType,
+    upload: l.upload,
+  }));
 }
 
 const MAX_FIND_RESULTS = 10;

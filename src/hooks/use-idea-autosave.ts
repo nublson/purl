@@ -21,6 +21,12 @@ type Options = {
 export function useIdeaAutosave({ ideaId, initialUpdatedAt, onCreated }: Options): {
   schedule(content: IdeaDoc): void;
   flush(): Promise<void>;
+  /** Unsaved text on this device (debouncing, in flight or failed). */
+  hasUnsaved(): boolean;
+  /** The server `updatedAt` this device last saw. */
+  baseUpdatedAt(): number | null;
+  /** Take the server's newer copy as the base (refresh on return). */
+  adopt(content: IdeaDoc, updatedAt: number): void;
   status: AutosaveStatus;
 } {
   const [status, setStatus] = useState<AutosaveStatus>("idle");
@@ -68,5 +74,17 @@ export function useIdeaAutosave({ ideaId, initialUpdatedAt, onCreated }: Options
     await saverRef.current?.flush();
   }, []);
 
-  return { schedule, flush, status };
+  const hasUnsaved = useCallback(
+    () => saverRef.current?.hasUnsaved() ?? false,
+    [],
+  );
+  const baseUpdatedAt = useCallback(
+    () => saverRef.current?.baseUpdatedAt() ?? initial.current.initialUpdatedAt,
+    [],
+  );
+  const adopt = useCallback((content: IdeaDoc, updatedAt: number) => {
+    saverRef.current?.adopt(content, updatedAt);
+  }, []);
+
+  return { schedule, flush, hasUnsaved, baseUpdatedAt, adopt, status };
 }

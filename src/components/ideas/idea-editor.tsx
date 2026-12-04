@@ -8,6 +8,7 @@ import {
 } from "@/components/ideas/mention-popup";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
+import { pendingChipsKey } from "@/lib/idea-pending-chips";
 import type { IdeaDoc, MentionLink } from "@/lib/ideas-shared";
 import { cn } from "@/lib/utils";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -22,6 +23,16 @@ export type IdeaEditorProps = {
   onChange: (doc: IdeaDoc) => void;
   /** Focus the end of the text once the editor mounts. */
   autofocus: boolean;
+  /** The editor's handle once it exists, and null when it goes. */
+  onReady?: (handle: IdeaEditorHandle | null) => void;
+};
+
+/** What the page may do with the editor from outside. */
+export type IdeaEditorHandle = {
+  /** Chips still waiting on a link save or an upload (tracked by the paste plugin). */
+  hasPendingChips(): boolean;
+  /** Replace the document without an `onChange` (the server's newer copy). */
+  setContent(doc: IdeaDoc): void;
 };
 
 /**
@@ -62,6 +73,7 @@ export default function IdeaEditor({
   links,
   onChange,
   autofocus,
+  onReady,
 }: IdeaEditorProps) {
   const { user, uploadsEnabled } = useCurrentUser();
   const [popup] = useState(createMentionPopupStore);
@@ -98,6 +110,24 @@ export default function IdeaEditor({
     autofocus: autofocus ? "end" : false,
     onUpdate: ({ editor }) => onChangeRef.current(editor.getJSON() as IdeaDoc),
   });
+
+  const onReadyRef = useRef(onReady);
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  });
+  useEffect(() => {
+    if (!editor) return;
+    onReadyRef.current?.({
+      hasPendingChips: () =>
+        !editor.isDestroyed &&
+        (pendingChipsKey.getState(editor.state)?.size ?? 0) > 0,
+      setContent: (doc) => {
+        if (editor.isDestroyed) return;
+        editor.commands.setContent(editorContent(doc), { emitUpdate: false });
+      },
+    });
+    return () => onReadyRef.current?.(null);
+  }, [editor]);
 
   return (
     <>

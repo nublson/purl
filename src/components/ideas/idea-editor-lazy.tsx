@@ -2,7 +2,10 @@
 
 import dynamic from "next/dynamic";
 
-export type { IdeaEditorProps } from "@/components/ideas/idea-editor";
+export type {
+  IdeaEditorHandle,
+  IdeaEditorProps,
+} from "@/components/ideas/idea-editor";
 
 /**
  * The idea editor, loaded on the client only: Tiptap and ProseMirror stay

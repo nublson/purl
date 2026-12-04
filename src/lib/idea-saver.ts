@@ -33,6 +33,19 @@ export type IdeaSaver = {
   flush(): Promise<void>;
   flushOnHide(): void;
   dispose(): void;
+  /**
+   * Text this device hasn't saved yet: an edit waiting on its debounce, a
+   * request in flight, or a failed save.
+   */
+  hasUnsaved(): boolean;
+  /** The server `updatedAt` this device last saw (null before the first save). */
+  baseUpdatedAt(): number | null;
+  /**
+   * The page took the server's newer copy (refresh on return). Only while
+   * nothing is unsaved; the copy becomes the base, and a later edit is
+   * compared against it.
+   */
+  adopt(content: IdeaDoc, updatedAt: number): void;
 };
 
 export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
@@ -182,6 +195,10 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     }
   }
 
+  function hasUnsaved(): boolean {
+    return timer !== null || inFlight !== null || failed || saved < version;
+  }
+
   return {
     schedule(edited) {
       // Transient chips (a file uploading, a link saving) never leave the
@@ -211,6 +228,16 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     dispose() {
       flushOnHide();
       disposed = true;
+    },
+    hasUnsaved,
+    baseUpdatedAt() {
+      return base;
+    },
+    adopt(content, updatedAt) {
+      if (hasUnsaved()) return;
+      base = updatedAt;
+      latest = ideaDocForSave(content);
+      if (id) clear(draftKey(id));
     },
   };
 }

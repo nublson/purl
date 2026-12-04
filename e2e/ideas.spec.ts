@@ -1,0 +1,239 @@
+import type { Page } from "@playwright/test";
+import { expect, test, waitForHydration } from "./fixtures";
+
+// Ideas is a test version behind IDEAS_USER_IDS: `.env.e2e` needs
+// `IDEAS_USER_IDS=*`. The paste test saves the real https://example.com, so
+// it needs network access (like the save test).
+
+const EDITOR = '[role="textbox"][aria-label="Idea"]';
+const editor = (page: Page) => page.locator(EDITOR);
+const chips = (page: Page) => page.locator("span[data-mention-chip]");
+const rows = (page: Page) => page.locator('[data-cy="idea-row"]');
+
+/** An idea's page, not /ideas/new. */
+const IDEA_URL = /\/ideas\/(?!new$)[^/?#]+$/;
+
+/** Opens /ideas/new with the editor ready to type in. */
+async function openNewIdea(page: Page) {
+  await page.goto("/ideas/new");
+  await waitForHydration(page, EDITOR);
+  await editor(page).click();
+}
+
+/**
+ * Waits until every edit is saved: the autosave keeps a draft in
+ * localStorage until the server's answer covers the latest text.
+ */
+async function waitForSaved(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) =>
+            key.startsWith("purl:idea-draft:"),
+          ).length,
+      ),
+    )
+    .toBe(0);
+}
+
+/** Dispatches a paste of `text` on the editor, as the browser would. */
+async function pasteIntoEditor(page: Page, text: string) {
+  await page.evaluate(
+    ({ text, selector }) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      document.querySelector(selector)!.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    },
+    { text, selector: EDITOR },
+  );
+}
+
+/** Types `@query` and picks the popup's option named `name`. */
+async function mention(page: Page, query: string, name: string) {
+  await page.keyboard.type(`@${query}`);
+  const option = page
+    .locator("[data-mention-popup] [role='option']")
+    .filter({ hasText: name });
+  await expect(option.first()).toBeVisible();
+  await page.keyboard.press("Enter");
+}
+
+test.describe("Ideas", () => {
+  test.beforeEach(async ({ page }) => {
+    const res = await page.request.get("/api/ideas");
+    test.skip(
+      res.status() === 404,
+      "Ideas is off for the test user: set IDEAS_USER_IDS=* in .env.e2e",
+    );
+  });
+
+  test("the folder menu links Ideas under Home, with no digit key", async ({ page }) => {
+    await page.goto("/home");
+    await waitForHydration(page, 'button[aria-label^="Folder:"]');
+    await page.getByRole("button", { name: /^Folder:/ }).click();
+    const ideas = page.getByRole("menuitem", { name: /Ideas/ });
+    await expect(ideas).toHaveAttribute("href", "/ideas");
+    await expect(ideas).not.toHaveAttribute("aria-keyshortcuts", /.+/);
+    await ideas.click();
+    await expect(page).toHaveURL(/\/ideas$/);
+    await expect(page.getByRole("button", { name: "Folder: Ideas" })).toBeVisible();
+  });
+
+  test("New idea saves once there's text and the list shows it", async ({ page }) => {
+    await page.goto("/ideas");
+    await expect(page.getByText("No ideas yet.")).toBeVisible();
+    await page.getByRole("link", { name: "New idea" }).click();
+    await expect(page).toHaveURL(/\/ideas\/new$/);
+    await waitForHydration(page, EDITOR);
+    // Focused on mount: typing goes straight in.
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type("Plan the onboarding");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+
+    await page.goto("/ideas");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText("Plan the onboarding");
+    await expect(rows(page)).toContainText(/Edited/);
+  });
+
+  test("Markdown shortcuts make a heading and a task", async ({ page }) => {
+    await openNewIdea(page);
+    await page.keyboard.type("# Title");
+    await expect(editor(page).locator("h1")).toHaveText("Title");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("- [ ] Call Ana");
+    await expect(editor(page).locator('input[type="checkbox"]')).toHaveCount(1);
+  });
+
+  test("@ mentions a folder and the chip follows its new name", async ({ page, seed }) => {
+    const folderId = await seed.folder({
+      name: "Design engineering",
+      slug: "design-engineering",
+      emoji: "🎨",
+    });
+    await openNewIdea(page);
+    await page.keyboard.type("See ");
+    await mention(page, "Des", "Design engineering");
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page)).toContainText("🎨");
+    await expect(chips(page)).toContainText("Design engineering");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+
+    const res = await page.request.patch(`/api/folders/${folderId}`, {
+      data: { name: "Design systems" },
+    });
+    expect(res.ok()).toBe(true);
+    await page.reload();
+    await expect(chips(page)).toContainText("Design systems");
+  });
+
+  test("pasting a URL saves it and the chip takes its title", async ({ page }) => {
+    await openNewIdea(page);
+    await page.keyboard.type("Read ");
+    await pasteIntoEditor(page, "https://example.com");
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page)).toContainText("Example Domain", { timeout: 20_000 });
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+
+    await page.goto("/home");
+    await expect(page.locator('[data-cy="link-item"]')).toContainText(
+      "Example Domain",
+    );
+  });
+
+  test("a mentioned link that's deleted shows as Removed", async ({ page, seed }) => {
+    const linkId = await seed.link({ url: "https://alpha.example", title: "Alpha notes" });
+    await openNewIdea(page);
+    await page.keyboard.type("About ");
+    await mention(page, "Alp", "Alpha notes");
+    await expect(chips(page)).toContainText("Alpha notes");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+
+    const res = await page.request.delete(`/api/links/${linkId}`);
+    expect(res.ok()).toBe(true);
+    await page.reload();
+    await expect(chips(page)).toContainText("Removed");
+    await expect(chips(page)).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("text typed offline on New idea is there when it's opened again", async ({
+    page,
+    context,
+  }) => {
+    await openNewIdea(page);
+    await context.setOffline(true);
+    await page.keyboard.type("Metro thought");
+    await page.waitForTimeout(1_000);
+    await context.setOffline(false);
+
+    await page.goto("/ideas/new");
+    await waitForHydration(page, EDITOR);
+    await expect(editor(page)).toContainText("Metro thought");
+  });
+
+  test("leaving New idea without typing adds nothing", async ({ page }) => {
+    await openNewIdea(page);
+    await page.goto("/ideas");
+    await expect(page.getByText("No ideas yet.")).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+  });
+
+  test("Delete idea removes the row and keeps the mentioned link", async ({
+    page,
+    seed,
+  }) => {
+    const linkId = await seed.link({ url: "https://kept.example", title: "Kept link" });
+    const created = await page.request.post("/api/ideas", {
+      data: {
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "Doomed idea " },
+                {
+                  type: "purlMention",
+                  attrs: {
+                    kind: "link",
+                    id: linkId,
+                    label: "Kept link",
+                    url: "https://kept.example",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(created.status()).toBe(201);
+
+    await page.goto("/ideas");
+    await expect(rows(page)).toHaveCount(1);
+    const menu = page.getByRole("button", { name: /^Open menu for / });
+    await waitForHydration(page, 'button[aria-label^="Open menu for"]');
+    await rows(page).hover();
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Delete idea" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Delete idea" }).click();
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByText("No ideas yet.")).toBeVisible();
+
+    await page.goto("/home");
+    await expect(page.locator('[data-cy="link-item"]')).toContainText("Kept link");
+  });
+});

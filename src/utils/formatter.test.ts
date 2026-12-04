@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDomain,
+  formatEditedAgo,
   formatUpdatedDate,
   getDateGroupLabel,
   getUrlDomain,
@@ -133,5 +134,22 @@ describe("getDateGroupLabel", () => {
 describe("formatUpdatedDate", () => {
   it("formats in UTC", () => {
     expect(formatUpdatedDate("2026-10-03T23:30:00.000Z")).toBe("October 3, 2026");
+  });
+});
+
+describe("formatEditedAgo", () => {
+  const now = new Date(2026, 11, 4, 12, 0, 0).getTime();
+  it("counts minutes, hours and days", () => {
+    expect(formatEditedAgo(now - 10_000, now)).toBe("Edited just now");
+    expect(formatEditedAgo(now + 5_000, now)).toBe("Edited just now");
+    expect(formatEditedAgo(now - 5 * 60_000, now)).toBe("Edited 5m ago");
+    expect(formatEditedAgo(now - 2 * 3_600_000, now)).toBe("Edited 2h ago");
+    expect(formatEditedAgo(now - 3 * 86_400_000, now)).toBe("Edited 3d ago");
+  });
+  it("shows the date after a week, with the year when it differs", () => {
+    expect(formatEditedAgo(new Date(2026, 9, 3, 9).getTime(), now)).toBe("Edited Oct 3");
+    expect(formatEditedAgo(new Date(2025, 9, 3, 9).getTime(), now)).toBe(
+      "Edited Oct 3, 2025",
+    );
   });
 });
