@@ -215,6 +215,8 @@ function MentionPanel({
   useEffect(() => {
     const dom = editor.view.dom;
     dom.setAttribute("aria-controls", listId);
+    dom.setAttribute("aria-expanded", "true");
+    dom.setAttribute("aria-autocomplete", "list");
     if (results.length > 0) {
       dom.setAttribute("aria-activedescendant", optionId(index));
     } else {
@@ -222,6 +224,8 @@ function MentionPanel({
     }
     return () => {
       dom.removeAttribute("aria-controls");
+      dom.removeAttribute("aria-expanded");
+      dom.removeAttribute("aria-autocomplete");
       dom.removeAttribute("aria-activedescendant");
     };
   });
@@ -237,7 +241,9 @@ function MentionPanel({
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
-    const place = () => {
+    const place = (event?: Event) => {
+      // The list's own scrolling doesn't move the caret.
+      if (event?.target instanceof Node && panel.contains(event.target)) return;
       const rect = clientRect?.();
       if (!rect) return;
       const vv = window.visualViewport;
@@ -285,18 +291,19 @@ function MentionPanel({
       // Keep the caret in the editor while picking with a pointer.
       onMouseDown={(event) => event.preventDefault()}
     >
-      {results.length === 0 ? (
-        <div className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground" role="status">
-          {loading ? (
-            <>
-              <Spinner className="size-3.5" aria-hidden />
-              Searching…
-            </>
-          ) : (
-            "No matches"
-          )}
-        </div>
-      ) : null}
+      {/* Always mounted, so a change of its text is announced. */}
+      <div
+        role="status"
+        className={cn(
+          "flex items-center gap-2 px-2 text-muted-foreground",
+          results.length === 0 ? "py-1.5" : "sr-only",
+        )}
+      >
+        {results.length === 0 && loading ? (
+          <Spinner className="size-3.5" aria-hidden />
+        ) : null}
+        {results.length === 0 ? (loading ? "Searching…" : "No matches") : ""}
+      </div>
       <div id={listId} role="listbox" aria-label="Mention a link or folder">
         {results.map((result, i) => (
           <div
@@ -310,7 +317,8 @@ function MentionPanel({
             }}
             onClick={() => choose(result)}
             className={cn(
-              "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 select-none",
+              // 44px tall to the touch.
+              "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 select-none pointer-coarse:min-h-11",
               i === index && "bg-accent text-accent-foreground",
             )}
           >

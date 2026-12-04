@@ -1,4 +1,8 @@
-import type { MentionAttrs, MentionLink } from "@/lib/ideas-shared";
+import {
+  isHttpUrl,
+  type MentionAttrs,
+  type MentionLink,
+} from "@/lib/ideas-shared";
 
 /** Folders the `@` popup lists at most (matching names, or the first ones). */
 export const MENTION_MAX_FOLDERS = 5;
@@ -135,4 +139,26 @@ export function toMentionLink(raw: unknown): MentionLink | null {
       : "WEB") as MentionLink["contentType"],
     upload: r.upload === true,
   };
+}
+
+/**
+ * A mention read from pasted HTML (`span[data-type="purlMention"]`), or
+ * null when it would fail the idea validator: a kind other than link or
+ * folder, an empty label, or no id and no http(s) URL. A non-http(s)
+ * `data-url` (a `javascript:` one) is dropped. The label falls back to the
+ * chip's text without its `@`.
+ */
+export function mentionAttrsFromHtml(
+  attr: (name: string) => string | null,
+  text: string | null,
+): MentionAttrs | null {
+  const kind = attr("data-kind");
+  if (kind !== "link" && kind !== "folder") return null;
+  const rawUrl = attr("data-url");
+  const url = isHttpUrl(rawUrl) ? rawUrl : null;
+  const id = attr("data-id") || null;
+  const label = attr("data-label") || (text ?? "").replace(/^@/, "");
+  if (!label) return null;
+  if (id === null && url === null) return null;
+  return { kind, id, label, url };
 }

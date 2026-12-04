@@ -1,4 +1,5 @@
 import { MentionChip, MENTION_CHIP_ATTR } from "@/components/ideas/mention-chip";
+import { mentionAttrsFromHtml } from "@/lib/idea-mentions";
 import { MENTION_NODE, type MentionAttrs } from "@/lib/ideas-shared";
 import type { Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -11,11 +12,19 @@ import type { SuggestionOptions } from "@tiptap/suggestion";
 
 export const IDEA_PLACEHOLDER = "Write an idea…";
 
+/** Reads a pasted chip element through `mentionAttrsFromHtml`. */
+function fromElement(element: HTMLElement): MentionAttrs | null {
+  return mentionAttrsFromHtml(
+    (name) => element.getAttribute(name),
+    element.textContent,
+  );
+}
+
 /** One `data-*` attribute per mention attribute, so copy and paste keep chips. */
 function dataAttribute(name: string, attr: keyof MentionAttrs) {
   return {
-    default: null,
-    parseHTML: (element: HTMLElement) => element.getAttribute(name),
+    default: attr === "label" ? "" : attr === "kind" ? "link" : null,
+    parseHTML: (element: HTMLElement) => fromElement(element)?.[attr] ?? null,
     renderHTML: (attributes: Record<string, unknown>) => {
       const value = attributes[attr];
       return typeof value === "string" ? { [name]: value } : {};
@@ -36,25 +45,23 @@ export const PurlMention = Mention.extend({
 
   addAttributes() {
     return {
-      kind: {
-        default: "link",
-        parseHTML: (element: HTMLElement) =>
-          element.getAttribute("data-kind") === "folder" ? "folder" : "link",
-        renderHTML: (attributes: Record<string, unknown>) => ({
-          "data-kind": attributes.kind,
-        }),
-      },
+      kind: dataAttribute("data-kind", "kind"),
       id: dataAttribute("data-id", "id"),
-      label: {
-        default: "",
-        parseHTML: (element: HTMLElement) =>
-          element.getAttribute("data-label") ?? element.textContent ?? "",
-        renderHTML: (attributes: Record<string, unknown>) => ({
-          "data-label": attributes.label,
-        }),
-      },
+      label: dataAttribute("data-label", "label"),
       url: dataAttribute("data-url", "url"),
     };
+  },
+
+  // A pasted chip the idea validator would refuse (a `javascript:` URL, no
+  // id and no http(s) URL, an unknown kind, no label) is dropped, so it
+  // can't make every later autosave fail.
+  parseHTML() {
+    return [
+      {
+        tag: `span[data-type="${this.name}"]`,
+        getAttrs: (element) => (fromElement(element) ? null : false),
+      },
+    ];
   },
 
   renderText({ node }) {

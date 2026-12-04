@@ -66,7 +66,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function isHttpUrl(v: unknown): v is string {
+export function isHttpUrl(v: unknown): v is string {
   if (typeof v !== "string") return false;
   try {
     const u = new URL(v);

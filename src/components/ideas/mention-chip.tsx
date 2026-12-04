@@ -84,9 +84,11 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
     <NodeViewWrapper as="span" className="mention-chip">
       <span
         {...{ [MENTION_CHIP_ATTR]: "" }}
-        role={interactive ? "button" : undefined}
+        // A removed chip stays a (disabled) button with no tab stop, so
+        // assistive tech reads it; a pending or loading one is plain text.
+        role={interactive || removed ? "button" : undefined}
         tabIndex={interactive ? 0 : undefined}
-        aria-disabled={removed || undefined}
+        aria-disabled={removed ? "true" : undefined}
         contentEditable={false}
         onClick={onClick}
         onKeyDown={onKeyDown}
