@@ -99,7 +99,7 @@ describe("idea saver", () => {
     expect(calls).toHaveLength(1); // still the one POST in flight
     calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 500 } }));
     await settle();
-    expect(onCreated).toHaveBeenCalledWith("n1");
+    expect(onCreated).toHaveBeenCalledWith("n1", null);
     expect(readDraft(draftKey("new"), storage)).toBeNull();
     expect(readDraft(draftKey("n1"), storage)?.content).toEqual(doc("one two"));
     expect(calls).toHaveLength(2);
@@ -183,6 +183,90 @@ describe("idea saver", () => {
     saver.schedule(doc("AB"));
     await tick();
     expect(calls).toHaveLength(2);
+  });
+
+  it("passes the created idea's title to onCreated", async () => {
+    const { saver, calls, onCreated } = setup({ ideaId: null, baseUpdatedAt: null });
+    saver.schedule(doc("Plan"));
+    await tick();
+    calls[0].resolve(res(201, { idea: { id: "n1", title: "Plan", updatedAt: 5 } }));
+    await settle();
+    expect(onCreated).toHaveBeenCalledWith("n1", "Plan");
+  });
+
+  describe("clientId (one idea per new draft)", () => {
+    const body = (c: { call: Call }) => JSON.parse(c.call.body);
+
+    it("is kept in the new draft and sent with the POST", async () => {
+      const { saver, calls, storage } = setup({
+        ideaId: null,
+        baseUpdatedAt: null,
+        clientId: "c1",
+      });
+      saver.schedule(doc("A"));
+      expect(readDraft(draftKey("new"), storage)?.clientId).toBe("c1");
+      await tick();
+      expect(calls[0].call.method).toBe("POST");
+      expect(body(calls[0])).toEqual({ content: doc("A"), clientId: "c1" });
+    });
+
+    it("is the same on every retry and on the keepalive POST", async () => {
+      const { saver, calls, storage } = setup({
+        ideaId: null,
+        baseUpdatedAt: null,
+        clientId: "c1",
+      });
+      saver.schedule(doc("A"));
+      await tick();
+      calls[0].reject(new Error("offline"));
+      await settle();
+      saver.schedule(doc("AB"));
+      await tick();
+      calls[1].resolve(res(500, {}));
+      await settle();
+      expect(readDraft(draftKey("new"), storage)?.clientId).toBe("c1");
+      saver.schedule(doc("ABC"));
+      saver.flushOnHide();
+      expect(calls).toHaveLength(3);
+      expect(calls[2].call.keepalive).toBe(true);
+      expect(calls.map((c) => [c.call.method, body(c).clientId])).toEqual([
+        ["POST", "c1"],
+        ["POST", "c1"],
+        ["POST", "c1"],
+      ]);
+    });
+
+    it("a retry via flush (back online) reuses it", async () => {
+      const { saver, calls } = setup({ ideaId: null, baseUpdatedAt: null, clientId: "c1" });
+      saver.schedule(doc("A"));
+      await tick();
+      calls[0].reject(new Error("offline"));
+      await settle();
+      expect(saver.hasUnsaved()).toBe(true);
+      const flushed = saver.flush();
+      expect(calls).toHaveLength(2);
+      calls[1].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
+      await flushed;
+      expect(body(calls[1]).clientId).toBe("c1");
+      expect(saver.hasUnsaved()).toBe(false);
+    });
+
+    it("is dropped with the new draft once created; PATCHes don't carry it", async () => {
+      const { saver, calls, storage } = setup({
+        ideaId: null,
+        baseUpdatedAt: null,
+        clientId: "c1",
+      });
+      saver.schedule(doc("A"));
+      await tick();
+      saver.schedule(doc("AB"));
+      calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
+      await settle();
+      expect(readDraft(draftKey("new"), storage)).toBeNull();
+      expect(readDraft(draftKey("n1"), storage)?.clientId).toBeUndefined();
+      expect(calls[1].call.method).toBe("PATCH");
+      expect(body(calls[1])).toEqual({ content: doc("AB") });
+    });
   });
 
   it("never POSTs an empty new idea", async () => {

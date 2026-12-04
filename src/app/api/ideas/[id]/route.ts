@@ -1,9 +1,4 @@
-import {
-  deleteIdea,
-  getIdea,
-  resolveIdeaMentions,
-  updateIdea,
-} from "@/lib/ideas";
+import { deleteIdea, getIdea, ideaMentionLinks, updateIdea } from "@/lib/ideas";
 import {
   ideaJson,
   ideaNoContent,
@@ -11,7 +6,6 @@ import {
   readIdeaContent,
   requireIdeasUser,
 } from "@/lib/ideas-route";
-import type { MentionLink } from "@/lib/ideas-shared";
 import { NextRequest, NextResponse } from "next/server";
 
 type Context = { params: Promise<{ id: string }> };
@@ -24,16 +18,7 @@ export async function GET(_request: NextRequest, context: Context) {
   const idea = await getIdea(userId, id);
   if (!idea) return ideaJson({ error: "Not found" }, 404);
 
-  const { links } = await resolveIdeaMentions(userId, idea.content);
-  const mentionLinks: MentionLink[] = [...links.values()].map((l) => ({
-    id: l.id,
-    title: l.title,
-    url: l.url,
-    favicon: l.favicon,
-    contentType: l.contentType,
-    upload: l.upload,
-  }));
-  return ideaJson({ idea, links: mentionLinks });
+  return ideaJson({ idea, links: await ideaMentionLinks(userId, idea.content) });
 }
 
 export async function PATCH(request: NextRequest, context: Context) {

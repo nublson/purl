@@ -99,11 +99,31 @@ test.describe("Ideas", () => {
     await page.keyboard.type("Plan the onboarding");
     await expect(page).toHaveURL(IDEA_URL);
     await waitForSaved(page);
+    const ideaUrlPath = new URL(page.url()).pathname;
+    // Created in place: the tab title and the heading leave "New idea".
+    await expect(page).toHaveTitle(/^Plan.* · Purl$/);
+    await expect(page.locator("h1.sr-only")).toHaveText(/^Plan/);
 
-    await page.goto("/ideas");
+    // The list, reached in the app, shows exactly this idea.
+    await waitForHydration(page, 'button[aria-label^="Folder:"]');
+    await page.getByRole("button", { name: /^Folder:/ }).click();
+    await page.getByRole("menuitem", { name: /Ideas/ }).click();
+    await expect(page).toHaveURL(/\/ideas$/);
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("Plan the onboarding");
     await expect(rows(page)).toContainText(/Edited/);
+    await expect(rows(page).locator("a[data-idea-link]")).toHaveAttribute(
+      "href",
+      ideaUrlPath,
+    );
+
+    // Back lands on the saved idea, not on an empty New idea at its URL.
+    await page.goBack();
+    await expect(page).toHaveURL(IDEA_URL);
+    expect(new URL(page.url()).pathname).toBe(ideaUrlPath);
+    await expect(editor(page)).toContainText("Plan the onboarding");
+    await page.goto("/ideas");
+    await expect(rows(page)).toHaveCount(1);
   });
 
   test("Markdown shortcuts make a heading and a task", async ({ page }) => {
@@ -169,19 +189,42 @@ test.describe("Ideas", () => {
     await expect(chips(page)).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("text typed offline on New idea is there when it's opened again", async ({
+  test("text typed offline on New idea is there when it's opened again, saved once", async ({
     page,
-    context,
   }) => {
+    // Offline, as far as saving goes. Not context.setOffline: going back
+    // online fires `online`, whose retry would save before the reopen.
     await openNewIdea(page);
-    await context.setOffline(true);
+    await page.route("**/api/ideas", (route) => route.abort("internetdisconnected"));
     await page.keyboard.type("Metro thought");
-    await page.waitForTimeout(1_000);
-    await context.setOffline(false);
+    await page.waitForTimeout(1_500);
+    await page.unroute("**/api/ideas");
 
+    // Leaving sends a keepalive POST that lands after the page is gone, so
+    // the `new` draft stays. Reopening restores and saves it again: both
+    // carry the draft's clientId, so the server makes one idea.
     await page.goto("/ideas/new");
     await expect(editor(page)).toBeVisible();
     await expect(editor(page)).toContainText("Metro thought");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+
+    await page.goto("/ideas");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText("Metro thought");
+  });
+
+  test("a failed save retries when the browser is back online", async ({ page }) => {
+    await openNewIdea(page);
+    await page.route("**/api/ideas", (route) => route.abort("internetdisconnected"));
+    await page.keyboard.type("Tunnel thought");
+    await page.waitForTimeout(1_500);
+    await expect(page).toHaveURL(/\/ideas\/new$/);
+    await page.unroute("**/api/ideas");
+
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
   });
 
   test("leaving New idea without typing adds nothing", async ({ page }) => {

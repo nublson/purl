@@ -35,7 +35,7 @@ async function ideaMarkdown(userId: string, id: string): Promise<string | null> 
       folders.set(fid, { folder, links: await listLinksForResource(userId, { folderId: fid }) });
     }),
   );
-  return renderIdeaMarkdown(idea, { links: resolved.links, folders }, new Date());
+  return renderIdeaMarkdown(idea, { links: resolved.links, folders });
 }
 
 function text(t: string): ToolResult {

@@ -48,12 +48,33 @@ export function mapIdeaError(e: unknown): NextResponse | null {
 /** `content` from a JSON body, or a 400 response for unparsable JSON. */
 export async function readIdeaContent(
   request: Request,
-): Promise<{ content: unknown } | NextResponse> {
-  let body: { content?: unknown } | null;
+): Promise<{ content: unknown; clientId?: unknown } | NextResponse> {
+  let body: { content?: unknown; clientId?: unknown } | null;
   try {
     body = await request.json();
   } catch {
     return ideaJson({ error: "Invalid JSON body" }, 400);
   }
-  return { content: body?.content };
+  return { content: body?.content, clientId: body?.clientId };
+}
+
+export const MAX_IDEA_CLIENT_ID_LENGTH = 64;
+
+/**
+ * The optional `clientId` of a create: null when absent, else a non-empty
+ * string of at most 64 characters, or a 400 response.
+ */
+export function parseIdeaClientId(value: unknown): string | null | NextResponse {
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > MAX_IDEA_CLIENT_ID_LENGTH
+  ) {
+    return ideaJson(
+      { error: "clientId must be a string of 1 to 64 characters", code: "INVALID_CLIENT_ID" },
+      400,
+    );
+  }
+  return value;
 }

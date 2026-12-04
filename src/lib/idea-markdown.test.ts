@@ -10,7 +10,6 @@ import {
   type ResolvedMentions,
 } from "./idea-markdown";
 
-const NOW = new Date("2026-12-03T19:00:00Z");
 const NONE: ResolvedMentions = { links: new Map(), folders: new Map() };
 
 const t = (text: string, marks?: IdeaNode["marks"]): IdeaNode => ({ type: "text", text, marks });
@@ -84,13 +83,19 @@ describe("ideaResourceUri", () => {
 
 describe("renderIdeaMarkdown", () => {
   it("renders title, dates and body", () => {
-    expect(renderIdeaMarkdown(idea([p(t("Hello"))]), NONE, NOW)).toBe(
+    expect(renderIdeaMarkdown(idea([p(t("Hello"))]), NONE)).toBe(
       "# Title\n\n_Created 2026-12-03 09:12 UTC · Last edited 2026-12-03 18:40 UTC_\n\nHello\n",
     );
   });
 
+  it("escapes Markdown in the title", () => {
+    expect(renderIdeaMarkdown(idea([p(t("x"))], "Use [this] *now* _x_"), NONE)).toMatch(
+      /^# Use \\\[this\\\] \\\*now\\\* \\_x\\_\n/,
+    );
+  });
+
   it("renders an untitled idea", () => {
-    expect(renderIdeaMarkdown(idea([p(t("x"))], null), NONE, NOW)).toMatch(/^# Untitled idea\n/);
+    expect(renderIdeaMarkdown(idea([p(t("x"))], null), NONE)).toMatch(/^# Untitled idea\n/);
   });
 
   it("shifts headings down one level", () => {
@@ -101,7 +106,6 @@ describe("renderIdeaMarkdown", () => {
         { type: "heading", attrs: { level: 3 }, content: [t("C")] },
       ]),
       NONE,
-      NOW,
     );
     expect(md).toContain("\n\n## A\n\n### B\n\n#### C\n");
   });
@@ -118,7 +122,6 @@ describe("renderIdeaMarkdown", () => {
         ),
       ]),
       NONE,
-      NOW,
     );
     expect(md).toContain("\n\n**a** _b_ [c](https://x.com)\n");
   });
@@ -143,7 +146,6 @@ describe("renderIdeaMarkdown", () => {
         { type: "taskList", content: [ti(true, p(t("done"))), ti(false, p(t("todo")))] },
       ]),
       NONE,
-      NOW,
     );
     expect(md).toContain(
       "\n\n- one\n  - inner\n- two\n\n1. first\n2. second\n\n- [x] done\n- [ ] todo\n",
@@ -151,7 +153,7 @@ describe("renderIdeaMarkdown", () => {
   });
 
   it("renders hard breaks", () => {
-    const md = renderIdeaMarkdown(idea([p(t("a"), { type: "hardBreak" }, t("b"))]), NONE, NOW);
+    const md = renderIdeaMarkdown(idea([p(t("a"), { type: "hardBreak" }, t("b"))]), NONE);
     expect(md).toContain("\n\na\\\nb\n");
   });
 
@@ -170,7 +172,7 @@ describe("renderIdeaMarkdown", () => {
       links: new Map([["l1", link()]]),
       folders: new Map([["f1", { folder, links: [folderLink] }]]),
     };
-    expect(renderIdeaMarkdown(idea(doc), resolved, NOW)).toBe(
+    expect(renderIdeaMarkdown(idea(doc), resolved)).toBe(
       [
         "# Title",
         "",
@@ -203,7 +205,6 @@ describe("renderIdeaMarkdown", () => {
     const md = renderIdeaMarkdown(
       idea([p(mention("link", "l2", "x", "https://blob.x/p.png"))]),
       resolved,
-      NOW,
     );
     expect(md).toContain("\n- [photo](https://blob.x/p.png) · Image · uploaded file\n");
   });
@@ -212,14 +213,13 @@ describe("renderIdeaMarkdown", () => {
     const md = renderIdeaMarkdown(
       idea([p(t("x "), mention("link", "gone", "Old link", "https://o.com"))]),
       NONE,
-      NOW,
     );
     expect(md).toContain("\n\nx Old link (removed)\n");
     expect(md).toContain("\n- ~~Old link~~ · removed\n");
   });
 
   it("renders pending mentions as bare urls and omits them from References", () => {
-    const md = renderIdeaMarkdown(idea([p(mention("link", null, "a", "https://a.com"))]), NONE, NOW);
+    const md = renderIdeaMarkdown(idea([p(mention("link", null, "a", "https://a.com"))]), NONE);
     expect(md).toContain("\n\n<https://a.com>\n");
     expect(md).not.toContain("## References");
   });
@@ -228,7 +228,6 @@ describe("renderIdeaMarkdown", () => {
     const md = renderIdeaMarkdown(
       idea([p(t("snake_case _emph_ see https://x.com/a_b*c and *star* [x]"))]),
       NONE,
-      NOW,
     );
     expect(md).toContain(
       "\n\nsnake_case \\_emph\\_ see https://x.com/a_b*c and \\*star\\* \\[x\\]\n",
@@ -239,7 +238,6 @@ describe("renderIdeaMarkdown", () => {
     const md = renderIdeaMarkdown(
       idea([p(t("a"), t(" word ", [{ type: "bold" }]), t("b"), t("  ", [{ type: "italic" }]), t("c"))]),
       NONE,
-      NOW,
     );
     expect(md).toContain("\n\na **word** b  c\n");
   });
@@ -252,7 +250,6 @@ describe("renderIdeaMarkdown", () => {
     const md = renderIdeaMarkdown(
       idea([p(mention("link", "l3", "x", "https://x.com/a(1)"))]),
       resolved,
-      NOW,
     );
     expect(md).toContain("\n\n[a\\]b](<https://x.com/a(1)>)\n");
     expect(md).toContain("\n- [a\\]b](<https://x.com/a(1)>) · Web\n");

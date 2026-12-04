@@ -181,10 +181,9 @@ function referenceLines(m: MentionAttrs, resolved: ResolvedMentions): string[] {
   return [line];
 }
 
-export function renderIdeaMarkdown(idea: IdeaDetail, resolved: ResolvedMentions, now: Date): string {
-  void now; // kept for signature parity with the other resource renderers
+export function renderIdeaMarkdown(idea: IdeaDetail, resolved: ResolvedMentions): string {
   const parts = [
-    `# ${idea.title ?? "Untitled idea"}`,
+    `# ${idea.title === null ? "Untitled idea" : escapeText(oneLine(idea.title))}`,
     `_Created ${stamp(idea.createdAt)} · Last edited ${stamp(idea.updatedAt)}_`,
   ];
   const body = blocks(idea.content.content, resolved, true).join("\n");

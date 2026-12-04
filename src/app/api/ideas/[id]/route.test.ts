@@ -12,7 +12,7 @@ vi.mock("@/lib/ideas-access", () => ({ ideasEnabledFor: mockIdeasEnabledFor }));
 const mockGetIdea = vi.fn();
 const mockUpdateIdea = vi.fn();
 const mockDeleteIdea = vi.fn();
-const mockResolve = vi.fn();
+const mockMentionLinks = vi.fn();
 vi.mock("@/lib/ideas", async () => {
   const actual = await vi.importActual<typeof import("@/lib/ideas")>("@/lib/ideas");
   return {
@@ -20,7 +20,7 @@ vi.mock("@/lib/ideas", async () => {
     getIdea: mockGetIdea,
     updateIdea: mockUpdateIdea,
     deleteIdea: mockDeleteIdea,
-    resolveIdeaMentions: mockResolve,
+    ideaMentionLinks: mockMentionLinks,
   };
 });
 
@@ -72,7 +72,7 @@ describe("auth and switch", () => {
     expect(mockGetIdea).not.toHaveBeenCalled();
     expect(mockUpdateIdea).not.toHaveBeenCalled();
     expect(mockDeleteIdea).not.toHaveBeenCalled();
-    expect(mockResolve).not.toHaveBeenCalled();
+    expect(mockMentionLinks).not.toHaveBeenCalled();
   });
 });
 
@@ -82,44 +82,25 @@ describe("GET /api/ideas/[id]", () => {
     expect((await GET(req("GET"), ctx)).status).toBe(404);
   });
 
-  it("200 with idea and links picked to MentionLink", async () => {
+  it("200 with idea and its mention links", async () => {
     const idea = { id: "i1", content };
+    const links = [
+      {
+        id: "l1",
+        title: "T",
+        url: "https://a.test",
+        favicon: "f",
+        contentType: "WEB",
+        upload: false,
+      },
+    ];
     mockGetIdea.mockResolvedValue(idea);
-    mockResolve.mockResolvedValue({
-      links: new Map([
-        [
-          "l1",
-          {
-            id: "l1",
-            title: "T",
-            url: "https://a.test",
-            favicon: "f",
-            contentType: "WEB",
-            upload: false,
-            description: "secret extra",
-            domain: "a.test",
-          },
-        ],
-      ]),
-      folders: new Map(),
-    });
+    mockMentionLinks.mockResolvedValue(links);
     const res = await GET(req("GET"), ctx);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(await res.json()).toEqual({
-      idea,
-      links: [
-        {
-          id: "l1",
-          title: "T",
-          url: "https://a.test",
-          favicon: "f",
-          contentType: "WEB",
-          upload: false,
-        },
-      ],
-    });
-    expect(mockResolve).toHaveBeenCalledWith("u1", content);
+    expect(await res.json()).toEqual({ idea, links });
+    expect(mockMentionLinks).toHaveBeenCalledWith("u1", content);
   });
 });
 

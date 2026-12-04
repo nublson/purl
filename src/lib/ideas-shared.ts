@@ -167,11 +167,23 @@ export function ideaTitle(doc: IdeaDoc): string | null {
   return first ? cut(first, MAX_IDEA_TITLE_LENGTH) : null;
 }
 
-export function ideaSnippet(doc: IdeaDoc): string {
-  const all = lines(doc);
+function snippetOf(all: string[]): string {
   const i = all.findIndex((l) => collapse(l) !== "");
   if (i < 0) return "";
   return cut(collapse(all.slice(i + 1).join(" ")), MAX_IDEA_SNIPPET_LENGTH);
+}
+
+export function ideaSnippet(doc: IdeaDoc): string {
+  return snippetOf(lines(doc));
+}
+
+/**
+ * The snippet from the stored plain text (`ideaPlainText`), for queries that
+ * don't load the document. Same as `ideaSnippet` unless a text node holds a
+ * line break of its own (the editor never writes one).
+ */
+export function ideaSnippetFromText(text: string): string {
+  return snippetOf(text.split("\n"));
 }
 
 function collectMentions(doc: IdeaDoc): MentionAttrs[] {

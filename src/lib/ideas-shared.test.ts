@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ideaMentions,
   ideaSnippet,
+  ideaSnippetFromText,
   ideaTitle,
   isEmptyIdea,
   parseIdeaDoc,
@@ -108,6 +109,18 @@ describe("text helpers", () => {
     const d = doc(p(t("Title")), p(t("second  line")), p(t("third")));
     expect(ideaSnippet(d)).toBe("second line third");
     expect(ideaPlainText(d)).toBe("Title\nsecond  line\nthird");
+  });
+  it("ideaSnippetFromText matches ideaSnippet over the stored plain text", () => {
+    const docs = [
+      doc(p(t("Title")), p(t("second  line")), p(t("third"))),
+      doc(p(), p(t("  Title ")), p(t("a"), { type: "hardBreak" }, t("b"))),
+      doc(p(t("only"))),
+      doc(p()),
+      doc(p(t("T")), p(t("x".repeat(300)))),
+    ];
+    for (const d of docs) {
+      expect(ideaSnippetFromText(ideaPlainText(d))).toBe(ideaSnippet(d));
+    }
   });
   it("isEmptyIdea", () => {
     expect(isEmptyIdea({ type: "doc", content: [{ type: "paragraph" }] })).toBe(true);

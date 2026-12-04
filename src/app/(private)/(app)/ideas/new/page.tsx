@@ -12,10 +12,15 @@ export default async function NewIdeaPage() {
 
   return (
     <div className="wrapper-private flex flex-1 flex-col pt-24 pb-36">
-      <h1 className="sr-only">New idea</h1>
       {/* Nothing is saved until there's text; the first save moves the URL
           to /ideas/<id> without remounting this. */}
-      <IdeaPage key="new" ideaId={null} idea={null} links={[]} />
+      <IdeaPage
+        key="new"
+        ideaId={null}
+        idea={null}
+        links={[]}
+        heading="New idea"
+      />
     </div>
   );
 }

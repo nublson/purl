@@ -87,7 +87,33 @@ describe("POST /api/ideas", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(await res.json()).toEqual({ idea });
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, null);
+  });
+
+  it("passes a valid clientId to createIdea", async () => {
+    mockCreateIdea.mockResolvedValue({ id: "a", content });
+    const res = await POST(postRequest({ content, clientId: "c-1" }));
+    expect(res.status).toBe(201);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, "c-1");
+  });
+
+  it("accepts a 64-character clientId", async () => {
+    mockCreateIdea.mockResolvedValue({ id: "a", content });
+    const clientId = "x".repeat(64);
+    expect((await POST(postRequest({ content, clientId }))).status).toBe(201);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, clientId);
+  });
+
+  it.each([
+    ["a number", 42],
+    ["an empty string", ""],
+    ["65 characters", "x".repeat(65)],
+    ["an object", { id: "x" }],
+  ])("400 and no create when clientId is %s", async (_, clientId) => {
+    const res = await POST(postRequest({ content, clientId }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "INVALID_CLIENT_ID" });
+    expect(mockCreateIdea).not.toHaveBeenCalled();
   });
 
   it("400 with code on IdeaContentError", async () => {

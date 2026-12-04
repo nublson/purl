@@ -17,8 +17,15 @@ export type AutosaveStatus = "idle" | "saving" | "error";
 
 export type IdeaSaverOptions = {
   ideaId: string | null;
+  /**
+   * For a new idea (`ideaId` null): the nonce of its `new` draft. Every POST
+   * carries it, keepalive included, and it is kept in the `new` draft, so a
+   * repeated create returns the same idea.
+   */
+  clientId?: string | null;
   baseUpdatedAt: number | null;
-  onCreated(id: string): void;
+  /** `title`: the created idea's title as the server stored it. */
+  onCreated(id: string, title: string | null): void;
   /** `message` is set once per failure streak: show it as the toast. */
   onStatus(status: AutosaveStatus, message?: string): void;
   fetch: typeof fetch;
@@ -51,6 +58,7 @@ export type IdeaSaver = {
 export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
   const now = opts.now ?? Date.now;
   let id = opts.ideaId;
+  const clientId = opts.clientId ?? null;
   let base = opts.baseUpdatedAt;
   let latest: IdeaDoc | null = null;
   let version = 0;
@@ -69,6 +77,8 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
         editedAt: now(),
         baseUpdatedAt: base,
         inFlight: inFlightContent,
+        // Only the `new` draft needs it: once there is an id, PATCHes follow.
+        ...(key === draftKey("new") && clientId ? { clientId } : {}),
       },
       opts.storage,
     );
@@ -79,7 +89,9 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     content: IdeaDoc,
     keepalive: boolean,
   ): Promise<Response> {
-    const body = JSON.stringify({ content });
+    const body = JSON.stringify(
+      !targetId && clientId ? { content, clientId } : { content },
+    );
     return opts.fetch(targetId ? `/api/ideas/${targetId}` : "/api/ideas", {
       method: targetId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
@@ -130,7 +142,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
         fail(await failureMessage(res));
         return;
       }
-      let idea: { id?: string; updatedAt?: number };
+      let idea: { id?: string; updatedAt?: number; title?: unknown };
       try {
         idea = ((await res.json()) as { idea: typeof idea }).idea;
       } catch {
@@ -155,7 +167,10 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
         clear(draftKey("new"));
         if (!disposed) {
           try {
-            opts.onCreated(id as string);
+            opts.onCreated(
+              id as string,
+              typeof idea.title === "string" ? idea.title : null,
+            );
           } catch {
             // A throwing callback is not a save failure.
           }

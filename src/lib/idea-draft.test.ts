@@ -4,6 +4,7 @@ import {
   clearDraft,
   draftKey,
   jsonEqual,
+  newIdeaClientId,
   pickInitialContent,
   readDraft,
   shouldAdoptServer,
@@ -145,5 +146,44 @@ describe("draft storage", () => {
     expect(readDraft("k")).toBeNull();
     expect(() => writeDraft("k", { content: doc("x"), editedAt: 1, baseUpdatedAt: null, inFlight: null })).not.toThrow();
     expect(() => clearDraft("k")).not.toThrow();
+  });
+});
+
+describe("newIdeaClientId", () => {
+  const draft = (clientId?: string) => ({
+    content: doc("A"),
+    editedAt: 1,
+    baseUpdatedAt: null,
+    inFlight: null,
+    ...(clientId ? { clientId } : {}),
+  });
+
+  it("reuses the clientId of the new draft it reopens", () => {
+    const make = vi.fn(() => "fresh");
+    expect(newIdeaClientId(draft("c1"), make)).toBe("c1");
+    expect(make).not.toHaveBeenCalled();
+  });
+
+  it("makes a new one for a new draft (none, or one written before clientIds)", () => {
+    expect(newIdeaClientId(null, () => "fresh")).toBe("fresh");
+    expect(newIdeaClientId(draft(), () => "fresh")).toBe("fresh");
+  });
+
+  it("the default makes a different id each time", () => {
+    const a = newIdeaClientId(null);
+    const b = newIdeaClientId(null);
+    expect(a).not.toBe(b);
+    expect(a.length).toBeGreaterThan(0);
+    expect(a.length).toBeLessThanOrEqual(64);
+  });
+
+  it("readDraft keeps a valid clientId and drops a bad one", () => {
+    const map = stubStorage();
+    writeDraft(draftKey("new"), draft("c1"));
+    expect(readDraft(draftKey("new"))?.clientId).toBe("c1");
+    map.set(draftKey("new"), JSON.stringify({ ...draft(), clientId: "x".repeat(65) }));
+    const read = readDraft(draftKey("new"));
+    expect(read?.content).toEqual(doc("A"));
+    expect(read?.clientId).toBeUndefined();
   });
 });

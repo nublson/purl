@@ -9,16 +9,23 @@ export type { AutosaveStatus };
 
 type Options = {
   ideaId: string | null;
+  /** A new idea's draft nonce (see `IdeaSaverOptions.clientId`); null for a saved idea. */
+  clientId: string | null;
   /** Server `updatedAt` the editor opened with; null for a new idea. */
   initialUpdatedAt: number | null;
-  onCreated(id: string): void;
+  onCreated(id: string, title: string | null): void;
 };
 
 /**
  * One instance serves one idea. The only `ideaId` change it follows is
  * null -> the id it created itself; the page shell is keyed by idea id.
  */
-export function useIdeaAutosave({ ideaId, initialUpdatedAt, onCreated }: Options): {
+export function useIdeaAutosave({
+  ideaId,
+  clientId,
+  initialUpdatedAt,
+  onCreated,
+}: Options): {
   schedule(content: IdeaDoc): void;
   flush(): Promise<void>;
   /** Unsaved text on this device (debouncing, in flight or failed). */
@@ -32,7 +39,7 @@ export function useIdeaAutosave({ ideaId, initialUpdatedAt, onCreated }: Options
   const [status, setStatus] = useState<AutosaveStatus>("idle");
   const saverRef = useRef<IdeaSaver | null>(null);
   const onCreatedRef = useRef(onCreated);
-  const initial = useRef({ ideaId, initialUpdatedAt });
+  const initial = useRef({ ideaId, clientId, initialUpdatedAt });
 
   useEffect(() => {
     onCreatedRef.current = onCreated;
@@ -41,8 +48,9 @@ export function useIdeaAutosave({ ideaId, initialUpdatedAt, onCreated }: Options
   useEffect(() => {
     const saver = createIdeaSaver({
       ideaId: initial.current.ideaId,
+      clientId: initial.current.clientId,
       baseUpdatedAt: initial.current.initialUpdatedAt,
-      onCreated: (id) => onCreatedRef.current(id),
+      onCreated: (id, title) => onCreatedRef.current(id, title),
       onStatus: (s, message) => {
         setStatus(s);
         if (message) toast.error(message);
@@ -57,11 +65,15 @@ export function useIdeaAutosave({ ideaId, initialUpdatedAt, onCreated }: Options
       if (document.visibilityState === "hidden") saver.flushOnHide();
     };
     const onPageHide = () => saver.flushOnHide();
+    // Back online after a failed save: retry now, not on the next edit.
+    const onOnline = () => void saver.flush();
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("online", onOnline);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("online", onOnline);
       saver.dispose();
       saverRef.current = null;
     };

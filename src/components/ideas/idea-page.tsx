@@ -10,12 +10,18 @@ import { useStrayFileDropGuard } from "@/hooks/use-stray-file-drop-guard";
 import {
   clearDraft,
   draftKey,
+  newIdeaClientId,
   pickInitialContent,
   readDraft,
   shouldAdoptServer,
 } from "@/lib/idea-draft";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
-import { ideaPath } from "@/lib/ideas-path";
+import {
+  ideaDocumentTitle,
+  ideaHeading,
+  ideaPath,
+  isStaleNewIdeaShell,
+} from "@/lib/ideas-path";
 import {
   ideaDocForSave,
   isEmptyIdea,
@@ -34,6 +40,13 @@ export type IdeaPageProps = {
   idea: ServerIdea | null;
   /** The links the saved idea mentions. */
   links: MentionLink[];
+  /** The page's visually hidden `h1`: the idea's title, or "New idea". */
+  heading: string;
+};
+
+type IdeaDocumentProps = Omit<IdeaPageProps, "heading"> & {
+  /** The idea was created: its title as stored. */
+  onTitle(title: string | null): void;
 };
 
 const noSubscription = () => () => {};
@@ -44,7 +57,7 @@ const noSubscription = () => () => {};
  * instance serves one idea, and creating a new one keeps it mounted (the
  * URL moves to `/ideas/<id>` with `history.replaceState`).
  */
-export function IdeaPage(props: IdeaPageProps) {
+export function IdeaPage({ heading: initialHeading, ...props }: IdeaPageProps) {
   // The draft lives in this device's storage: read it on the client only,
   // after hydration (the server renders the editor's placeholder).
   const hydrated = useSyncExternalStore(
@@ -52,28 +65,75 @@ export function IdeaPage(props: IdeaPageProps) {
     () => true,
     () => false,
   );
+  const [heading, setHeading] = useState(initialHeading);
   useStrayFileDropGuard();
-  if (!hydrated) return <div className="min-h-40" aria-hidden />;
+  // Created in place: the URL already moved; the tab title and the heading
+  // follow, as the idea's own page would have them.
+  const onTitle = useCallback((title: string | null) => {
+    document.title = ideaDocumentTitle(title);
+    setHeading(ideaHeading(title));
+  }, []);
+  return (
+    <>
+      <h1 className="sr-only">{heading}</h1>
+      {hydrated ? (
+        <IdeaShell {...props} onTitle={onTitle} />
+      ) : (
+        <div className="min-h-40" aria-hidden />
+      )}
+    </>
+  );
+}
+
+/**
+ * Back onto an idea this page created can mount the new-idea shell at
+ * `/ideas/<id>` (see `isStaleNewIdeaShell`): reload to get the real idea and
+ * render nothing meanwhile. Decided once, on mount: the created idea's own
+ * URL change, later, is this shell working as intended.
+ */
+function IdeaShell(props: IdeaDocumentProps) {
+  const [stale] = useState(() =>
+    isStaleNewIdeaShell(props.ideaId, window.location.pathname),
+  );
+  useEffect(() => {
+    if (stale) window.location.replace(window.location.href);
+  }, [stale]);
+  if (stale) return null;
   return <IdeaDocument {...props} />;
 }
 
-function IdeaDocument({ ideaId, idea, links: initialLinks }: IdeaPageProps) {
-  const [start] = useState(() =>
-    pickInitialContent(idea, readDraft(draftKey(ideaId ?? "new"))),
-  );
+function IdeaDocument({
+  ideaId,
+  idea,
+  links: initialLinks,
+  onTitle,
+}: IdeaDocumentProps) {
+  const [start] = useState(() => {
+    const draft = readDraft(draftKey(ideaId ?? "new"));
+    return {
+      ...pickInitialContent(idea, draft),
+      // Every POST of this new idea carries it, so it is made once.
+      clientId: ideaId ? null : newIdeaClientId(draft),
+    };
+  });
   const [links, setLinks] = useState(initialLinks);
   const currentId = useRef(ideaId);
   const latest = useRef<IdeaDoc>(start.content);
   const editor = useRef<IdeaEditorHandle | null>(null);
 
-  const onCreated = useCallback((id: string) => {
-    currentId.current = id;
-    // No navigation: the page stays mounted, the hook follows the id.
-    window.history.replaceState(null, "", ideaPath(id));
-  }, []);
+  const onCreated = useCallback(
+    (id: string, title: string | null) => {
+      currentId.current = id;
+      // No navigation: the page stays mounted, the hook follows the id.
+      window.history.replaceState(null, "", ideaPath(id));
+      onTitle(title);
+    },
+    [onTitle],
+  );
 
   const { schedule, hasUnsaved, baseUpdatedAt, adopt } = useIdeaAutosave({
     ideaId,
+    clientId: start.clientId,
     initialUpdatedAt: idea?.updatedAt ?? null,
     onCreated,
   });

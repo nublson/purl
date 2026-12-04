@@ -7,6 +7,7 @@ import {
   ideaMentions,
   ideaPlainText,
   ideaSnippet,
+  ideaSnippetFromText,
   ideaTitle,
   isEmptyIdea,
   parseIdeaDoc,
@@ -15,6 +16,7 @@ import {
   type IdeaSummary,
   type MentionLink,
 } from "@/lib/ideas-shared";
+import { jsonEqual } from "@/lib/idea-draft";
 import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
 import { mapRowToLink } from "@/lib/links";
 import prisma, { type Prisma } from "@/lib/prisma";
@@ -103,28 +105,43 @@ export async function getIdea(
   return row ? toDetail(row as IdeaRow) : null;
 }
 
+/**
+ * Creates an idea. `clientId` is the nonce of the device's new draft: a create
+ * that repeats one (a retry, a keepalive that landed after the page left, a
+ * reopened draft) returns the idea it already made instead of a second one,
+ * without counting against the cap. If the repeat carries different content
+ * it is applied, last write wins, as a PATCH would.
+ */
 export async function createIdea(
   userId: string,
   content: unknown,
+  clientId: string | null = null,
 ): Promise<IdeaDetail> {
   const doc = validate(content, false);
+  const fields = {
+    title: ideaTitle(doc),
+    text: ideaPlainText(doc),
+    content: doc as unknown as Prisma.InputJsonValue,
+  };
   const row = await prisma.$transaction(async (tx) => {
     // Own key namespace: ideas never contend with the folder lock.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ideas:' || ${userId}))`;
+    if (clientId) {
+      const existing = await tx.idea.findUnique({
+        where: { userId_clientId: { userId, clientId } },
+      });
+      if (existing) {
+        if (jsonEqual(existing.content, doc)) return existing;
+        return tx.idea.update({ where: { id: existing.id }, data: fields });
+      }
+    }
     const count = await tx.idea.count({ where: { userId } });
     if (count >= MAX_IDEAS) {
       throw new IdeaLimitError(
         `You've reached ${MAX_IDEAS} ideas. Delete some to start new ones.`,
       );
     }
-    return tx.idea.create({
-      data: {
-        userId,
-        title: ideaTitle(doc),
-        text: ideaPlainText(doc),
-        content: doc as unknown as Prisma.InputJsonValue,
-      },
-    });
+    return tx.idea.create({ data: { userId, clientId, ...fields } });
   });
   return toDetail(row as IdeaRow);
 }
@@ -208,14 +225,32 @@ export async function findIdeas(
   const qWords = words(q);
   if (qWords.length === 0) return [];
   const scored: { idea: IdeaSummary; score: number }[] = [];
-  for (const row of await listRows(userId)) {
+  // Scoring reads the title and the plain text; the document itself (up to
+  // 256 KB each) is never needed here.
+  const rows = await prisma.idea.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_IDEAS,
+    select: { id: true, title: true, text: true, updatedAt: true },
+  });
+  for (const row of rows) {
     const title = (row.title ?? "").toLowerCase();
     const text = row.text.toLowerCase();
     let score = 0;
     if (title === q) score = 3;
     else if (qWords.every((w) => title.includes(w))) score = 2;
     else if (qWords.every((w) => text.includes(w))) score = 1;
-    if (score > 0) scored.push({ idea: toSummary(row), score });
+    if (score > 0) {
+      scored.push({
+        idea: {
+          id: row.id,
+          title: row.title,
+          snippet: ideaSnippetFromText(row.text),
+          updatedAt: row.updatedAt.getTime(),
+        },
+        score,
+      });
+    }
   }
   scored.sort(
     (a, b) => b.score - a.score || b.idea.updatedAt - a.idea.updatedAt,

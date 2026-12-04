@@ -7,6 +7,11 @@ export type IdeaDraft = {
   baseUpdatedAt: number | null;
   /** Content of the request in flight when the draft was written (null when none). */
   inFlight: IdeaDoc | null;
+  /**
+   * Only on the `new` draft: the nonce every POST of this draft carries, so
+   * the server makes one idea from it however many times it is sent.
+   */
+  clientId?: string;
 };
 
 /** Minimal storage surface, so tests can inject one. */
@@ -42,15 +47,42 @@ export function readDraft(
       inFlight = parseIdeaDoc(v.inFlight);
       if (!inFlight) return null;
     }
-    return {
+    const draft: IdeaDraft = {
       content,
       editedAt: v.editedAt,
       baseUpdatedAt: v.baseUpdatedAt,
       inFlight,
     };
+    if (isClientId(v.clientId)) draft.clientId = v.clientId;
+    return draft;
   } catch {
     return null;
   }
+}
+
+/** Same bounds as the server's `clientId` check. */
+export const MAX_CLIENT_ID_LENGTH = 64;
+
+function isClientId(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0 && v.length <= MAX_CLIENT_ID_LENGTH;
+}
+
+function randomClientId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // randomUUID needs a secure context (a LAN address over http has none).
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * The nonce for a new idea's POSTs: the one the `new` draft already holds
+ * (the same draft, reopened), else a fresh one for a fresh draft.
+ */
+export function newIdeaClientId(
+  draft: IdeaDraft | null,
+  make: () => string = randomClientId,
+): string {
+  return draft?.clientId ?? make();
 }
 
 export function writeDraft(

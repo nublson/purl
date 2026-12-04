@@ -5,8 +5,10 @@ vi.mock("@/lib/prisma", () => ({
     idea: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       count: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
       updateMany: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -27,6 +29,7 @@ const {
   updateIdea,
   deleteIdea,
   resolveIdeaMentions,
+  ideaMentionLinks,
   findIdeas,
 } = await import("./ideas");
 const { MAX_IDEAS } = await import("./limits");
@@ -116,6 +119,60 @@ describe("createIdea", () => {
     });
     expect(out.updatedAt).toBe(date.getTime());
     expect(out.createdAt).toBe(date.getTime());
+  });
+
+  it("stores the clientId with a new idea", async () => {
+    vi.mocked(prisma.idea.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.idea.count).mockResolvedValue(0);
+    vi.mocked(prisma.idea.create).mockResolvedValue(row() as never);
+    await createIdea("u1", doc("Hello"), "c1");
+    expect(vi.mocked(prisma.idea.findUnique).mock.calls[0][0].where).toEqual({
+      userId_clientId: { userId: "u1", clientId: "c1" },
+    });
+    expect(vi.mocked(prisma.idea.create).mock.calls[0][0].data).toMatchObject({
+      userId: "u1",
+      clientId: "c1",
+    });
+  });
+
+  it("a repeated clientId returns the same idea, uncounted, even at the cap", async () => {
+    vi.mocked(prisma.idea.findUnique).mockResolvedValue(
+      row({ id: "existing", clientId: "c1" }) as never,
+    );
+    vi.mocked(prisma.idea.count).mockResolvedValue(MAX_IDEAS);
+    const out = await createIdea("u1", doc("Hello"), "c1");
+    expect(out.id).toBe("existing");
+    expect(txExecuteRaw).toHaveBeenCalled();
+    expect(prisma.idea.count).not.toHaveBeenCalled();
+    expect(prisma.idea.create).not.toHaveBeenCalled();
+    // Same content: nothing is written.
+    expect(prisma.idea.update).not.toHaveBeenCalled();
+  });
+
+  it("a repeated clientId with newer content updates that idea (last write wins)", async () => {
+    vi.mocked(prisma.idea.findUnique).mockResolvedValue(
+      row({ id: "existing", clientId: "c1" }) as never,
+    );
+    vi.mocked(prisma.idea.update).mockResolvedValue(
+      row({ id: "existing", title: "Hello", text: "Hello\nmore", content: doc("Hello", "more") }) as never,
+    );
+    const out = await createIdea("u1", doc("Hello", "more"), "c1");
+    expect(out.id).toBe("existing");
+    expect(prisma.idea.count).not.toHaveBeenCalled();
+    expect(prisma.idea.create).not.toHaveBeenCalled();
+    const call = vi.mocked(prisma.idea.update).mock.calls[0][0];
+    expect(call.where).toEqual({ id: "existing" });
+    expect(call.data).toMatchObject({ title: "Hello", text: "Hello\nmore" });
+  });
+
+  it("without a clientId never looks one up", async () => {
+    vi.mocked(prisma.idea.count).mockResolvedValue(0);
+    vi.mocked(prisma.idea.create).mockResolvedValue(row() as never);
+    await createIdea("u1", doc("Hello"));
+    expect(prisma.idea.findUnique).not.toHaveBeenCalled();
+    expect(vi.mocked(prisma.idea.create).mock.calls[0][0].data).toMatchObject({
+      clientId: null,
+    });
   });
 });
 
@@ -216,6 +273,33 @@ describe("resolveIdeaMentions", () => {
     expect(folders.size).toBe(0);
   });
 
+  it("ideaMentionLinks picks the chip fields only", async () => {
+    vi.mocked(prisma.link.findMany).mockResolvedValue([
+      {
+        id: "l1",
+        url: "https://a.test",
+        title: "A",
+        favicon: "f",
+        domain: "a.test",
+        contentType: "WEB",
+        description: "secret extra",
+        thumbnail: null,
+        createdAt: date,
+        fileKey: null,
+      },
+    ] as never);
+    expect(await ideaMentionLinks("u1", mdoc as never)).toEqual([
+      {
+        id: "l1",
+        title: "A",
+        url: "https://a.test",
+        favicon: "f",
+        contentType: "WEB",
+        upload: false,
+      },
+    ]);
+  });
+
   it("skips queries when there are no mentions", async () => {
     await resolveIdeaMentions("u1", doc("plain") as never);
     expect(prisma.link.findMany).not.toHaveBeenCalled();
@@ -262,6 +346,19 @@ describe("findIdeas", () => {
       }),
     ] as never);
     const out = await findIdeas("u1", "ONBOARDING");
+    // Only what scoring and the result need: never the documents.
+    expect(vi.mocked(prisma.idea.findMany).mock.calls[0][0]?.select).toEqual({
+      id: true,
+      title: true,
+      text: true,
+      updatedAt: true,
+    });
+    expect(out[3].idea).toEqual({
+      id: "body",
+      title: "Misc",
+      snippet: "thinking about onboarding",
+      updatedAt: 3000,
+    });
     expect(out.map((r) => [r.idea.id, r.score])).toEqual([
       ["exact", 3],
       ["words2", 2],
