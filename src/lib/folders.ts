@@ -110,7 +110,7 @@ type FolderRowWithCount = {
   description?: string | null;
   isPublic?: boolean;
   position?: number;
-  _count: { links: number };
+  _count: { links: number; ideas?: number };
 };
 
 function toSummary(row: FolderRowWithCount): FolderSummary {
@@ -122,7 +122,7 @@ function toSummary(row: FolderRowWithCount): FolderSummary {
     description: row.description || null,
     isPublic: row.isPublic ?? false,
     position: row.position ?? 0,
-    linkCount: row._count.links,
+    linkCount: row._count.links + (row._count.ideas ?? 0),
   };
 }
 
@@ -281,7 +281,7 @@ export async function listFoldersForUser(
 ): Promise<FolderSummary[]> {
   const rows = await prisma.folder.findMany({
     where: { userId },
-    include: { _count: { select: { links: true } } },
+    include: { _count: { select: { links: true, ideas: true } } },
     orderBy: [{ position: "asc" }, { name: "asc" }],
   });
   return (rows as FolderRowWithCount[]).map(toSummary);
@@ -295,7 +295,7 @@ export async function getFoldersByIds(
   if (ids.length === 0) return [];
   const rows = await prisma.folder.findMany({
     where: { id: { in: ids }, userId },
-    include: { _count: { select: { links: true } } },
+    include: { _count: { select: { links: true, ideas: true } } },
     orderBy: [{ position: "asc" }, { name: "asc" }],
   });
   return (rows as FolderRowWithCount[]).map(toSummary);
@@ -349,7 +349,7 @@ export async function getFolderBySlug(
 ): Promise<FolderSummary | null> {
   const row = await prisma.folder.findFirst({
     where: { userId, slug },
-    include: { _count: { select: { links: true } } },
+    include: { _count: { select: { links: true, ideas: true } } },
   });
   return row ? toSummary(row as FolderRowWithCount) : null;
 }
@@ -361,7 +361,7 @@ export async function getFolderById(
 ): Promise<FolderSummary | null> {
   const row = await prisma.folder.findFirst({
     where: { id: folderId, userId },
-    include: { _count: { select: { links: true } } },
+    include: { _count: { select: { links: true, ideas: true } } },
   });
   return row ? toSummary(row as FolderRowWithCount) : null;
 }
@@ -408,7 +408,7 @@ export async function createFolderInTx(
       description: normalizedDescription,
       position: (_max.position ?? 0) + 1,
     },
-    include: { _count: { select: { links: true } } },
+    include: { _count: { select: { links: true, ideas: true } } },
   });
   return toSummary(created as FolderRowWithCount);
 }
@@ -528,7 +528,7 @@ export async function updateFolder(
       const row = await tx.folder.update({
         where: { id },
         data,
-        include: { _count: { select: { links: true } } },
+        include: { _count: { select: { links: true, ideas: true } } },
       });
       if (slugChanged) {
         // The old slug keeps working for shared links: it redirects to the
@@ -574,6 +574,9 @@ export async function deleteFolder(
       ({ count: deletedLinks } = await tx.link.deleteMany({
         where: { userId, folderId: id },
       }));
+    }
+    if (opts.withLinks) {
+      await tx.idea.deleteMany({ where: { userId, folderId: id } });
     }
     await tx.folder.delete({ where: { id } });
     return { deletedLinks, uploads };

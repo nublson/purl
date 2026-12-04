@@ -9,6 +9,9 @@ vi.mock("@/lib/require-browser-session", () => ({
 const mockIdeasEnabledFor = vi.fn();
 vi.mock("@/lib/ideas-access", () => ({ ideasEnabledFor: mockIdeasEnabledFor }));
 
+const mockBroadcast = vi.fn();
+vi.mock("@/lib/realtime-broadcast", () => ({ broadcastLinksChanged: mockBroadcast }));
+
 const mockListIdeas = vi.fn();
 const mockCreateIdea = vi.fn();
 vi.mock("@/lib/ideas", async () => {
@@ -87,21 +90,21 @@ describe("POST /api/ideas", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(await res.json()).toEqual({ idea });
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, null);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, null, null);
   });
 
   it("passes a valid clientId to createIdea", async () => {
     mockCreateIdea.mockResolvedValue({ id: "a", content });
     const res = await POST(postRequest({ content, clientId: "c-1" }));
     expect(res.status).toBe(201);
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, "c-1");
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, "c-1", null);
   });
 
   it("accepts a 64-character clientId", async () => {
     mockCreateIdea.mockResolvedValue({ id: "a", content });
     const clientId = "x".repeat(64);
     expect((await POST(postRequest({ content, clientId }))).status).toBe(201);
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, clientId);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, clientId, null);
   });
 
   it.each([
@@ -132,5 +135,37 @@ describe("POST /api/ideas", () => {
       code: "LIMIT_REACHED",
       feature: "IDEAS_LIMIT",
     });
+  });
+});
+
+describe("POST /api/ideas folders and broadcast", () => {
+  const doc = { type: "doc", content: [] };
+
+  it("files the idea in folderId", async () => {
+    mockCreateIdea.mockResolvedValue({ id: "i1", folderId: "f1" });
+    const res = await POST(postRequest({ content: doc, folderId: "f1" }));
+    expect(res.status).toBe(201);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", doc, null, "f1");
+  });
+
+  it("another user's folder is 404 Folder not found", async () => {
+    const { FolderNotFoundError } = await import("@/lib/folders");
+    mockCreateIdea.mockRejectedValue(new FolderNotFoundError());
+    const res = await POST(postRequest({ content: doc, folderId: "other" }));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Folder not found" });
+    expect(mockBroadcast).not.toHaveBeenCalled();
+  });
+
+  it("400 on a non-string folderId", async () => {
+    const res = await POST(postRequest({ content: doc, folderId: 5 }));
+    expect(res.status).toBe(400);
+    expect(mockCreateIdea).not.toHaveBeenCalled();
+  });
+
+  it("broadcasts links changed", async () => {
+    mockCreateIdea.mockResolvedValue({ id: "i1" });
+    await POST(postRequest({ content: doc }));
+    expect(mockBroadcast).toHaveBeenCalledWith("u1", null);
   });
 });

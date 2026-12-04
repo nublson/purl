@@ -9,6 +9,10 @@ vi.mock("@/lib/require-browser-session", () => ({
 const mockIdeasEnabledFor = vi.fn();
 vi.mock("@/lib/ideas-access", () => ({ ideasEnabledFor: mockIdeasEnabledFor }));
 
+const mockBroadcast = vi.fn();
+vi.mock("@/lib/realtime-broadcast", () => ({ broadcastLinksChanged: mockBroadcast }));
+
+const mockMoveIdea = vi.fn();
 const mockGetIdea = vi.fn();
 const mockUpdateIdea = vi.fn();
 const mockDeleteIdea = vi.fn();
@@ -18,6 +22,7 @@ vi.mock("@/lib/ideas", async () => {
   return {
     ...actual,
     getIdea: mockGetIdea,
+    moveIdea: mockMoveIdea,
     updateIdea: mockUpdateIdea,
     deleteIdea: mockDeleteIdea,
     ideaMentionLinks: mockMentionLinks,
@@ -154,5 +159,46 @@ describe("DELETE /api/ideas/[id]", () => {
   it("404 when not found", async () => {
     mockDeleteIdea.mockRejectedValue(new IdeaNotFoundError());
     expect((await DELETE(req("DELETE"), ctx)).status).toBe(404);
+  });
+});
+
+describe("PATCH /api/ideas/[id] folderId and broadcast", () => {
+  it("{ folderId: null } unfiles the idea", async () => {
+    const idea = { id: "i1", folderId: null, content };
+    mockMoveIdea.mockResolvedValue(undefined);
+    mockGetIdea.mockResolvedValue(idea);
+    const res = await PATCH(req("PATCH", { folderId: null }), ctx);
+    expect(res.status).toBe(200);
+    expect(mockMoveIdea).toHaveBeenCalledWith("u1", "i1", null);
+    expect(mockUpdateIdea).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({ idea });
+  });
+
+  it("content with folderId moves then updates", async () => {
+    const idea = { id: "i1", folderId: "f1", content };
+    mockUpdateIdea.mockResolvedValue(idea);
+    const res = await PATCH(req("PATCH", { content, folderId: "f1" }), ctx);
+    expect(res.status).toBe(200);
+    expect(mockMoveIdea).toHaveBeenCalledWith("u1", "i1", "f1");
+    expect(mockUpdateIdea).toHaveBeenCalledWith("u1", "i1", content);
+  });
+
+  it("another user's folder is 404 Folder not found", async () => {
+    const { FolderNotFoundError } = await import("@/lib/folders");
+    mockMoveIdea.mockRejectedValue(new FolderNotFoundError());
+    const res = await PATCH(req("PATCH", { folderId: "other" }), ctx);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Folder not found" });
+    expect(mockBroadcast).not.toHaveBeenCalled();
+  });
+
+  it("PATCH and DELETE broadcast links changed", async () => {
+    mockUpdateIdea.mockResolvedValue({ id: "i1" });
+    await PATCH(req("PATCH", { content }), ctx);
+    expect(mockBroadcast).toHaveBeenCalledWith("u1", null);
+    mockBroadcast.mockClear();
+    mockDeleteIdea.mockResolvedValue(undefined);
+    await DELETE(req("DELETE"), ctx);
+    expect(mockBroadcast).toHaveBeenCalledWith("u1", null);
   });
 });

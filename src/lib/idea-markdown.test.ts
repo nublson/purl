@@ -28,6 +28,7 @@ function idea(content: IdeaNode[], title: string | null = "Title"): IdeaDetail {
     snippet: "",
     updatedAt: Date.UTC(2026, 11, 3, 18, 40),
     createdAt: Date.UTC(2026, 11, 3, 9, 12),
+    folderId: null,
     content: { type: "doc", content } as IdeaDoc,
   };
 }

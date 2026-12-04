@@ -1,7 +1,7 @@
 import "server-only";
 
 import { LimitError } from "@/lib/entitlements";
-import { getFoldersByIds, type FolderSummary } from "@/lib/folders";
+import { assertFolderOwned, getFoldersByIds, type FolderSummary } from "@/lib/folders";
 import {
   ideaContentBytes,
   ideaMentions,
@@ -49,6 +49,7 @@ type IdeaRow = {
   title: string | null;
   text: string;
   content: unknown;
+  folderId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -68,6 +69,7 @@ function toDetail(row: IdeaRow): IdeaDetail {
     ...toSummary(row),
     content: row.content as IdeaDoc,
     createdAt: row.createdAt.getTime(),
+    folderId: row.folderId ?? null,
   };
 }
 
@@ -116,6 +118,7 @@ export async function createIdea(
   userId: string,
   content: unknown,
   clientId: string | null = null,
+  folderId: string | null = null,
 ): Promise<IdeaDetail> {
   const doc = validate(content, false);
   const fields = {
@@ -126,6 +129,7 @@ export async function createIdea(
   const row = await prisma.$transaction(async (tx) => {
     // Own key namespace: ideas never contend with the folder lock.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ideas:' || ${userId}))`;
+    if (folderId) await assertFolderOwned(userId, folderId, tx);
     if (clientId) {
       const existing = await tx.idea.findUnique({
         where: { userId_clientId: { userId, clientId } },
@@ -141,7 +145,7 @@ export async function createIdea(
         `You've reached ${MAX_IDEAS} ideas. Delete some to start new ones.`,
       );
     }
-    return tx.idea.create({ data: { userId, clientId, ...fields } });
+    return tx.idea.create({ data: { userId, clientId, folderId, ...fields } });
   });
   return toDetail(row as IdeaRow);
 }
@@ -169,6 +173,20 @@ export async function updateIdea(
 
 export async function deleteIdea(userId: string, id: string): Promise<void> {
   const { count } = await prisma.idea.deleteMany({ where: { id, userId } });
+  if (count === 0) throw new IdeaNotFoundError();
+}
+
+/** Files an idea in a folder (`null` unfiles it). The folder must be the user's. */
+export async function moveIdea(
+  userId: string,
+  id: string,
+  folderId: string | null,
+): Promise<void> {
+  if (folderId) await assertFolderOwned(userId, folderId);
+  const { count } = await prisma.idea.updateMany({
+    where: { id, userId },
+    data: { folderId },
+  });
   if (count === 0) throw new IdeaNotFoundError();
 }
 

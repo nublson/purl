@@ -35,6 +35,7 @@ export type IdeaSummary = {
 export type IdeaDetail = IdeaSummary & {
   content: IdeaDoc;
   createdAt: number;
+  folderId: string | null;
 };
 
 export type MentionLink = {

@@ -107,11 +107,14 @@ model Idea {
   /// Nonce the client sends with a new idea's POST: a retried or repeated
   /// create of the same draft returns the idea it already made.
   clientId  String?
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([userId, clientId])
   @@index([userId, updatedAt])
+  @@index([userId, folderId, updatedAt])
   @@map("ideas")
 }
 
@@ -129,6 +132,7 @@ model Folder {
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   links       Link[]
+  ideas       Idea[]
   /// Slugs this folder had before a rename: shared URLs redirect.
   slugRedirects FolderSlugRedirect[]
   createdAt   DateTime @default(now())

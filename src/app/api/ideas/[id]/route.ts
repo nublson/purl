@@ -1,11 +1,15 @@
-import { deleteIdea, getIdea, ideaMentionLinks, updateIdea } from "@/lib/ideas";
+import { deleteIdea, getIdea, ideaMentionLinks, moveIdea, updateIdea } from "@/lib/ideas";
 import {
   ideaJson,
   ideaNoContent,
   mapIdeaError,
+  parseIdeaFolderId,
   readIdeaContent,
   requireIdeasUser,
 } from "@/lib/ideas-route";
+import { mapFolderError } from "@/lib/folder-errors";
+import { LINKS_ORIGIN_HEADER, parseLinksOrigin } from "@/lib/realtime-constants";
+import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { NextRequest, NextResponse } from "next/server";
 
 type Context = { params: Promise<{ id: string }> };
@@ -29,22 +33,44 @@ export async function PATCH(request: NextRequest, context: Context) {
   const parsed = await readIdeaContent(request);
   if (parsed instanceof NextResponse) return parsed;
 
+  const folderId = parseIdeaFolderId(parsed.folderId);
+  if (folderId instanceof NextResponse) return folderId;
+
   try {
-    return ideaJson({ idea: await updateIdea(userId, id, parsed.content) });
+    let idea;
+    if (folderId !== undefined) {
+      // Checks the folder before any content is written.
+      await moveIdea(userId, id, folderId);
+    }
+    if (parsed.content === undefined && folderId !== undefined) {
+      idea = await getIdea(userId, id);
+      if (!idea) return ideaJson({ error: "Not found" }, 404);
+    } else {
+      idea = await updateIdea(userId, id, parsed.content);
+    }
+    broadcastLinksChanged(
+      userId,
+      parseLinksOrigin(request.headers.get(LINKS_ORIGIN_HEADER)),
+    );
+    return ideaJson({ idea });
   } catch (e) {
-    const mapped = mapIdeaError(e);
+    const mapped = mapIdeaError(e) ?? mapFolderError(e);
     if (mapped) return mapped;
     throw e;
   }
 }
 
-export async function DELETE(_request: NextRequest, context: Context) {
+export async function DELETE(request: NextRequest, context: Context) {
   const userId = await requireIdeasUser();
   if (userId instanceof NextResponse) return userId;
   const { id } = await context.params;
 
   try {
     await deleteIdea(userId, id);
+    broadcastLinksChanged(
+      userId,
+      parseLinksOrigin(request.headers.get(LINKS_ORIGIN_HEADER)),
+    );
     return ideaNoContent();
   } catch (e) {
     const mapped = mapIdeaError(e);

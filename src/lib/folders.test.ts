@@ -15,6 +15,9 @@ vi.mock("@/lib/prisma", () => ({
       findMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    idea: {
+      deleteMany: vi.fn(),
+    },
     folderSlugRedirect: {
       upsert: vi.fn(),
     },
@@ -62,6 +65,7 @@ const txExecuteRaw = vi.fn();
 const tx = {
   folder: prisma.folder,
   link: prisma.link,
+  idea: prisma.idea,
   folderSlugRedirect: prisma.folderSlugRedirect,
   $executeRaw: txExecuteRaw,
 };
@@ -79,6 +83,7 @@ function resetMocks() {
   vi.mocked(prisma.folder.delete).mockReset();
   vi.mocked(prisma.link.findMany).mockReset().mockResolvedValue([]);
   vi.mocked(prisma.link.deleteMany).mockReset();
+  vi.mocked(prisma.idea.deleteMany).mockReset().mockResolvedValue({ count: 0 } as never);
   vi.mocked(deleteBlobsFor).mockReset().mockResolvedValue(undefined);
   vi.mocked(prisma.folderSlugRedirect.upsert).mockReset();
   vi.mocked(prisma.$transaction)
@@ -409,6 +414,19 @@ describe("createFolder position", () => {
 
 describe("listFoldersForUser", () => {
   beforeEach(resetMocks);
+
+  it("counts links and ideas in linkCount", async () => {
+    vi.mocked(prisma.folder.findMany).mockResolvedValue([
+      { id: "a", name: "A", slug: "a", position: 1, _count: { links: 2, ideas: 1 } },
+    ] as never);
+    const folders = await listFoldersForUser("user-1");
+    expect(folders[0].linkCount).toBe(3);
+    expect(prisma.folder.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: { _count: { select: { links: true, ideas: true } } },
+      }),
+    );
+  });
 
   it("orders by position then name in the database", async () => {
     vi.mocked(prisma.folder.findMany).mockResolvedValue([
@@ -1043,6 +1061,25 @@ describe("deleteFolder", () => {
     expect(result).toEqual({ deletedLinks: 5 });
   });
 
+  it("deletes the folder's ideas when withLinks", async () => {
+    vi.mocked(prisma.folder.findFirst).mockResolvedValue(owned as never);
+    vi.mocked(prisma.link.deleteMany).mockResolvedValue({ count: 0 } as never);
+    vi.mocked(prisma.folder.delete).mockResolvedValue({} as never);
+
+    await deleteFolder("user-1", "folder-1", { withLinks: true });
+
+    expect(prisma.idea.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", folderId: "folder-1" },
+    });
+  });
+
+  it("keeps the folder's ideas without withLinks", async () => {
+    vi.mocked(prisma.folder.findFirst).mockResolvedValue(owned as never);
+    vi.mocked(prisma.folder.delete).mockResolvedValue({} as never);
+    await deleteFolder("user-1", "folder-1", { withLinks: false });
+    expect(prisma.idea.deleteMany).not.toHaveBeenCalled();
+  });
+
   it("deletes the folder's uploads' blobs after the transaction", async () => {
     const uploads = [
       {
@@ -1199,7 +1236,7 @@ describe("getFolderById", () => {
     expect(result).toBeNull();
     expect(prisma.folder.findFirst).toHaveBeenCalledWith({
       where: { id: "f-1", userId: "user-1" },
-      include: { _count: { select: { links: true } } },
+      include: { _count: { select: { links: true, ideas: true } } },
     });
   });
 
