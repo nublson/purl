@@ -83,4 +83,151 @@ test.describe("Ideas in the feed", () => {
     await expect(ideaRow).not.toHaveAttribute("data-selected", "true");
     await expect(page).toHaveURL(/\/home$/);
   });
+
+  test("select a link and an idea, move them to a folder, Undo puts both back", async ({
+    page,
+    seed,
+  }) => {
+    await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
+    await seed.link({ url: "https://example.com/moved", title: "Moved link" });
+    await seed.idea({ text: "Moved idea\nabout moving" });
+
+    await openHome(page);
+    await rows(page).first().hover();
+    await page.getByRole("checkbox", { name: "Select Moved idea" }).click();
+    await page.locator('[data-cy="link-item"]').click();
+    const bar = page.getByRole("toolbar", { name: "Selected links" });
+    await expect(bar).toContainText("2 selected");
+
+    await bar.getByRole("button", { name: "Move" }).click();
+    await page.getByRole("menuitem", { name: "Reading" }).click();
+    await expect(page.getByText("Moved 2 links to 📚 Reading")).toBeVisible();
+    await expect(bar).toHaveCount(0);
+
+    // Undo puts both back where they were: unfiled, so the folder is empty.
+    const undone = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/api/links/bulk") && res.request().method() === "PATCH",
+    );
+    await page.getByRole("button", { name: "Undo" }).click();
+    await undone;
+    await page.goto("/folders/reading");
+    await expect(page.getByText("Nothing in this folder yet")).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+
+    // Without Undo, both land in the folder.
+    await openHome(page);
+    await rows(page).first().hover();
+    await page.getByRole("checkbox", { name: "Select Moved idea" }).click();
+    await page.locator('[data-cy="link-item"]').click();
+    await bar.getByRole("button", { name: "Move" }).click();
+    await page.getByRole("menuitem", { name: "Reading" }).click();
+    await expect(page.getByText("Moved 2 links to 📚 Reading")).toBeVisible();
+    await page.goto("/folders/reading");
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page.locator('[data-cy="idea-row"]')).toContainText("Moved idea");
+  });
+
+  test("an idea's menu moves it to a folder, with Undo", async ({ page, seed }) => {
+    await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
+    await seed.idea({ text: "Filed idea" });
+
+    await openHome(page);
+    const ideaRow = page.locator('[data-cy="idea-row"]');
+    await waitForHydration(page, 'button[aria-label="Open idea menu"]');
+    await ideaRow.hover();
+    await ideaRow.getByRole("button", { name: "Open idea menu" }).click();
+    // Only what applies to an idea: no Copy link, Open in new tab or Show live.
+    await expect(page.getByRole("menuitem", { name: "Copy link" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: /Open in new tab/ })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Move to folder" }).click();
+    await page.getByRole("menuitem", { name: "Reading" }).click();
+    await expect(page.getByText("Moved 1 idea to 📚 Reading")).toBeVisible();
+    const undone = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/api/links/bulk") && res.request().method() === "PATCH",
+    );
+    await page.getByRole("button", { name: "Undo" }).click();
+    await undone;
+    await page.goto("/folders/reading");
+    await expect(page.getByText("Nothing in this folder yet")).toBeVisible();
+
+    // Moved again (no Undo): on Home, its menu now leads to its folder.
+    await openHome(page);
+    await waitForHydration(page, 'button[aria-label="Open idea menu"]');
+    await ideaRow.hover();
+    await ideaRow.getByRole("button", { name: "Open idea menu" }).click();
+    await page.getByRole("menuitem", { name: "Move to folder" }).click();
+    await page.getByRole("menuitem", { name: "Reading" }).click();
+    await expect(page.getByText("Moved 1 idea to 📚 Reading")).toBeVisible();
+    await ideaRow.hover();
+    await ideaRow.getByRole("button", { name: "Open idea menu" }).click();
+    await expect(page.getByRole("menuitem", { name: "Go to Reading" })).toBeVisible();
+  });
+
+  test("delete an idea from its menu, Undo restores it; without Undo it is gone after reload", async ({
+    page,
+    seed,
+  }) => {
+    await seed.link({ url: "https://example.com/stays", title: "Staying link" });
+    await seed.idea({ text: "Doomed idea" });
+
+    await openHome(page);
+    const ideaRow = page.locator('[data-cy="idea-row"]');
+    await waitForHydration(page, 'button[aria-label="Open idea menu"]');
+
+    await ideaRow.hover();
+    await ideaRow.getByRole("button", { name: "Open idea menu" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(page.getByText("Idea deleted")).toBeVisible();
+    await expect(ideaRow).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(ideaRow).toHaveCount(1);
+
+    await ideaRow.hover();
+    await ideaRow.getByRole("button", { name: "Open idea menu" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(ideaRow).toHaveCount(0);
+    // The delete goes out when the toast closes (5s).
+    await page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/api/links/bulk") && res.request().method() === "DELETE",
+      { timeout: 10_000 },
+    );
+    await page.reload();
+    await expect(page.locator('[data-cy="link-item"]')).toHaveCount(1);
+    await expect(ideaRow).toHaveCount(0);
+  });
+
+  test("Shift-click selects a range across links and ideas", async ({ page, seed }) => {
+    const now = Date.now();
+    await seed.link({
+      url: "https://example.com/oldest",
+      title: "Oldest link",
+      createdAt: new Date(now - 4 * 60_000),
+    });
+    await seed.idea({ text: "Middle idea", updatedAt: new Date(now - 3 * 60_000) });
+    await seed.link({
+      url: "https://example.com/middle",
+      title: "Middle link",
+      createdAt: new Date(now - 2 * 60_000),
+    });
+    await seed.idea({ text: "Newest idea", updatedAt: new Date(now - 60_000) });
+
+    await openHome(page);
+    await expect(rows(page)).toHaveCount(4);
+    await rows(page).first().hover();
+    await page.getByRole("checkbox", { name: "Select Newest idea" }).click();
+    await rows(page).nth(3).click({ modifiers: ["Shift"] });
+    const bar = page.getByRole("toolbar", { name: "Selected links" });
+    await expect(bar).toContainText("4 selected");
+    for (let i = 0; i < 4; i++) {
+      await expect(rows(page).nth(i)).toHaveAttribute("data-selected", "true");
+    }
+  });
+
+  test("/ideas redirects to /home", async ({ page }) => {
+    await page.goto("/ideas");
+    await expect(page).toHaveURL(/\/home$/);
+  });
 });

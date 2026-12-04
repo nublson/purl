@@ -1,5 +1,6 @@
 "use client";
 
+import { clearDraft, draftKey } from "@/lib/idea-draft";
 import { linksOriginHeaders } from "@/lib/links-origin";
 import { requestUsageRefresh } from "@/lib/usage-events";
 import { useSyncExternalStore } from "react";
@@ -131,12 +132,22 @@ export function cancelPendingLinkDelete(linkId: string): void {
  */
 export function deleteLinkWithUndo(
   linkId: string,
-  opts: { onDeleted: () => void },
+  opts: DeleteOptions,
 ): void {
   deleteLinksWithUndo([linkId], opts);
 }
 
 let batchCount = 0;
+
+type DeleteOptions = {
+  /** Runs once the delete is sent (e.g. to reload the list). */
+  onDeleted: () => void;
+  /**
+   * What one deleted item is called in its toasts: "idea" for an idea's own
+   * menu ("Idea deleted"). A batch is always "links".
+   */
+  noun?: "link" | "idea";
+};
 
 /**
  * `deleteLinkWithUndo` for many links (the selection bar): one "3 links
@@ -147,7 +158,7 @@ let batchCount = 0;
  */
 export function deleteLinksWithUndo(
   linkIds: string[],
-  { onDeleted }: { onDeleted: () => void },
+  { onDeleted, noun = "link" }: DeleteOptions,
 ): void {
   const ids = Array.from(new Set(linkIds)).filter((id) => !waiting.has(id));
   if (ids.length === 0) return;
@@ -175,31 +186,29 @@ export function deleteLinksWithUndo(
       restoreRows(toDelete);
       toast.error(message);
     };
-    const what = toDelete.length === 1 ? "the link" : "the links";
+    const what = toDelete.length === 1 ? `the ${noun}` : "the links";
     try {
+      // Always the bulk endpoint, even for one id: it takes links and ideas
+      // alike (ids are unique across both), and the ids don't say which.
       // Always keepalive: the toast can close right before a reload or
       // navigation, and a normal fetch that hasn't gone out yet would be
       // cancelled with the page.
-      const res =
-        toDelete.length === 1
-          ? await fetch(`/api/links/${toDelete[0]}`, {
-              method: "DELETE",
-              headers: linksOriginHeaders,
-              keepalive: true,
-            })
-          : await fetch("/api/links/bulk", {
-              method: "DELETE",
-              headers: {
-                "Content-Type": "application/json",
-                ...linksOriginHeaders,
-              },
-              body: JSON.stringify({ ids: toDelete }),
-              keepalive: true,
-            });
+      const res = await fetch("/api/links/bulk", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          ...linksOriginHeaders,
+        },
+        body: JSON.stringify({ ids: toDelete }),
+        keepalive: true,
+      });
       if (!res.ok) {
         restore(`Unable to delete ${what}. Try again.`);
         return;
       }
+      // A deleted idea's local draft goes with it, so reopening its URL
+      // can't bring the text back. For a link's id there is none: a no-op.
+      for (const id of toDelete) clearDraft(draftKey(id));
       // An upload frees storage; only ids are known here, and a refetch is
       // cheap, so any delete refreshes Settings → Usage.
       requestUsageRefresh();
@@ -238,7 +247,11 @@ export function deleteLinksWithUndo(
   bindFlushOnPageHide();
 
   toast.success(
-    ids.length === 1 ? "Link deleted" : `${ids.length} links deleted`,
+    ids.length === 1
+      ? noun === "idea"
+        ? "Idea deleted"
+        : "Link deleted"
+      : `${ids.length} links deleted`,
     {
       id: toastId,
       duration: LINK_DELETE_UNDO_MS,

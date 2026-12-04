@@ -23,18 +23,24 @@ export function formatLinkCount(count: number): string {
  * Toast copy for a bulk move of `count` links: "Moved 3 links to 🦪 Reading"
  * into `target`; with no target (taken out of their folders), "Removed 3
  * links from 🦪 Reading" when they all left `source`, else "Removed 3 links
- * from their folders".
+ * from their folders". `noun` "idea" names ideas instead ("Moved 1 idea
+ * to 🦪 Reading": an idea's own menu).
  */
 export function formatBulkMoveMessage({
   count,
   target,
   source,
+  noun = "link",
 }: {
   count: number;
   target: { emoji: string; name: string } | null;
   source: { emoji: string; name: string } | null;
+  noun?: "link" | "idea";
 }): string {
-  const links = formatLinkCount(count);
+  const links =
+    noun === "idea"
+      ? `${count} ${count === 1 ? "idea" : "ideas"}`
+      : formatLinkCount(count);
   if (target) return `Moved ${links} to ${formatFolderLabel(target)}`;
   if (source) return `Removed ${links} from ${formatFolderLabel(source)}`;
   return `Removed ${links} from their folders`;

@@ -58,4 +58,13 @@ describe("formatBulkMoveMessage", () => {
       "Removed 2 links from their folders",
     );
   });
+
+  it("names ideas when asked", () => {
+    expect(
+      formatBulkMoveMessage({ count: 1, target: reading, source: null, noun: "idea" }),
+    ).toBe("Moved 1 idea to 📚 Reading");
+    expect(
+      formatBulkMoveMessage({ count: 1, target: null, source: reading, noun: "idea" }),
+    ).toBe("Removed 1 idea from 📚 Reading");
+  });
 });

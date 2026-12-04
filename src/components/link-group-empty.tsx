@@ -52,7 +52,7 @@ export function LinkGroupEmpty({
         <EmptyMedia variant="icon">
           <Box />
         </EmptyMedia>
-        <EmptyTitle>{inFolder ? "No links in this folder yet" : "Nothing here yet"}</EmptyTitle>
+        <EmptyTitle>{inFolder ? "Nothing in this folder yet" : "Nothing here yet"}</EmptyTitle>
         <EmptyDescription>
           {inFolder
             ? "Paste a link to save it here, or add links you’ve already saved."

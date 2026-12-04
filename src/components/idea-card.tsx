@@ -1,6 +1,11 @@
 "use client";
 
+import { useLinksSyncActions } from "@/hooks/use-links-sync";
 import { useLongPress } from "@/hooks/use-long-press";
+import {
+  CARD_OPENERS_SELECTOR,
+  deleteLinkKeepingFocus,
+} from "@/lib/delete-link-focus";
 import { useNow } from "@/hooks/use-now";
 import { haptic } from "@/lib/haptics";
 import { ideaHeading, ideaPath } from "@/lib/ideas-path";
@@ -14,6 +19,7 @@ import { usePendingLinkDeletes } from "@/lib/pending-link-deletes";
 import { cn } from "@/lib/utils";
 import type { IdeaItem } from "@/utils/feed";
 import { formatIdeaMeta } from "@/utils/formatter";
+import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import * as React from "react";
 import { Lightbulb } from "reicon-react";
@@ -35,6 +41,12 @@ import { LINK_CARD_FRAME } from "./shared-link-card";
 import { Typography } from "./typography";
 import { Checkbox } from "./ui/checkbox";
 
+// Loaded on demand, like the link card's menu; the placeholder is the
+// trigger's size, so nothing shifts.
+const IdeaMenu = dynamic(() => import("./idea-menu").then((m) => m.IdeaMenu), {
+  loading: () => <div className="size-8" aria-hidden />,
+});
+
 /**
  * An idea in the owner's grid: a text card in the page card's frame, with
  * no thumbnail. The lightbulb (with the folder badge when tags are on), the
@@ -54,6 +66,9 @@ export function IdeaCard({
   dayHeadingId?: string;
   arriving?: boolean;
 }) {
+  const { notifyLinksChanged } = useLinksSyncActions();
+  const anchorRef = React.useRef<HTMLAnchorElement | null>(null);
+  const [menuOpen, setMenuOpen] = React.useState(false);
   const deletePhase = usePendingLinkDeletes().get(idea.id);
   const leaving = useLeavingLinks().get(idea.id)?.phase === "fading";
   const selecting = useIsSelectionActive();
@@ -99,6 +114,7 @@ export function IdeaCard({
       }}
     >
       <NextLink
+        ref={anchorRef}
         href={ideaPath(idea.id)}
         aria-label={title}
         aria-describedby={describedBy}
@@ -189,10 +205,25 @@ export function IdeaCard({
       {folderTag ? <FolderTagLabel id={folderLabelId} folder={folderTag} /> : null}
       <div
         inert={selecting}
-        className={cardMenuCornerClass({ selecting, menuOpen: false })}
+        className={cardMenuCornerClass({ selecting, menuOpen })}
         data-card-menu
       >
         {ideaFolder ? <FolderLinkButton folder={ideaFolder} /> : null}
+        <IdeaMenu
+          idea={idea}
+          onOpenChange={setMenuOpen}
+          onDelete={({ byKeyboard }) =>
+            // Keyboard users land on the next card (link or idea), not the page.
+            deleteLinkKeepingFocus({
+              linkId: idea.id,
+              anchor: anchorRef.current,
+              siblingsSelector: CARD_OPENERS_SELECTOR,
+              byKeyboard,
+              onDeleted: notifyLinksChanged,
+              noun: "idea",
+            })
+          }
+        />
       </div>
       {/* While selecting, a tap anywhere on the card toggles it, with a
           tick (touch). Above the link, under the checkbox. */}

@@ -11,7 +11,10 @@ import {
   useIsSelectionActive,
 } from "@/lib/link-selection";
 import { ARRIVE } from "@/lib/motion";
-import { deleteLinkKeepingFocus } from "@/lib/delete-link-focus";
+import {
+  CARD_OPENERS_SELECTOR,
+  deleteLinkKeepingFocus,
+} from "@/lib/delete-link-focus";
 import { haptic } from "@/lib/haptics";
 import { isViewerKind, linkKind } from "@/lib/link-kind";
 import {
@@ -188,8 +191,7 @@ export function LinkCard({
         deleteLinkKeepingFocus({
           linkId: link.id,
           anchor: anchorRef.current,
-          siblingsSelector:
-            '[data-cy="link-card"] > a[href], [data-cy="link-card"] > [data-pearl-button], [data-cy="link-card"] > [data-audio-open]',
+          siblingsSelector: CARD_OPENERS_SELECTOR,
           byKeyboard,
           onDeleted: notifyLinksChanged,
         })

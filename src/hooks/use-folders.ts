@@ -109,6 +109,8 @@ export type MoveLinksOptions = {
    * runs once the revert is saved (or failed), before the lists reload.
    */
   onUndo?: (ids: string[]) => (() => void) | void;
+  /** What the toast calls the moved items: "idea" from an idea's own menu. */
+  noun?: "link" | "idea";
 };
 
 export function useFolderActions(): {
@@ -347,7 +349,12 @@ export function useFolderActions(): {
         null;
 
       toast.success(
-        formatBulkMoveMessage({ count: moved.length, target, source }),
+        formatBulkMoveMessage({
+          count: moved.length,
+          target,
+          source,
+          noun: opts?.noun,
+        }),
         {
           // Its own toast: a later batch of other links must not replace
           // this one and take its Undo away.
