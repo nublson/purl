@@ -5,6 +5,8 @@ import { expect, test, waitForHydration } from "./fixtures";
 // `IDEAS_USER_IDS=*`. The paste test saves the real https://example.com, so
 // it needs network access (like the save test).
 
+// ProseMirror's own DOM (no React fiber): the editor is client-only, so
+// it's ready once it's visible. Don't use waitForHydration on it.
 const EDITOR = '[role="textbox"][aria-label="Idea"]';
 const editor = (page: Page) => page.locator(EDITOR);
 const chips = (page: Page) => page.locator("span[data-mention-chip]");
@@ -16,7 +18,7 @@ const IDEA_URL = /\/ideas\/(?!new$)[^/?#]+$/;
 /** Opens /ideas/new with the editor ready to type in. */
 async function openNewIdea(page: Page) {
   await page.goto("/ideas/new");
-  await waitForHydration(page, EDITOR);
+  await expect(editor(page)).toBeVisible();
   await editor(page).click();
 }
 
@@ -91,7 +93,7 @@ test.describe("Ideas", () => {
     await expect(page.getByText("No ideas yet.")).toBeVisible();
     await page.getByRole("link", { name: "New idea" }).click();
     await expect(page).toHaveURL(/\/ideas\/new$/);
-    await waitForHydration(page, EDITOR);
+    await expect(editor(page)).toBeVisible();
     // Focused on mount: typing goes straight in.
     await expect(editor(page)).toBeFocused();
     await page.keyboard.type("Plan the onboarding");
@@ -178,7 +180,7 @@ test.describe("Ideas", () => {
     await context.setOffline(false);
 
     await page.goto("/ideas/new");
-    await waitForHydration(page, EDITOR);
+    await expect(editor(page)).toBeVisible();
     await expect(editor(page)).toContainText("Metro thought");
   });
 

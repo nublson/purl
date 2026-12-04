@@ -31,8 +31,9 @@ export async function createTestUser(email: string, name: string): Promise<TestU
   return rows[0];
 }
 
-/** Removes the user's links and folders, so each test starts empty. */
+/** Removes the user's links, folders and ideas, so each test starts empty. */
 export async function resetTestUserData(userId: string): Promise<void> {
+  await pool.query(`DELETE FROM "ideas" WHERE "userId" = $1`, [userId]);
   await pool.query(`DELETE FROM "links" WHERE "userId" = $1`, [userId]);
   await pool.query(`DELETE FROM "folders" WHERE "userId" = $1`, [userId]);
   await pool.query(`DELETE FROM "username_redirects" WHERE "userId" = $1`, [userId]);

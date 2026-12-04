@@ -1,6 +1,6 @@
 "use client";
 
-import { RETURN_REFRESH_AFTER_MS } from "@/lib/return-refresh";
+import { createReturnTracker } from "@/lib/return-refresh";
 import { useEffect, useRef } from "react";
 
 /**
@@ -15,16 +15,11 @@ export function useReturnRefresh(onReturn: () => void): void {
   });
 
   useEffect(() => {
-    let hiddenAt: number | null = null;
+    const tracker = createReturnTracker();
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAt = Date.now();
-        return;
-      }
-      if (hiddenAt !== null && Date.now() - hiddenAt >= RETURN_REFRESH_AFTER_MS) {
+      if (tracker.visibilityChanged(document.visibilityState, Date.now())) {
         onReturnRef.current();
       }
-      hiddenAt = null;
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () =>

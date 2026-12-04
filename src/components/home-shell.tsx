@@ -25,6 +25,7 @@ import {
 import { useLinksSyncActions, useLinksSyncState } from "@/hooks/use-links-sync";
 import { useCurrentFolder, useFolders } from "@/hooks/use-folders";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
+import { useReturnRefresh } from "@/hooks/use-return-refresh";
 import { HOME_LINKS_PAGE_SIZE } from "@/lib/limits";
 import {
   clearLeavingLinks,
@@ -46,7 +47,6 @@ import { cn } from "@/lib/utils";
 import { usePendingLinkDeletes } from "@/lib/pending-link-deletes";
 import { parsePastedUrls } from "@/lib/pasted-urls";
 import type { PendingSave } from "@/lib/pending-save";
-import { RETURN_REFRESH_AFTER_MS } from "@/lib/return-refresh";
 import {
   addPending,
   countUploading,
@@ -540,23 +540,10 @@ export function HomeShell({
   // Coming back after a while (e.g. an installed app resumed on iOS, whose
   // Realtime connection may have dropped while suspended) quietly reloads
   // the list (and with it Home's total) and the folder counts.
-  useEffect(() => {
-    let hiddenAt: number | null = null;
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAt = Date.now();
-        return;
-      }
-      if (hiddenAt !== null && Date.now() - hiddenAt >= RETURN_REFRESH_AFTER_MS) {
-        refreshFolders();
-        void reload({ reconcile: true });
-      }
-      hiddenAt = null;
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [reload, refreshFolders]);
+  useReturnRefresh(() => {
+    refreshFolders();
+    void reload({ reconcile: true });
+  });
 
   // If the browser's time zone differs from the one the server resolved (and
   // from what's already cookied), persist it and reload once so grouping

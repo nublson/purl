@@ -24,7 +24,7 @@ const NOW_TICK_MS = 60_000;
 function NewIdeaButton() {
   return (
     <Button asChild variant="outline" size="sm">
-      <Link href="/ideas/new">
+      <Link href="/ideas/new" data-new-idea="">
         <Plus data-icon="inline-start" />
         New idea
       </Link>
@@ -60,9 +60,29 @@ export function IdeasList({ initialIdeas }: { initialIdeas: IdeaSummary[] }) {
     })();
   });
 
-  const onDeleted = React.useCallback((id: string) => {
+  // After a delete the row's menu button is gone with it: focus moves to
+  // the row that took its place (or the one before, if it was last), or to
+  // "New idea" once the list is empty.
+  const focusIndexAfterDelete = React.useRef<number | null>(null);
+  const onDeleted = (id: string) => {
+    focusIndexAfterDelete.current = ideas.findIndex((idea) => idea.id === id);
     setIdeas((current) => current.filter((idea) => idea.id !== id));
-  }, []);
+  };
+  React.useEffect(() => {
+    const index = focusIndexAfterDelete.current;
+    if (index === null) return;
+    focusIndexAfterDelete.current = null;
+    // A task later: the closing dialog first hands focus back to its
+    // (now removed) trigger, which lands on <body>.
+    const timer = setTimeout(() => {
+      const links = document.querySelectorAll<HTMLElement>("[data-idea-link]");
+      const target =
+        links[Math.min(Math.max(index, 0), links.length - 1)] ??
+        document.querySelector<HTMLElement>("[data-new-idea]");
+      target?.focus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [ideas]);
 
   if (ideas.length === 0) {
     return (
@@ -116,6 +136,7 @@ function IdeaRow({
       {/* The whole row opens the idea; the menu floats over its end. */}
       <Link
         href={ideaPath(idea.id)}
+        data-idea-link=""
         className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg px-3 py-2 pe-12 outline-none focus-visible:ring-3 focus-visible:ring-ring"
       >
         <Typography
