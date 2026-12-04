@@ -142,7 +142,7 @@ test.describe("Pasting several links", () => {
     // While it loads: never "no links match", and then the list.
     // (One-shot counts: `expect(...).toHaveCount(0)` would retry until the
     // text goes away, which it does once the list lands.)
-    const empty = page.getByText(/No links match/);
+    const empty = page.getByText(/Nothing matches/);
     const skeleton = page.getByText("Searching links");
     for (const wait of [50, 650]) {
       await page.waitForTimeout(wait);

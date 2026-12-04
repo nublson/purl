@@ -74,14 +74,16 @@ import {
 import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
 import { requestUsageRefresh } from "@/lib/usage-events";
 import {
-  countGroupedLinks,
-  groupLinksByDate,
-  mergeLinkGroups,
-  parseJsonLinkGroups,
-  parseJsonLinks,
-  type Link,
-  type LinkGroup as LinkGroupType,
-} from "@/utils/links";
+  countFeedItems,
+  feedItemId,
+  feedLinks,
+  groupFeedByDate,
+  mergeFeedGroups,
+  parseJsonFeedGroups,
+  type FeedGroup,
+  type FeedItem,
+} from "@/utils/feed";
+import { parseJsonLinks, type Link } from "@/utils/links";
 import {
   readTimeZoneCookie,
   serializeTimeZoneCookie,
@@ -108,7 +110,7 @@ const SEARCH_SKELETON_DELAY_MS = 300;
 const SEARCH_SKELETON_MIN_MS = 300;
 
 type LinksPageResponse = {
-  groups: Parameters<typeof parseJsonLinkGroups>[0];
+  groups: Parameters<typeof parseJsonFeedGroups>[0];
   nextCursor: string | null;
   total?: number;
   timeZone?: string;
@@ -118,16 +120,28 @@ async function fetchLinksPage(params: URLSearchParams) {
   const res = await fetch(`/api/links?${params}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to load links (${res.status})`);
   const data = (await res.json()) as LinksPageResponse;
-  return { ...data, groups: parseJsonLinkGroups(data.groups) };
+  return { ...data, groups: parseJsonFeedGroups(data.groups) };
 }
 
 /** Rows whose favicons load eagerly: about two phone screens. */
 const EAGER_FAVICONS = 15;
 
-function linksById(groups: LinkGroupType[]) {
+/** Each item's folder (null: unfiled), by id: links and ideas alike. */
+function foldersById(groups: FeedGroup[]) {
   return new Map(
-    groups.flatMap((group) => group.links.map((link) => [link.id, link] as const)),
+    groups.flatMap((group) =>
+      group.items.map((item) =>
+        item.kind === "link"
+          ? ([item.link.id, item.link.folderId ?? null] as const)
+          : ([item.idea.id, item.idea.folderId] as const),
+      ),
+    ),
   );
+}
+
+/** Every item's id, in display order. */
+function feedIds(groups: FeedGroup[]): string[] {
+  return groups.flatMap((group) => group.items.map(feedItemId));
 }
 
 export function HomeShell({
@@ -138,7 +152,7 @@ export function HomeShell({
   folderId,
 }: {
   userId: string | null;
-  initialGroups: LinkGroupType[];
+  initialGroups: FeedGroup[];
   initialNextCursor: string | null;
   timeZone: string;
   /** Set on a `/folders/[slug]` page to scope every `/api/links` fetch to that folder. Omitted on /home. */
@@ -243,7 +257,7 @@ export function HomeShell({
     const startedAt = Date.now();
     const limit = fresh
       ? HOME_LINKS_PAGE_SIZE
-      : Math.max(countGroupedLinks(groupsRef.current), HOME_LINKS_PAGE_SIZE);
+      : Math.max(countFeedItems(groupsRef.current), HOME_LINKS_PAGE_SIZE);
     try {
       const params = new URLSearchParams({ limit: String(limit) });
       const query = searchQueryRef.current;
@@ -272,9 +286,7 @@ export function HomeShell({
       setGroups(page.groups);
       setNextCursor(page.nextCursor);
       if (reconcile) {
-        linkSelection.retain(
-          page.groups.flatMap((group) => group.links.map((link) => link.id)),
-        );
+        linkSelection.retain(feedIds(page.groups));
       }
       cursorQueryRef.current = query;
       setLoadedQuery(query);
@@ -309,9 +321,7 @@ export function HomeShell({
       const { ids, folderId: target } = (event as CustomEvent<LinksMovedDetail>)
         .detail;
       if (target === folderId) return;
-      const shown = new Set(
-        groupsRef.current.flatMap((group) => group.links.map((link) => link.id)),
-      );
+      const shown = new Set(feedIds(groupsRef.current));
       markLinksLeaving(ids.filter((id) => shown.has(id)));
     };
     window.addEventListener(LINKS_MOVED_EVENT, onMoved);
@@ -360,9 +370,7 @@ export function HomeShell({
   const savableUrls = pasted.tooMany ? [] : pastedUrls;
   const alreadySaved =
     saveUrl !== null &&
-    groups.some((group) =>
-      group.links.some((link) => isSameLinkUrl(link.url, saveUrl)),
-    );
+    feedLinks(groups).some((link) => isSameLinkUrl(link.url, saveUrl));
   // A folder's search also finds your other links, to add here. A URL in
   // the field is the Save row's (saving it files it here).
   const otherResults = useOmniboxAddResults(folderId, searchQuery);
@@ -464,12 +472,12 @@ export function HomeShell({
       // the link again (the move's own reload replaces it).
       reloadSeq.current++;
       setGroups((current) =>
-        groupLinksByDate(
+        groupFeedByDate(
           [
             ...current.flatMap((group) =>
-              group.links.filter((other) => other.id !== link.id),
+              group.items.filter((other) => feedItemId(other) !== link.id),
             ),
-            { ...link, folderId: folderId ?? null },
+            { kind: "link", link: { ...link, folderId: folderId ?? null } },
           ],
           { timeZone: groupsTimeZone },
         ),
@@ -485,9 +493,9 @@ export function HomeShell({
           current
             .map((group) => ({
               ...group,
-              links: group.links.filter((other) => other.id !== link.id),
+              items: group.items.filter((other) => feedItemId(other) !== link.id),
             }))
-            .filter((group) => group.links.length > 0),
+            .filter((group) => group.items.length > 0),
         );
         if (reloadNow) void reload();
       };
@@ -594,7 +602,7 @@ export function HomeShell({
         void reload();
         return;
       }
-      setGroups((current) => mergeLinkGroups(current, page.groups));
+      setGroups((current) => mergeFeedGroups(current, page.groups));
       setNextCursor(page.nextCursor);
     } catch {
       // Sentinel stays visible; scrolling again retries.
@@ -856,13 +864,15 @@ export function HomeShell({
   // (deleted, moved out) don't render, so they don't spend it.
   const eagerFaviconsByGroup = shownGroups.reduce<number[]>((counts, group, index) => {
     const used = counts.reduce((sum, count) => sum + count, 0);
-    const visible = group.links.filter((link) => !isHidden(link.id)).length;
+    const visible = group.items.filter((item) => !isHidden(feedItemId(item))).length;
     counts[index] = Math.min(visible, EAGER_FAVICONS - used);
     return counts;
   }, []);
   const allLinksHidden =
     !nextCursor &&
-    shownGroups.every((group) => group.links.every((link) => isHidden(link.id)));
+    shownGroups.every((group) =>
+      group.items.every((item) => isHidden(feedItemId(item))),
+    );
 
   // The selectable links are the ones on screen, in display order. A search
   // only hides links, so the selection outlives it; only the whole list (no
@@ -926,21 +936,23 @@ export function HomeShell({
   }, [deepLinked]);
 
   // The media viewer steps through the same links (its image and video
-  // pearls; audio plays in place), in the same order.
+  // pearls; audio plays in place, ideas aren't pearls), in the same order.
+  // Selection takes every item, links and ideas alike.
   useEffect(() => {
     const shown: string[] = [];
     const shownLinks: Link[] = [];
     const gone: string[] = [];
     for (const group of shownGroups) {
-      for (const link of group.links) {
+      for (const item of group.items) {
+        const id = feedItemId(item);
         const hidden =
-          pendingDeletes.get(link.id) === "hidden" ||
-          leavingLinks.get(link.id)?.phase === "hidden";
+          pendingDeletes.get(id) === "hidden" ||
+          leavingLinks.get(id)?.phase === "hidden";
         if (hidden) {
-          gone.push(link.id);
+          gone.push(id);
         } else {
-          shown.push(link.id);
-          shownLinks.push(link);
+          shown.push(id);
+          if (item.kind === "link") shownLinks.push(item.link);
         }
       }
     }
@@ -956,26 +968,23 @@ export function HomeShell({
   // without counting as a close (the URL keeps `?pearl=`).
   useEffect(() => () => mediaViewer.unregisterPage(), []);
 
-  // Each link loaded in this list, searches included, for the selection
-  // bar: its folder ("Remove from folders"), also for selected links the
-  // current search hides. A newer load of a link wins.
-  const [knownLinks, setKnownLinks] = useState(() => ({
+  // Each item (link or idea) loaded in this list, searches included, for
+  // the selection bar: its folder ("Remove from folders"), also for
+  // selected items the current search hides. A newer load wins.
+  const [knownFolders, setKnownFolders] = useState(() => ({
     groups,
-    byId: linksById(groups),
+    byId: foldersById(groups),
   }));
-  if (knownLinks.groups !== groups) {
-    setKnownLinks({
+  if (knownFolders.groups !== groups) {
+    setKnownFolders({
       groups,
-      byId: new Map([...knownLinks.byId, ...linksById(groups)]),
+      byId: new Map([...knownFolders.byId, ...foldersById(groups)]),
     });
   }
-  const linkById = knownLinks.byId;
+  const folderById = knownFolders.byId;
   const folderOf = useCallback(
-    (linkId: string) => {
-      const link = linkById.get(linkId);
-      return link ? (link.folderId ?? null) : undefined;
-    },
-    [linkById],
+    (id: string) => (folderById.has(id) ? (folderById.get(id) ?? null) : undefined),
+    [folderById],
   );
 
   // A selection belongs to one list: switching folders or leaving drops it.
@@ -1079,7 +1088,7 @@ export function HomeShell({
                   ? [
                       {
                         label: "Today",
-                        links: [],
+                        items: [],
                         pending: pendingSave,
                         uploads,
                       },
@@ -1087,7 +1096,7 @@ export function HomeShell({
                   : []),
                 ...shownGroups.map((group, groupIndex) => ({
                   label: group.label,
-                  links: group.links,
+                  items: group.items,
                   pending: group.label === "Today" ? pendingSave : null,
                   uploads: group.label === "Today" ? uploads : undefined,
                   eagerFavicons: eagerFaviconsByGroup[groupIndex],
@@ -1100,13 +1109,13 @@ export function HomeShell({
               one under the same key, so a batch's indicator isn't remounted. */}
           {view !== "grid" &&
             (showSyntheticToday
-              ? [{ label: "Today", links: [] as Link[] }, ...shownGroups]
+              ? [{ label: "Today", items: [] as FeedItem[] }, ...shownGroups]
               : shownGroups
             ).map((group, groupIndex) => (
               <LinkGroup
                 key={group.label}
                 label={group.label}
-                links={group.links}
+                items={group.items}
                 newLinkId={arrivingId}
                 pending={group.label === "Today" ? pendingSave : null}
                 uploads={group.label === "Today" ? uploads : undefined}

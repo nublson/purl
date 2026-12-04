@@ -67,6 +67,7 @@ export async function seedLink(
     fileKey,
     fileSize,
     embed,
+    createdAt,
   }: {
     url: string;
     title?: string;
@@ -82,13 +83,15 @@ export async function seedLink(
     fileSize?: number;
     /** Shown live (the owner turned on "Show live"). */
     embed?: boolean;
+    /** When it was saved (default: now). */
+    createdAt?: Date;
   },
 ): Promise<string> {
   const domain = new URL(url).hostname;
   const id = randomUUID();
   await pool.query(
-    `INSERT INTO "links" ("id", "url", "title", "description", "favicon", "domain", "userId", "folderId", "contentType", "thumbnail", "mimeType", "width", "height", "duration", "fileKey", "fileSize", "embed")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+    `INSERT INTO "links" ("id", "url", "title", "description", "favicon", "domain", "userId", "folderId", "contentType", "thumbnail", "mimeType", "width", "height", "duration", "fileKey", "fileSize", "embed", "createdAt")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, COALESCE($18, now()))`,
     [
       id,
       url,
@@ -107,6 +110,53 @@ export async function seedLink(
       fileKey ?? null,
       fileSize ?? null,
       embed ?? false,
+      createdAt ?? null,
+    ],
+  );
+  return id;
+}
+
+/**
+ * Inserts an idea row directly. `text` is its plain text: the first line is
+ * the title (unless `title` says otherwise), the rest the snippet. The
+ * document is one paragraph per line, as the editor writes it.
+ */
+export async function seedIdea(
+  userId: string,
+  {
+    text,
+    title,
+    folderId,
+    updatedAt,
+  }: {
+    text: string;
+    title?: string | null;
+    folderId?: string;
+    /** When it was last edited (default: now). */
+    updatedAt?: Date;
+  },
+): Promise<string> {
+  const id = randomUUID();
+  const lines = text.split("\n");
+  const content = {
+    type: "doc",
+    content: lines.map((line) => ({
+      type: "paragraph",
+      ...(line ? { content: [{ type: "text", text: line }] } : {}),
+    })),
+  };
+  const firstLine = lines.find((line) => line.trim() !== "")?.trim() ?? null;
+  await pool.query(
+    `INSERT INTO "ideas" ("id", "userId", "title", "text", "content", "folderId", "createdAt", "updatedAt")
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), COALESCE($7, now()))`,
+    [
+      id,
+      userId,
+      title === undefined ? firstLine : title,
+      text,
+      JSON.stringify(content),
+      folderId ?? null,
+      updatedAt ?? null,
     ],
   );
   return id;

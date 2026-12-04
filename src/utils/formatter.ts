@@ -171,3 +171,12 @@ export function formatEditedAgo(updatedAt: number, now: number): string {
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
   return `Edited ${(sameYear ? EDITED_DATE_FORMAT : EDITED_DATE_YEAR_FORMAT).format(date)}`;
 }
+
+/**
+ * An idea's second line in Home's list and grid, where a link shows its
+ * domain: "Idea · edited 2h ago". Times are epoch ms.
+ */
+export function formatIdeaMeta(updatedAt: number, now: number): string {
+  const edited = formatEditedAgo(updatedAt, now);
+  return `Idea · e${edited.slice(1)}`;
+}

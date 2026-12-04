@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatDomain,
   formatEditedAgo,
+  formatIdeaMeta,
   formatUpdatedDate,
   getDateGroupLabel,
   getUrlDomain,
@@ -150,6 +151,17 @@ describe("formatEditedAgo", () => {
     expect(formatEditedAgo(new Date(2026, 9, 3, 9).getTime(), now)).toBe("Edited Oct 3");
     expect(formatEditedAgo(new Date(2025, 9, 3, 9).getTime(), now)).toBe(
       "Edited Oct 3, 2025",
+    );
+  });
+});
+
+describe("formatIdeaMeta", () => {
+  const now = new Date(2026, 11, 4, 12, 0, 0).getTime();
+  it("reads as the idea's kind and its last edit", () => {
+    expect(formatIdeaMeta(now - 2 * 3_600_000, now)).toBe("Idea · edited 2h ago");
+    expect(formatIdeaMeta(now, now)).toBe("Idea · edited just now");
+    expect(formatIdeaMeta(new Date(2026, 9, 3, 9).getTime(), now)).toBe(
+      "Idea · edited Oct 3",
     );
   });
 });
