@@ -23,6 +23,11 @@ export function feedItemId(item: FeedItem): string {
   return item.kind === "link" ? item.link.id : item.idea.id;
 }
 
+/** What copy calls the item: "link" or "idea" (see `ItemNoun`). */
+export function feedItemNoun(item: FeedItem): "link" | "idea" {
+  return item.kind;
+}
+
 /** Links sort by when they were saved, ideas by when they were last edited. */
 export function feedSortAt(item: FeedItem): Date {
   return item.kind === "link" ? item.link.createdAt : item.idea.updatedAt;

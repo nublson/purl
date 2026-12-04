@@ -9,6 +9,7 @@ import { useNow } from "@/hooks/use-now";
 import { ideaHeading } from "@/lib/ideas-path";
 import {
   feedItemId,
+  feedItemNoun,
   parseJsonFeedGroups,
   type FeedItem,
 } from "@/utils/feed";
@@ -256,6 +257,8 @@ export function OmniboxAddSection({
     const takeBack = onAdding(item);
     const result = await moveLinks([id], folder.id, {
       target: folder,
+      // "Moved 1 idea to 📚 Reading" for an idea.
+      noun: feedItemNoun(item),
       // Undo, the same way back: in one update the item leaves the
       // folder's results and its row returns here, where it was.
       onUndo: () => {

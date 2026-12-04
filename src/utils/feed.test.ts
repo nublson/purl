@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countFeedItems,
+  feedItemNoun,
   feedLinks,
   groupFeedByDate,
   mergeFeedGroups,
@@ -107,5 +108,19 @@ describe("feed", () => {
     const [a, b] = parsed[0].items;
     expect(a.kind === "link" && a.link.createdAt).toEqual(NOW);
     expect(b.kind === "idea" && b.idea.updatedAt).toEqual(NOW);
+  });
+});
+
+describe("feedItemNoun", () => {
+  it("names a link a link and an idea an idea (the move toast's noun)", () => {
+    const idea: IdeaItem = {
+      id: "i1",
+      title: null,
+      snippet: "",
+      folderId: null,
+      updatedAt: new Date(0),
+    };
+    expect(feedItemNoun({ kind: "idea", idea })).toBe("idea");
+    expect(feedItemNoun({ kind: "link", link: { id: "l1" } as Link })).toBe("link");
   });
 });
