@@ -18,8 +18,9 @@ import {
 } from "@/lib/ideas-shared";
 import { jsonEqual } from "@/lib/idea-draft";
 import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
-import { mapRowToLink } from "@/lib/links";
+import { mapRowToLink, parseLinksCursor } from "@/lib/links";
 import prisma, { type Prisma } from "@/lib/prisma";
+import type { IdeaItem } from "@/utils/feed";
 import type { Link } from "@/utils/links";
 
 export class IdeaContentError extends Error {
@@ -280,4 +281,61 @@ export async function findIdeas(
     (a, b) => b.score - a.score || b.idea.updatedAt - a.idea.updatedAt,
   );
   return scored.slice(0, MAX_FIND_RESULTS);
+}
+
+export type ListIdeasPageOptions = {
+  limit: number;
+  cursor?: string | null;
+  folderId?: string;
+  query?: string;
+};
+
+/**
+ * One page of ideas for the feed, `updatedAt desc, id desc`, strictly past
+ * the cursor (`<ISO updatedAt>_<id>`, parsed like the links cursor). Returns
+ * up to `limit` rows; the caller asks for one extra to learn if more remain.
+ */
+export async function listIdeasPage(
+  userId: string,
+  opts: ListIdeasPageOptions,
+): Promise<IdeaItem[]> {
+  const { limit, cursor, folderId, query } = opts;
+  const and: Prisma.IdeaWhereInput[] = [];
+  const q = query?.trim();
+  if (q) {
+    and.push({
+      OR: [
+        { title: { contains: q, mode: "insensitive" } },
+        { text: { contains: q, mode: "insensitive" } },
+      ],
+    });
+  }
+  const position = parseLinksCursor(cursor ?? null);
+  if (position?.id) {
+    and.push({
+      OR: [
+        { updatedAt: { lt: position.createdAt } },
+        { updatedAt: position.createdAt, id: { lt: position.id } },
+      ],
+    });
+  } else if (position) {
+    and.push({ updatedAt: { lt: position.createdAt } });
+  }
+  const rows = await prisma.idea.findMany({
+    where: {
+      userId,
+      ...(folderId !== undefined && { folderId }),
+      ...(and.length > 0 && { AND: and }),
+    },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    take: limit,
+    select: { id: true, title: true, text: true, folderId: true, updatedAt: true },
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    snippet: ideaSnippetFromText(row.text),
+    folderId: row.folderId,
+    updatedAt: row.updatedAt,
+  }));
 }

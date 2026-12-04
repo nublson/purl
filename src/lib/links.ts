@@ -1122,7 +1122,7 @@ function formatLinksCursor(createdAt: Date, id: string): string {
   return `${createdAt.toISOString()}_${id}`;
 }
 
-function parseLinksCursor(
+export function parseLinksCursor(
   cursor: string | null,
 ): { createdAt: Date; id: string | null } | null {
   if (!cursor) return null;
