@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  formatItemCount,
+  pluralizeNoun,
+  type ItemNoun,
+} from "@/lib/folder-display";
 import { clearDraft, draftKey } from "@/lib/idea-draft";
 import { linksOriginHeaders } from "@/lib/links-origin";
 import { requestUsageRefresh } from "@/lib/usage-events";
@@ -143,10 +148,11 @@ type DeleteOptions = {
   /** Runs once the delete is sent (e.g. to reload the list). */
   onDeleted: () => void;
   /**
-   * What one deleted item is called in its toasts: "idea" for an idea's own
-   * menu ("Idea deleted"). A batch is always "links".
+   * What the deleted items are called in the toasts: "link" (default),
+   * "idea" ("Idea deleted", "3 ideas deleted") or "item" for a mix
+   * ("2 items deleted"). See `selectionNoun`.
    */
-  noun?: "link" | "idea";
+  noun?: ItemNoun;
 };
 
 /**
@@ -186,7 +192,7 @@ export function deleteLinksWithUndo(
       restoreRows(toDelete);
       toast.error(message);
     };
-    const what = toDelete.length === 1 ? `the ${noun}` : "the links";
+    const what = `the ${pluralizeNoun(noun, toDelete.length)}`;
     try {
       // Always the bulk endpoint, even for one id: it takes links and ideas
       // alike (ids are unique across both), and the ids don't say which.
@@ -248,10 +254,8 @@ export function deleteLinksWithUndo(
 
   toast.success(
     ids.length === 1
-      ? noun === "idea"
-        ? "Idea deleted"
-        : "Link deleted"
-      : `${ids.length} links deleted`,
+      ? `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted`
+      : `${formatItemCount(ids.length, noun)} deleted`,
     {
       id: toastId,
       duration: LINK_DELETE_UNDO_MS,

@@ -96,12 +96,15 @@ test.describe("Ideas in the feed", () => {
     await rows(page).first().hover();
     await page.getByRole("checkbox", { name: "Select Moved idea" }).click();
     await page.locator('[data-cy="link-item"]').click();
-    const bar = page.getByRole("toolbar", { name: "Selected links" });
+    const bar = page.getByRole("toolbar", { name: /^Selected (links|ideas|items)$/ });
     await expect(bar).toContainText("2 selected");
+    // A link and an idea: the bar calls them items.
+    await expect(bar).toHaveAttribute("aria-label", "Selected items");
+    await expect(bar.getByRole("button", { name: "Delete 2 items" })).toBeVisible();
 
     await bar.getByRole("button", { name: "Move" }).click();
     await page.getByRole("menuitem", { name: "Reading" }).click();
-    await expect(page.getByText("Moved 2 links to 📚 Reading")).toBeVisible();
+    await expect(page.getByText("Moved 2 items to 📚 Reading")).toBeVisible();
     await expect(bar).toHaveCount(0);
 
     // Undo puts both back where they were: unfiled, so the folder is empty.
@@ -122,7 +125,7 @@ test.describe("Ideas in the feed", () => {
     await page.locator('[data-cy="link-item"]').click();
     await bar.getByRole("button", { name: "Move" }).click();
     await page.getByRole("menuitem", { name: "Reading" }).click();
-    await expect(page.getByText("Moved 2 links to 📚 Reading")).toBeVisible();
+    await expect(page.getByText("Moved 2 items to 📚 Reading")).toBeVisible();
     await page.goto("/folders/reading");
     await expect(rows(page)).toHaveCount(2);
     await expect(page.locator('[data-cy="idea-row"]')).toContainText("Moved idea");
@@ -219,7 +222,7 @@ test.describe("Ideas in the feed", () => {
     await rows(page).first().hover();
     await page.getByRole("checkbox", { name: "Select Newest idea" }).click();
     await rows(page).nth(3).click({ modifiers: ["Shift"] });
-    const bar = page.getByRole("toolbar", { name: "Selected links" });
+    const bar = page.getByRole("toolbar", { name: /^Selected (links|ideas|items)$/ });
     await expect(bar).toContainText("4 selected");
     for (let i = 0; i < 4; i++) {
       await expect(rows(page).nth(i)).toHaveAttribute("data-selected", "true");

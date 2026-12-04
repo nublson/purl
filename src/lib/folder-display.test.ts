@@ -8,6 +8,9 @@ const {
   formatFolderLabel,
   formatLinkCount,
   formatBulkMoveMessage,
+  formatItemCount,
+  pluralizeNoun,
+  selectionNoun,
 } = await import("./folder-display");
 const folders = await import("./folders");
 
@@ -66,5 +69,41 @@ describe("formatBulkMoveMessage", () => {
     expect(
       formatBulkMoveMessage({ count: 1, target: null, source: reading, noun: "idea" }),
     ).toBe("Removed 1 idea from 📚 Reading");
+  });
+});
+
+describe("selectionNoun", () => {
+  it("is 'link' for links only (and unknown kinds, and nothing)", () => {
+    expect(selectionNoun(["link", "link"])).toBe("link");
+    expect(selectionNoun(["link", undefined])).toBe("link");
+    expect(selectionNoun([])).toBe("link");
+  });
+
+  it("is 'idea' for ideas only, 'item' for a mix", () => {
+    expect(selectionNoun(["idea", "idea"])).toBe("idea");
+    expect(selectionNoun(["idea", "link"])).toBe("item");
+    expect(selectionNoun(["idea", undefined])).toBe("item");
+  });
+});
+
+describe("formatItemCount / pluralizeNoun", () => {
+  it("counts in the noun, singular for one", () => {
+    expect(formatItemCount(1)).toBe("1 link");
+    expect(formatItemCount(3)).toBe("3 links");
+    expect(formatItemCount(1, "idea")).toBe("1 idea");
+    expect(formatItemCount(2, "item")).toBe("2 items");
+    expect(pluralizeNoun("item", 1)).toBe("item");
+    expect(pluralizeNoun("idea", 0)).toBe("ideas");
+  });
+
+  it("a mixed move says items", () => {
+    expect(
+      formatBulkMoveMessage({
+        count: 2,
+        target: { emoji: "📚", name: "Reading" },
+        source: null,
+        noun: "item",
+      }),
+    ).toBe("Moved 2 items to 📚 Reading");
   });
 });

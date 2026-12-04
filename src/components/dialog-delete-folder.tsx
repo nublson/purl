@@ -29,9 +29,9 @@ function formatContents(count: number): string {
 
 /**
  * Controlled delete confirmation for a folder. A folder with links or ideas
- * in it offers "Delete folder only" (they stay saved, unfiled) or "Delete its
- * contents too"; an empty one just "Delete folder". (`linkCount` counts
- * links and ideas.) Stays open with an inline
+ * in it offers "Delete folder only" (they stay saved, unfiled) or "Delete
+ * folder and contents"; an empty one just "Delete folder". (`linkCount`
+ * counts links and ideas.) Stays open with an inline
  * error if the request fails.
  */
 export function DialogDeleteFolder({
@@ -109,7 +109,7 @@ export function DialogDeleteFolder({
                 disabled={pending !== null}
                 onClick={() => handleDelete(true)}
               >
-                {pending === "with-links" ? "Deleting…" : "Delete its contents too"}
+                {pending === "with-links" ? "Deleting…" : "Delete folder and contents"}
               </Button>
               <Button
                 type="button"

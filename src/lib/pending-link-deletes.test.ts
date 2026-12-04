@@ -252,6 +252,22 @@ describe("deleteLinksWithUndo", () => {
     expect(JSON.parse(init?.body as string)).toEqual({ ids: ["bulk-c1", "bulk-c2"] });
   });
 
+  it("names ideas, or items for a mix, in the toast and the error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 500 }));
+    deleteLinksWithUndo(["noun-i1", "noun-i2"], { onDeleted: vi.fn(), noun: "idea" });
+    expect(successMock).toHaveBeenLastCalledWith("2 ideas deleted", expect.anything());
+
+    deleteLinksWithUndo(["noun-m1", "noun-m2"], { onDeleted: vi.fn(), noun: "item" });
+    expect(successMock).toHaveBeenLastCalledWith("2 items deleted", expect.anything());
+    lastToastOptions().onAutoClose?.();
+    await vi.waitFor(() =>
+      expect(errorMock).toHaveBeenCalledWith("Unable to delete the items. Try again."),
+    );
+
+    deleteLinkWithUndo("noun-m3", { onDeleted: vi.fn(), noun: "item" });
+    expect(successMock).toHaveBeenLastCalledWith("Item deleted", expect.anything());
+  });
+
   it("a re-saved link leaves the batch; the others are still deleted", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")

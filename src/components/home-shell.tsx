@@ -139,6 +139,15 @@ function foldersById(groups: FeedGroup[]) {
   );
 }
 
+/** Each item's kind by id, for the selection bar's copy ("2 items"). */
+function kindsById(groups: FeedGroup[]) {
+  return new Map(
+    groups.flatMap((group) =>
+      group.items.map((item) => [feedItemId(item), item.kind] as const),
+    ),
+  );
+}
+
 /** Every item's id, in display order. */
 function feedIds(groups: FeedGroup[]): string[] {
   return groups.flatMap((group) => group.items.map(feedItemId));
@@ -969,16 +978,19 @@ export function HomeShell({
   useEffect(() => () => mediaViewer.unregisterPage(), []);
 
   // Each item (link or idea) loaded in this list, searches included, for
-  // the selection bar: its folder ("Remove from folders"), also for
-  // selected items the current search hides. A newer load wins.
+  // the selection bar: its folder ("Remove from folders") and its kind (the
+  // bar's copy: links, ideas or items), also for selected items the
+  // current search hides. A newer load wins.
   const [knownFolders, setKnownFolders] = useState(() => ({
     groups,
     byId: foldersById(groups),
+    kinds: kindsById(groups),
   }));
   if (knownFolders.groups !== groups) {
     setKnownFolders({
       groups,
       byId: new Map([...knownFolders.byId, ...foldersById(groups)]),
+      kinds: new Map([...knownFolders.kinds, ...kindsById(groups)]),
     });
   }
   const folderById = knownFolders.byId;
@@ -986,6 +998,8 @@ export function HomeShell({
     (id: string) => (folderById.has(id) ? (folderById.get(id) ?? null) : undefined),
     [folderById],
   );
+  const kindById = knownFolders.kinds;
+  const kindOf = useCallback((id: string) => kindById.get(id), [kindById]);
 
   // A selection belongs to one list: switching folders or leaving drops it.
   useEffect(() => () => linkSelection.clear(), [folderId]);
@@ -1180,7 +1194,7 @@ export function HomeShell({
       ) : null}
       {/* Pinned to the bottom, so they come last in the page too: keyboard
           order follows the screen (list, selection bar, search field). */}
-      <LinkSelectionBar folderOf={folderOf} />
+      <LinkSelectionBar folderOf={folderOf} kindOf={kindOf} />
       {/* Touch screens: start an idea from the field's start. */}
       <NewIdeaButton />
       <LinkOmnibox

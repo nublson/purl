@@ -21,6 +21,8 @@ import { requestUsageRefresh } from "@/lib/usage-events";
 import { resolveCurrentFolder } from "@/lib/current-folder";
 import {
   formatBulkMoveMessage,
+  pluralizeNoun,
+  type ItemNoun,
   formatFolderLabel,
   formatLinkCount,
 } from "@/lib/folder-display";
@@ -109,8 +111,8 @@ export type MoveLinksOptions = {
    * runs once the revert is saved (or failed), before the lists reload.
    */
   onUndo?: (ids: string[]) => (() => void) | void;
-  /** What the toast calls the moved items: "idea" from an idea's own menu. */
-  noun?: "link" | "idea";
+  /** What the toast calls the moved items: "link" (default), "idea", or "item" (mixed). */
+  noun?: ItemNoun;
 };
 
 export function useFolderActions(): {
@@ -328,7 +330,7 @@ export function useFolderActions(): {
       }
       const { moved } = result.data;
       if (moved.length === 0) {
-        const error = "Those links no longer exist.";
+        const error = `Those ${pluralizeNoun(opts?.noun ?? "link", 2)} no longer exist.`;
         toast.error(error);
         notifyLinksChanged();
         return { ok: false, error };

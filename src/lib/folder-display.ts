@@ -19,12 +19,43 @@ export function formatLinkCount(count: number): string {
   return `${count} ${count === 1 ? "link" : "links"}`;
 }
 
+/** What a batch of items is called: links, ideas, or "items" when mixed. */
+export type ItemNoun = "link" | "idea" | "item";
+
+/**
+ * The noun for a selection: "link" when every item is a link (or its kind
+ * is unknown, as before ideas), "idea" when every one is an idea, "item"
+ * when both are in it. An empty selection is "link".
+ */
+export function selectionNoun(
+  kinds: Iterable<"link" | "idea" | undefined>,
+): ItemNoun {
+  let links = false;
+  let ideas = false;
+  for (const kind of kinds) {
+    if (kind === "idea") ideas = true;
+    else links = true;
+  }
+  if (ideas && links) return "item";
+  return ideas ? "idea" : "link";
+}
+
+/** "link"/"links", "idea"/"ideas", "item"/"items", by count. */
+export function pluralizeNoun(noun: ItemNoun, count: number): string {
+  return count === 1 ? noun : `${noun}s`;
+}
+
+/** "1 link", "3 ideas", "2 items": `formatLinkCount` for any noun. */
+export function formatItemCount(count: number, noun: ItemNoun = "link"): string {
+  return `${count} ${pluralizeNoun(noun, count)}`;
+}
+
 /**
  * Toast copy for a bulk move of `count` links: "Moved 3 links to 🦪 Reading"
  * into `target`; with no target (taken out of their folders), "Removed 3
  * links from 🦪 Reading" when they all left `source`, else "Removed 3 links
- * from their folders". `noun` "idea" names ideas instead ("Moved 1 idea
- * to 🦪 Reading": an idea's own menu).
+ * from their folders". `noun` names ideas ("Moved 1 idea to 🦪 Reading")
+ * or a mix ("Moved 2 items to 🦪 Reading") instead.
  */
 export function formatBulkMoveMessage({
   count,
@@ -35,12 +66,9 @@ export function formatBulkMoveMessage({
   count: number;
   target: { emoji: string; name: string } | null;
   source: { emoji: string; name: string } | null;
-  noun?: "link" | "idea";
+  noun?: ItemNoun;
 }): string {
-  const links =
-    noun === "idea"
-      ? `${count} ${count === 1 ? "idea" : "ideas"}`
-      : formatLinkCount(count);
+  const links = formatItemCount(count, noun);
   if (target) return `Moved ${links} to ${formatFolderLabel(target)}`;
   if (source) return `Removed ${links} from ${formatFolderLabel(source)}`;
   return `Removed ${links} from their folders`;

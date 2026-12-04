@@ -1,5 +1,6 @@
 "use client";
 
+import type { ItemNoun } from "@/lib/folder-display";
 import {
   deleteLinkWithUndo,
   LINK_DELETE_FADE_MS,
@@ -49,7 +50,7 @@ export function deleteLinkKeepingFocus({
   /** Runs once the delete is sent (e.g. to refresh counts). */
   onDeleted: () => void;
   /** "idea": the toast says "Idea deleted". */
-  noun?: "link" | "idea";
+  noun?: ItemNoun;
 }) {
   const links = Array.from(document.querySelectorAll<HTMLElement>(siblingsSelector));
   const index = anchor ? links.indexOf(anchor) : -1;
