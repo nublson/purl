@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ResourceTemplate } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 vi.mock("server-only", () => ({}));
 
 const mockVerifyToken = vi.fn();
 vi.mock("@/lib/mcp", () => ({
   verifyToken: mockVerifyToken,
-  registerPurlTools: (server: { tool: (...a: unknown[]) => void }) => {
-    server.tool("save_link", "save", {}, async () => ({ content: [] }));
+  registerPurlTools: (server: { registerTool: (...a: unknown[]) => void }) => {
+    server.registerTool(
+      "save_link",
+      { description: "save", inputSchema: z.object({}) },
+      async () => ({ content: [] }),
+    );
   },
   registerPurlResources: (server: { registerResource: (...a: unknown[]) => void }) => {
     server.registerResource(
@@ -18,8 +23,8 @@ vi.mock("@/lib/mcp", () => ({
       async () => ({ contents: [] }),
     );
   },
-  getUserId: (extra: { authInfo?: { extra?: { userId?: string } } }) => {
-    const id = extra.authInfo?.extra?.userId;
+  getUserId: (ctx: { http?: { authInfo?: { extra?: { userId?: string } } } }) => {
+    const id = ctx.http?.authInfo?.extra?.userId;
     if (!id) throw new Error("Unauthorized");
     return id;
   },

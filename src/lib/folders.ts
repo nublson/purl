@@ -5,6 +5,11 @@ import {
   MAX_FOLDER_DESCRIPTION_LENGTH,
 } from "@/lib/folder-display";
 import { ideasEnabledFor } from "@/lib/ideas-access";
+import {
+  linkViewFromDbOrNull,
+  linkViewToDb,
+  type LinkView,
+} from "@/lib/link-view";
 import { MAX_FOLDERS, MAX_FOLDER_NAME_LENGTH } from "@/lib/limits";
 import prisma, { type Prisma } from "@/lib/prisma";
 import { type BlobOwningRow, deleteBlobsFor } from "@/lib/uploads";
@@ -46,21 +51,25 @@ export type FolderSummary = {
   isPublic: boolean;
   /** The user's manual order (ascending; ties break by name). */
   position: number;
+  /**
+   * The folder's own view; `null` follows the account view (`effectiveView`).
+   * Not part of the v1/MCP shape (`toApiFolder`).
+   */
+  view: LinkView | null;
+  /**
+   * The view visitors of the shared page first see; `null` follows the
+   * owner's view of the folder (`view`, else the account's). Set from the
+   * Share popover, never by the owner's own view switch. App-only, like `view`.
+   */
+  sharedView: LinkView | null;
   /** Links filed here (links only: v1 and MCP report this). */
   linkCount: number;
-  /** Ideas filed here; 0 when Ideas is off for the user. The app counts a folder's items as `linkCount + ideaCount`. */
+  /**
+   * Ideas filed here; 0 when Ideas is off for the user. The app counts a
+   * folder's items as `linkCount + ideaCount`. App-only (`toApiFolder`).
+   */
   ideaCount: number;
 };
-
-/** A folder as v1 and MCP report it: links only, without `ideaCount`. */
-export type LinksOnlyFolder = Omit<FolderSummary, "ideaCount">;
-
-/** Strips `ideaCount` for the links-only surfaces (v1 folder routes, MCP folder tools). */
-export function toLinksOnlyFolder(folder: FolderSummary): LinksOnlyFolder {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { ideaCount, ...rest } = folder;
-  return rest;
-}
 
 /** Thrown when a folder id/slug doesn't resolve to one owned by the given user. Routes map this to 404. */
 export class FolderNotFoundError extends Error {
@@ -124,6 +133,8 @@ type FolderRowWithCount = {
   description?: string | null;
   isPublic?: boolean;
   position?: number;
+  linkView?: "LIST" | "GRID" | null;
+  sharedView?: "LIST" | "GRID" | null;
   _count: { links: number; ideas?: number };
 };
 
@@ -143,6 +154,8 @@ function toSummary(row: FolderRowWithCount): FolderSummary {
     description: row.description || null,
     isPublic: row.isPublic ?? false,
     position: row.position ?? 0,
+    view: linkViewFromDbOrNull(row.linkView),
+    sharedView: linkViewFromDbOrNull(row.sharedView),
     linkCount: row._count.links,
     ideaCount: row._count.ideas ?? 0,
   };
@@ -482,6 +495,10 @@ export type FolderUpdate = {
   description?: string | null;
   /** Share it at `/@username/slug` (`true`) or make it private again. */
   isPublic?: boolean;
+  /** The folder's own view, or `null` to follow the account view again. */
+  view?: LinkView | null;
+  /** The shared page's view, or `null` to follow the owner's view again. */
+  sharedView?: LinkView | null;
 };
 
 /** Thrown when `updateFolder` is called with no fields to change. Routes map this to 400. */
@@ -508,7 +525,16 @@ export async function updateFolder(
   const hasEmoji = input.emoji !== undefined;
   const hasDescription = input.description !== undefined;
   const hasIsPublic = input.isPublic !== undefined;
-  if (!hasName && !hasEmoji && !hasDescription && !hasIsPublic) {
+  const hasView = input.view !== undefined;
+  const hasSharedView = input.sharedView !== undefined;
+  if (
+    !hasName &&
+    !hasEmoji &&
+    !hasDescription &&
+    !hasIsPublic &&
+    !hasView &&
+    !hasSharedView
+  ) {
     throw new FolderUpdateEmptyError();
   }
 
@@ -526,9 +552,17 @@ export async function updateFolder(
     emoji?: string | null;
     description?: string | null;
     isPublic?: boolean;
+    linkView?: "LIST" | "GRID" | null;
+    sharedView?: "LIST" | "GRID" | null;
   } = {};
   if (hasIsPublic) {
     data.isPublic = input.isPublic;
+  }
+  if (hasView) {
+    data.linkView = input.view ? linkViewToDb(input.view) : null;
+  }
+  if (hasSharedView) {
+    data.sharedView = input.sharedView ? linkViewToDb(input.sharedView) : null;
   }
   if (hasEmoji) {
     data.emoji = normalizeFolderEmoji(input.emoji);

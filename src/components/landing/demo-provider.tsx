@@ -34,6 +34,8 @@ export function DemoProvider({
         description: f.description,
         isPublic: true,
         position: i + 1,
+        view: f.view,
+        sharedView: null,
         linkCount: f.linkCount,
         ideaCount: 0,
       })),

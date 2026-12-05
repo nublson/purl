@@ -5,7 +5,6 @@ import {
   ALL_LINKS_NAME,
   ALL_LINKS_URI,
   FOLDER_URI_TEMPLATE,
-  RESOURCE_NOT_FOUND,
   allLinksDescription,
   folderResourceDescription,
   folderResourceUri,
@@ -38,7 +37,7 @@ function folder(overrides: Partial<FolderSummary> = {}): FolderSummary {
     emoji: "📚",
     description: null,
     isPublic: false,
-    position: 1,
+    position: 1, view: null, sharedView: null,
     linkCount: 1,
     ideaCount: 0,
     ...overrides,
@@ -53,7 +52,6 @@ describe("constants", () => {
     expect(ALL_LINKS_URI).toBe("purl://links");
     expect(FOLDER_URI_TEMPLATE).toBe("purl://folders/{folderId}");
     expect(ALL_LINKS_NAME).toBe("🏠 All links");
-    expect(RESOURCE_NOT_FOUND).toBe(-32002);
   });
 });
 

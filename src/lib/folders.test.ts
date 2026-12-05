@@ -196,6 +196,8 @@ describe("createFolder", () => {
       description: null,
       isPublic: false,
       position: 0,
+      view: null,
+      sharedView: null,
       linkCount: 0,
       ideaCount: 0,
     });
@@ -290,6 +292,8 @@ describe("createFolder", () => {
       description: null,
       isPublic: false,
       position: 1,
+      view: null,
+      sharedView: null,
       linkCount: 0,
       ideaCount: 0,
     });
@@ -531,6 +535,59 @@ describe("reorderFolders", () => {
 describe("updateFolder", () => {
   beforeEach(resetMocks);
 
+  it("saves a folder's own view", async () => {
+    vi.mocked(prisma.folder.findFirst).mockResolvedValueOnce({ slug: "books" } as never);
+    vi.mocked(prisma.folder.update).mockResolvedValue({
+      id: "folder-1",
+      name: "Books",
+      slug: "books",
+      linkView: "GRID",
+      _count: { links: 0 },
+    } as never);
+
+    const result = await updateFolder("user-1", "folder-1", { view: "grid" });
+    expect(prisma.folder.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { linkView: "GRID" } }),
+    );
+    expect(result.view).toBe("grid");
+  });
+
+  it("clears a folder's view so it follows the account again", async () => {
+    vi.mocked(prisma.folder.findFirst).mockResolvedValueOnce({ slug: "books" } as never);
+    vi.mocked(prisma.folder.update).mockResolvedValue({
+      id: "folder-1",
+      name: "Books",
+      slug: "books",
+      linkView: null,
+      _count: { links: 0 },
+    } as never);
+
+    const result = await updateFolder("user-1", "folder-1", { view: null });
+    expect(prisma.folder.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { linkView: null } }),
+    );
+    expect(result.view).toBeNull();
+  });
+
+  it("saves the shared page's view apart from the folder's own", async () => {
+    vi.mocked(prisma.folder.findFirst).mockResolvedValueOnce({ slug: "books" } as never);
+    vi.mocked(prisma.folder.update).mockResolvedValue({
+      id: "folder-1",
+      name: "Books",
+      slug: "books",
+      linkView: "LIST",
+      sharedView: "GRID",
+      _count: { links: 0 },
+    } as never);
+
+    const result = await updateFolder("user-1", "folder-1", { sharedView: "grid" });
+    expect(prisma.folder.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { sharedView: "GRID" } }),
+    );
+    expect(result.view).toBe("list");
+    expect(result.sharedView).toBe("grid");
+  });
+
   it("treats another user's folder as not found", async () => {
     vi.mocked(prisma.folder.findFirst).mockResolvedValue(null);
 
@@ -572,6 +629,8 @@ describe("updateFolder", () => {
       description: null,
       isPublic: false,
       position: 0,
+      view: null,
+      sharedView: null,
       linkCount: 3,
       ideaCount: 0,
     });
@@ -713,6 +772,8 @@ describe("updateFolder", () => {
       description: null,
       isPublic: false,
       position: 0,
+      view: null,
+      sharedView: null,
       linkCount: 2,
       ideaCount: 0,
     });
@@ -1229,6 +1290,8 @@ describe("listFoldersForUser summaries", () => {
       description: null,
       isPublic: false,
       position: 2,
+      view: null,
+      sharedView: null,
       linkCount: 0,
       ideaCount: 0,
     });
@@ -1263,6 +1326,8 @@ describe("getFolderBySlug", () => {
       description: null,
       isPublic: false,
       position: 0,
+      view: null,
+      sharedView: null,
       linkCount: 4,
       ideaCount: 0,
     });
@@ -1299,6 +1364,8 @@ describe("getFolderById", () => {
       description: null,
       isPublic: false,
       position: 0,
+      view: null,
+      sharedView: null,
       linkCount: 4,
       ideaCount: 0,
     });

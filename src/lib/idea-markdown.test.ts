@@ -41,6 +41,8 @@ const folder: FolderSummary = {
   description: "UI craft",
   isPublic: false,
   position: 1,
+  view: null,
+  sharedView: null,
   linkCount: 1,
   ideaCount: 0,
 };

@@ -18,9 +18,10 @@ import {
   publicFolderPath,
   resolvePublicFolder,
 } from "@/lib/public-folders";
+import { shareTitle } from "@/lib/share-title";
 import {
-  parseSharedFolderView,
-  SHARED_FOLDER_VIEW_COOKIE,
+  initialSharedView,
+  SHARED_VIEWS_COOKIE,
 } from "@/lib/shared-folder-view";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
@@ -54,7 +55,7 @@ export async function generateMetadata({
   const robots = { index: false, follow: false };
   if (!page || page.kind !== "folder") return { robots };
   // "🎨 Design by @nublson · Purl": the app's "%s · Purl" template adds
-  // the suffix to the tab title; link previews get it spelled out.
+  // the suffix to the tab title; link previews lead with Purl instead.
   const title = publicFolderTitle(
     page.folder.emoji,
     page.folder.name,
@@ -73,9 +74,15 @@ export async function generateMetadata({
       },
     },
     openGraph: {
-      title: `${title} · Purl`,
+      title: shareTitle(title),
       description: page.folder.description ?? undefined,
       url: publicFolderPath(page.owner.username, page.folder.slug),
+    },
+    // Its own `twitter` replaces the root's, card included.
+    twitter: {
+      card: "summary_large_image",
+      title: shareTitle(title),
+      description: page.folder.description ?? undefined,
     },
   };
 }
@@ -93,13 +100,19 @@ export default async function SharedFolderPage({
     permanentRedirect(publicFolderPath(page.username, page.slug));
   }
 
-  const { owner, folder } = page;
-  const initialView = parseSharedFolderView(
-    (await cookies()).get(SHARED_FOLDER_VIEW_COOKIE)?.value,
+  const { owner, folder, ids, view: ownerView } = page;
+  const initialView = initialSharedView(
+    (await cookies()).get(SHARED_VIEWS_COOKIE)?.value,
+    ids.folderId,
+    ownerView,
   );
 
   return (
-    <SharedFolderViewProvider initialView={initialView}>
+    <SharedFolderViewProvider
+      folderId={ids.folderId}
+      ownerView={ownerView}
+      initialView={initialView}
+    >
       {/* The app header's frame (header.tsx), with the folder as a label
           where the switcher would be. */}
       <header className="fixed inset-x-0 top-0 z-50 transform-none">

@@ -1,10 +1,11 @@
+import { toApiFolder } from "@/lib/folder-api";
 import {
   mapFolderError,
   parseDescriptionField,
   parseIsPublicField,
   parseEmojiField,
 } from "@/lib/folder-errors";
-import { deleteFolder, toLinksOnlyFolder, updateFolder } from "@/lib/folders";
+import { deleteFolder, updateFolder } from "@/lib/folders";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { getSessionUser } from "@/lib/session";
 import { type NextRequest, NextResponse } from "next/server";
@@ -60,7 +61,7 @@ export async function PATCH(
       isPublic,
     });
     broadcastLinksChanged(user.id);
-    return addCors(NextResponse.json(toLinksOnlyFolder(folder)));
+    return addCors(NextResponse.json(toApiFolder(folder)));
   } catch (e) {
     const mapped = mapFolderError(e);
     if (mapped) return addCors(mapped);

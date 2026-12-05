@@ -1,8 +1,11 @@
 "use client";
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
+import { useLinkView } from "@/contexts/link-view-context";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useSetFolderView } from "@/hooks/use-folder-view";
 import { useCurrentFolder, useFolderActions } from "@/hooks/use-folders";
+import type { FolderSummary } from "@/lib/folders";
 import { haptic } from "@/lib/haptics";
 import { publicFolderPath } from "@/lib/public-folder-path";
 import { cn } from "@/lib/utils";
@@ -22,6 +25,7 @@ import {
 } from "./ui/popover";
 import { Separator } from "./ui/separator";
 import { Switch } from "./ui/switch";
+import { ViewToggle } from "./view-toggle";
 
 /** How long the copy button shows its check. */
 const COPIED_MS = 1500;
@@ -132,6 +136,7 @@ export function FolderSharePopover() {
           <Separator />
         </div>
         <div className="flex flex-col gap-3 p-4">
+          <FolderViewRow folder={folder} />
           <div className="flex items-center justify-between gap-4">
             <Typography
               component="span"
@@ -189,8 +194,38 @@ export function FolderSharePopover() {
             {copied ? "Link copied" : ""}
           </span>
         </div>
+
       </PopoverContent>
     </Popover>
+  );
+}
+
+/**
+ * The shared page's default view (list or grid): what visitors first see.
+ * Its own setting (`sharedView`), apart from the owner's view of the folder
+ * (the user menu's), which it follows until one is picked here.
+ */
+function FolderViewRow({ folder }: { folder: FolderSummary }) {
+  const { view: ownerView, persist } = useLinkView();
+  const setSharedView = useSetFolderView(persist, "sharedView");
+  const isDemo = useIsDemo();
+  const labelId = React.useId();
+  const view = folder.sharedView ?? ownerView;
+  return (
+    <div className="flex items-center justify-between gap-4" data-cy="share-view">
+      <Typography component="span" size="small" className="text-foreground">
+        <span id={labelId}>Default view</span>
+      </Typography>
+      <ViewToggle
+        view={view}
+        compact={false}
+        disabled={isDemo}
+        labelledBy={labelId}
+        onChange={(next) => {
+          if (next !== view) setSharedView(folder, next);
+        }}
+      />
+    </div>
   );
 }
 

@@ -9,12 +9,11 @@ import {
 import { findIdeas, getIdea, listIdeas, resolveIdeaMentions } from "@/lib/ideas";
 import { listLinksForResource } from "@/lib/links";
 import { errorContent, getUserId, jsonContent, type ToolResult } from "@/lib/mcp";
-import { RESOURCE_NOT_FOUND } from "@/lib/mcp-resources";
 import {
+  ResourceNotFoundError,
   ResourceTemplate,
   type McpServer,
-} from "@modelcontextprotocol/sdk/server/mcp.js";
-import { McpError } from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const MARKDOWN = "text/markdown";
@@ -93,20 +92,29 @@ export async function getIdeaTool(
 }
 
 export function registerIdeaTools(server: McpServer): void {
-  server.tool(
+  server.registerTool(
     "list_ideas",
-    "List the user's ideas (notes), most recently edited first. Read-only.",
-    {},
-    async (_args, extra) => listIdeasTool(getUserId(extra)),
-  );
-  server.tool(
-    "get_idea",
-    "Read one idea as Markdown, with its mentioned links and folders resolved. Pass id, or query to find it by title or text. Read-only.",
     {
-      id: z.string().optional().describe("The idea id, from list_ideas"),
-      query: z.string().optional().describe("Words from the idea's title or text"),
+      description:
+        "List the user's ideas (notes), most recently edited first. Read-only.",
+      inputSchema: z.object({}),
     },
-    async (args, extra) => getIdeaTool(getUserId(extra), args),
+    async (_args, ctx) => listIdeasTool(getUserId(ctx)),
+  );
+  server.registerTool(
+    "get_idea",
+    {
+      description:
+        "Read one idea as Markdown, with its mentioned links and folders resolved. Pass id, or query to find it by title or text. Read-only.",
+      inputSchema: z.object({
+        id: z.string().optional().describe("The idea id, from list_ideas"),
+        query: z
+          .string()
+          .optional()
+          .describe("Words from the idea's title or text"),
+      }),
+    },
+    async (args, ctx) => getIdeaTool(getUserId(ctx), args),
   );
 }
 
@@ -114,8 +122,8 @@ export function registerIdeaResources(server: McpServer): void {
   server.registerResource(
     "idea",
     new ResourceTemplate(IDEA_URI_TEMPLATE, {
-      list: async (extra) => {
-        const ideas = await listIdeas(getUserId(extra));
+      list: async (ctx) => {
+        const ideas = await listIdeas(getUserId(ctx));
         return {
           resources: ideas.map((i) => ({
             uri: ideaResourceUri(i.id),
@@ -128,9 +136,9 @@ export function registerIdeaResources(server: McpServer): void {
       },
     }),
     { title: "Purl idea", mimeType: MARKDOWN },
-    async (uri, { ideaId }, extra) => {
-      const md = await ideaMarkdown(getUserId(extra), String(ideaId));
-      if (md === null) throw new McpError(RESOURCE_NOT_FOUND, "Idea not found");
+    async (uri, { ideaId }, ctx) => {
+      const md = await ideaMarkdown(getUserId(ctx), String(ideaId));
+      if (md === null) throw new ResourceNotFoundError(uri.href, "Idea not found");
       return { contents: [{ uri: uri.href, mimeType: MARKDOWN, text: md }] };
     },
   );

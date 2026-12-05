@@ -1,6 +1,8 @@
 "use client";
 
 import type { MoveLinksResult } from "@/lib/bulk-links";
+import type { FolderViewField } from "@/lib/folder-view-savers";
+import type { LinkView } from "@/lib/link-view";
 import type { FolderSummary } from "@/lib/folders";
 import { linksOriginHeaders } from "@/lib/links-origin";
 import type { Link } from "@/utils/links";
@@ -112,6 +114,10 @@ export type UpdateFolderInput = {
   description?: string | null;
   /** Share at `/@username/slug` (`true`) or make private again. */
   isPublic?: boolean;
+  /** The folder's own view, or `null` to follow the account view again. */
+  view?: LinkView | null;
+  /** The shared page's view, or `null` to follow the owner's view again. */
+  sharedView?: LinkView | null;
 };
 
 export function postFolder(
@@ -131,6 +137,25 @@ export function patchFolder(
     method: "PATCH",
     body: JSON.stringify(input),
   }, "save the folder");
+}
+
+const FOLDER_VIEW_TIMEOUT_MS = 15_000;
+
+/**
+ * Sets one of a folder's views: its own (`view`, `null` follows the account
+ * view again) or its shared page's (`sharedView`, `null` follows the owner's).
+ */
+export function patchFolderView(
+  id: string,
+  view: LinkView | null,
+  field: FolderViewField = "view",
+): Promise<ActionResult<FolderSummary>> {
+  return mutate<FolderSummary>(`/api/folders/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ [field]: view }),
+    // A save holds folder refreshes and queues the next one: never for long.
+    signal: AbortSignal.timeout(FOLDER_VIEW_TIMEOUT_MS),
+  }, "change the view");
 }
 
 export function removeFolder(
