@@ -65,7 +65,7 @@ const EDITOR_CLASS = cn(
   // A done task is muted and struck through; an open one nested under it isn't.
   "[&_li[data-checked=true]>div>p]:text-muted-foreground [&_li[data-checked=true]>div>p]:line-through",
   "[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:accent-foreground",
-  "[&_a]:underline [&_a]:underline-offset-2",
+  "[&_a]:cursor-pointer [&_a]:underline [&_a]:underline-offset-2",
   "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground [&_.is-empty]:before:content-[attr(data-placeholder)]",
   // An empty line in a list says what it is (see `ideaPlaceholder`).
   "[&_li:not([data-checked])>p.is-empty]:before:content-['List_item'] [&_li[data-checked]>div>p.is-empty]:before:content-['To-do']",
