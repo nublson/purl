@@ -33,6 +33,7 @@ import {
 import { HapticTarget } from "./haptic-target";
 import {
   ROW_OPENER_CLASS,
+  ROW_SECOND_LINE_CLASS,
   RowSelectSlot,
   rowActionsClass,
   rowClass,
@@ -158,13 +159,14 @@ export function IdeaItem({ idea }: { idea: IdeaItemType }) {
           <Typography
             size="small"
             className="block truncate font-medium text-accent-foreground max-md:text-base max-md:leading-6"
+            dir="auto"
           >
             {title}
           </Typography>
           <Typography
             component="span"
             size="small"
-            className="hidden font-normal text-muted-foreground md:block"
+            className={ROW_SECOND_LINE_CLASS}
             suppressHydrationWarning
           >
             {formatIdeaMeta(idea.updatedAt.getTime(), now)}

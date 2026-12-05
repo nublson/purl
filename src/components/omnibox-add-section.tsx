@@ -285,11 +285,15 @@ export function OmniboxAddSection({
       <h2
         id={headingId}
         data-flip="add-heading"
-        className="ms-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+        // One line: "Add to" and the emoji hold their place, and a long
+        // folder name (up to 60 characters) truncates instead of wrapping
+        // the heading onto two lines on a phone.
+        className="ms-2 flex max-w-[calc(100%-0.5rem)] items-center gap-1.5 text-xs font-medium text-muted-foreground"
+        title={folder.name}
       >
-        Add to
-        <FolderEmoji emoji={folder.emoji} className="size-auto text-xs" />
-        {folder.name}
+        <span className="shrink-0 whitespace-nowrap">Add to</span>
+        <FolderEmoji emoji={folder.emoji} className="size-auto shrink-0 text-xs" />
+        <span className="min-w-0 truncate">{folder.name}</span>
       </h2>
       <div ref={listRef} role="list" aria-labelledby={headingId} className="w-full">
         {results.items.map((item, index) => {

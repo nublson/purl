@@ -159,13 +159,21 @@ export function FolderSharePopover() {
               component="span"
               size="small"
               className={cn(
-                "min-w-0 flex-1 truncate select-all transition-colors duration-150",
+                "flex min-w-0 flex-1 select-all transition-colors duration-150",
                 isPublic && "text-foreground",
               )}
             >
-              {/* Origin without the scheme, like the design: purl.live/@you/folder */}
-              <HostPrefix />
-              {path}
+              {/* Origin without the scheme, like the design: purl.live/@you/folder.
+                  Truncated in the middle: the host and username give way
+                  first, so the folder's slug (what differs between links)
+                  stays in view. */}
+              <span className="min-w-0 truncate">
+                <HostPrefix />
+                {path.slice(0, path.lastIndexOf("/"))}
+              </span>
+              <span className="max-w-1/2 shrink-0 truncate">
+                {path.slice(path.lastIndexOf("/"))}
+              </span>
             </Typography>
             <Button
               variant="ghost"

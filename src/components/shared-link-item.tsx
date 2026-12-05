@@ -17,6 +17,7 @@ import { LinkIcon } from "./link-icon";
 import { LinkPreview } from "./link-preview";
 import { MediaAnchor, ROW_ICON_RADIUS } from "./media-face-anchor";
 import { MediaOpenButton } from "./media-open-button";
+import { ROW_SECOND_LINE_CLASS } from "./owner-row";
 import { Typography } from "./typography";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "./ui/item";
 
@@ -193,6 +194,7 @@ export function SharedLinkItem({
           <Typography
             size="small"
             className="block truncate font-medium text-accent-foreground max-md:text-base max-md:leading-6"
+            dir="auto"
           >
             {link.title}
           </Typography>
@@ -208,7 +210,7 @@ export function SharedLinkItem({
           <Typography
             component="span"
             size="small"
-            className="hidden font-normal text-muted-foreground md:block"
+            className={ROW_SECOND_LINE_CLASS}
           >
             {audio ? <AudioRowSecondLine link={link} /> : linkSecondLine(link)}
           </Typography>

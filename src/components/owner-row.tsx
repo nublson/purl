@@ -23,6 +23,15 @@ import { ItemMedia } from "./ui/item";
 export const ROW_OPENER_CLASS =
   "absolute inset-0 z-0 w-full rounded-md outline-none [-webkit-touch-callout:none] focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset";
 
+/**
+ * A row's second line beside its title (a link's domain or `uploadMeta`, an
+ * idea's "Idea · edited 2h ago"): one line, never wrapping, and at most 256px
+ * wide (more than any domain or "edited" line needs), so the title is what
+ * truncates. Hidden on phones, where rows show the title alone.
+ */
+export const ROW_SECOND_LINE_CLASS =
+  "hidden max-w-64 shrink-0 truncate font-normal text-muted-foreground md:block";
+
 /** The row's frame, its tints and its exit / Undo motion. */
 export function rowClass({
   selected,

@@ -44,6 +44,7 @@ import { MediaAnchor, ROW_ICON_RADIUS } from "./media-face-anchor";
 import { MediaOpenButton } from "./media-open-button";
 import {
   ROW_OPENER_CLASS,
+  ROW_SECOND_LINE_CLASS,
   RowSelectSlot,
   rowActionsClass,
   rowClass,
@@ -455,6 +456,7 @@ export const LinkItem = React.forwardRef<
               "font-medium text-accent-foreground",
               arriving && ARRIVE,
             )}
+            dir="auto"
           >
             {link.title}
           </Typography>
@@ -471,7 +473,7 @@ export const LinkItem = React.forwardRef<
             component="span"
             size="small"
             className={cn(
-              "text-muted-foreground font-normal hidden md:block",
+              ROW_SECOND_LINE_CLASS,
               arriving && ARRIVE_LATE,
             )}
           >

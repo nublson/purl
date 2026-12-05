@@ -181,6 +181,8 @@ export function IdeaCard({
           size="small"
           // Clear of the top-right corner's buttons.
           className="line-clamp-2 pe-6 wrap-anywhere font-medium text-foreground"
+          // A right-to-left title reads (and clamps) from its own side.
+          dir="auto"
         >
           {title}
         </Typography>
