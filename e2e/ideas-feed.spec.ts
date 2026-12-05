@@ -285,8 +285,11 @@ test.describe("Ideas in the feed", () => {
     await expect(page.locator('[data-cy="idea-row"]')).toHaveCount(1);
 
     const moved = page.waitForResponse(
+      // The move into Reading, not the Undo's revert answering late.
       (res) =>
-        res.url().endsWith("/api/links/bulk") && res.request().method() === "PATCH",
+        res.url().endsWith("/api/links/bulk") &&
+        res.request().method() === "PATCH" &&
+        res.request().postDataJSON()?.folderId === reading,
     );
     await page.getByRole("button", { name: "Add Loose idea to Reading" }).click();
     await moved;

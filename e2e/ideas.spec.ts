@@ -112,7 +112,7 @@ test.describe("Ideas", () => {
     await page.keyboard.type("# Title");
     await expect(editor(page).locator("h1")).toHaveText("Title");
     await page.keyboard.press("Enter");
-    await page.keyboard.type("- [ ] Call Ana");
+    await page.keyboard.type("[ ] Call Ana");
     await expect(editor(page).locator('input[type="checkbox"]')).toHaveCount(1);
   });
 

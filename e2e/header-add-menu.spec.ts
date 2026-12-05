@@ -8,7 +8,7 @@ test("+ menu: Paste to save comes first, New folder creates a folder", async ({
 }) => {
   await page.goto("/home");
   await waitForHydration(page, 'button[aria-label="Add"]');
-  const add = page.getByRole("button", { name: "Add" });
+  const add = page.getByRole("button", { name: "Add", exact: true });
   await add.click();
   const menu = page.getByRole("menu");
   await expect(menu.getByText("Paste to save")).toBeVisible();
@@ -36,7 +36,7 @@ test("+ menu: New idea on a folder page starts the idea in that folder", async (
   const reading = await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
   await page.goto("/folders/reading");
   await waitForHydration(page, 'button[aria-label="Add"]');
-  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const item = page.getByRole("menuitem", { name: "New idea" });
   await expect(item).toHaveAttribute("href", `/ideas/new?folder=${reading}`);
   await item.click();
