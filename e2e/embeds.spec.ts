@@ -293,6 +293,9 @@ test.describe("Live grid cards, visited signed out", () => {
       folderId: folder,
     });
     await page.goto(`/@${testUser.username}/live`);
+    // The shared page opens in the owner's view, a list by default.
+    await waitForHydration(page, 'button[aria-label="Grid view"]');
+    await page.getByRole("button", { name: "Grid view" }).click();
 
     const card = liveCard(page, "Live demo");
     const face = card.locator('[data-face="embed"]');
