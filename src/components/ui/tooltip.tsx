@@ -5,8 +5,12 @@ import { Tooltip as TooltipPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 
+// A short wait before the first tooltip, so a pointer passing over the
+// header's icon buttons doesn't flash a label on each; once one is open,
+// the next opens at once and without its animation (Radix's instant-open,
+// within skipDelayDuration), so moving along a row of buttons stays quick.
 function TooltipProvider({
-  delayDuration = 0,
+  delayDuration = 300,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (

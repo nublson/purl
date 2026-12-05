@@ -40,7 +40,7 @@ export function LinkItemSkeleton({
       className={cn(
         "border-0 p-2 gap-4 grid h-12 grid-cols-[20px_1fr] relative pointer-events-none max-md:h-14 max-md:grid-cols-[24px_1fr]",
         progress && "grid-cols-[20px_1fr_auto] max-md:grid-cols-[24px_1fr_auto]",
-        animateIn && "animate-in fade-in-0 slide-in-from-bottom-2 duration-300",
+        animateIn && "animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-out-strong",
         animateOut &&
           "overflow-hidden animate-out fade-out-0 slide-out-to-left-2 duration-200 h-0 py-0",
       )}
