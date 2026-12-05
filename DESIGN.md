@@ -70,6 +70,7 @@ All tokens are defined in OKLCH on `:root` and `.dark`; hex values below are the
 | Link titles (rows and cards) | 14px (16px in phone rows) | Medium 500 | normal | Foreground |
 | Wordmark "Purl" | 18px | Semibold 600 | −0.01em | Foreground |
 | Buttons, badges, keycaps | 14px / 12px | Medium 500 | normal | By surface |
+| Writing (idea editor) | 17px (1.0625rem), line-height 1.75, paragraphs a line apart | Regular 400 | normal | Foreground |
 
 Rules of thumb:
 
@@ -88,6 +89,12 @@ The base radius is **10px** (`--radius: 0.625rem`); everything derives from it: 
 * **Pills and badges:** fully rounded (26px radius on a 20px-tall badge), 12px medium text. The landing "New" badge is a hairline-bordered pill with a muted inner chip.
 * **Cards (link cards):** 10px corners, card background, a 1px hairline ring at 10% foreground that strengthens to 25% on hover, no drop shadow. A 16:10 thumbnail sits flush at the top with no inner radius; beneath it a 16px favicon, a two-line medium title and a truncated muted domain, padded 12–16px. Image and video cards are the media alone, shaped to the media's own ratio. The whole card is the control and presses to 98%.
 * **Rows (list view):** 48px tall (56px on phones), 8px corners, no borders between rows. A 20px favicon (24px on phones), a one-line medium title, and a muted second line. Hover and open-menu states are a 40% accent wash; selection is 60%. Row actions float over the right edge on a fade of the row's own colour, so titles use the full width.
+* **Header:** controls that change how the current page displays (the List / Grid view switch) sit in the header beside the + button, always visible, never inside the account menu.
+  Why (*inferred*): they are switched often, so they take one click, not a menu.
+  <!-- 2026-12-05: "Lets put the page view mode in the header, next to the add button" -->
+* **Writing surfaces (the idea editor):** read as a page, not a form. Reading type (see Typography's Writing row), mentions as underlined inline links with their icon (never pills), and formatting kept out of sight: on phones one "Aa" button over the keyboard opens the format buttons; on desktop the shortcuts are a quiet muted line under the text. Never a labelled toolbar that stays on screen.
+  Why (*inferred*): the writing surface stays as calm as the rest of Purl; a standing toolbar is chrome.
+  <!-- 2026-12-05: the user picked the "Editorial" prototype over "Quiet" (minimal, icon row) and "Guided" (labelled floating toolbar) -->
 * **Search field (omnibox):** the one raised object on the page. A 44px pill-ish bar with 14px corners, pinned 16px above the bottom edge, on popover background with a layered shadow (a 1px border ring, a tight 2px shadow at 12% black, and a soft 24px shadow at 24% black). It sits over a solid-to-transparent band of page background so rows scrolling under it never show through.
 * **Inputs:** 36px tall, 8px corners, transparent background with a hairline stroke (15% white in dark mode, on a 30% input tint), 16px text on phones and 14px from md, muted placeholders, the same 3px Stone Grey focus ring, red stroke and 20% red ring when invalid.
 * **Switches:** pill track, 16px round thumb on the page background colour, filled with the primary inversion when on; a hidden 44px haptic target around them on touch screens.
