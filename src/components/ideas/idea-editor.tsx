@@ -9,6 +9,7 @@ import {
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
 import { pendingChipsKey } from "@/lib/idea-pending-chips";
+import { takeHeldKeyboard } from "@/lib/keyboard-handoff";
 import type { IdeaDoc, MentionLink } from "@/lib/ideas-shared";
 import { cn } from "@/lib/utils";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -112,6 +113,13 @@ export default function IdeaEditor({
     immediatelyRender: false,
     autofocus: autofocus ? "end" : false,
     onUpdate: ({ editor }) => onChangeRef.current(editor.getJSON() as IdeaDoc),
+    // A tap on New idea held the phone's keyboard up with a hidden field
+    // (`holdKeyboard`): focus is here now, so let it go, keeping anything
+    // typed into it meanwhile.
+    onFocus: ({ editor }) => {
+      const typed = takeHeldKeyboard();
+      if (typed) queueMicrotask(() => editor.commands.insertContent(typed));
+    },
   });
 
   const onReadyRef = useRef(onReady);

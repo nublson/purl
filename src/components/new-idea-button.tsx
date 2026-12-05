@@ -5,6 +5,7 @@ import { useCurrentFolder, useFolders } from "@/hooks/use-folders";
 import { useLongPress } from "@/hooks/use-long-press";
 import { preloadIdeaEditor } from "@/components/ideas/idea-editor-lazy";
 import { haptic } from "@/lib/haptics";
+import { holdKeyboard } from "@/lib/keyboard-handoff";
 import { NEW_IDEA_SHORTCUT, newIdeaPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
@@ -89,7 +90,10 @@ export function NewIdeaButton() {
   };
   const pick = (choice: Choice) => {
     closeFan({ instant: true });
-    if (choice === "idea") router.push(href);
+    if (choice === "idea") {
+      holdKeyboard();
+      router.push(href);
+    }
     else setNewFolderOpen(true);
   };
 
@@ -251,6 +255,9 @@ export function NewIdeaButton() {
               } else if (fanOpen) {
                 event.preventDefault();
                 closeFan();
+              } else {
+                // In the tap itself: iOS raises the keyboard for nothing later.
+                holdKeyboard();
               }
             }}
           >

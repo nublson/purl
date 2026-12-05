@@ -404,4 +404,64 @@ test.describe("Starting a new idea", () => {
     expect(new URL(page.url()).pathname).toBe(ideaUrlPath);
     await expect(editor(page)).toContainText("Plan the launch");
   });
+
+  test("New idea is focused and ready to type in, however it's opened", async ({
+    page,
+  }) => {
+    // The search field's lightbulb.
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.locator('[data-cy="new-idea-button"]').click();
+    await expect(page).toHaveURL(/\/ideas\/new$/);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type("From the lightbulb");
+    await expect(editor(page)).toContainText("From the lightbulb");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+
+    // The N shortcut.
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.keyboard.press("n");
+    await expect(page).toHaveURL(/\/ideas\/new$/);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type("From the shortcut");
+    await expect(editor(page)).toContainText("From the shortcut");
+  });
+});
+
+test.describe("Starting a new idea on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  // iOS raises the keyboard only for a focus made inside the tap, so the tap
+  // focuses a hidden field and the editor takes focus from it once it's
+  // there. Playwright can't show whether a real iPhone's keyboard comes up:
+  // this checks the hand-off (focus lands in the editor, the field goes,
+  // nothing typed in between is lost).
+  test("a tap on New idea hands the keyboard to the editor", async ({ page }) => {
+    // Notes whether the hidden field was ever focused.
+    await page.addInitScript(() => {
+      document.addEventListener(
+        "focusin",
+        (event) => {
+          if ((event.target as Element).matches?.("[data-keyboard-hold]")) {
+            (window as unknown as { __held?: boolean }).__held = true;
+          }
+        },
+        true,
+      );
+    });
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.locator('[data-cy="new-idea-button"]').tap();
+    // Typed at once, before the editor may be there.
+    await page.keyboard.type("Typed right away");
+    await expect(page).toHaveURL(/\/ideas\/(new|[^/?#]+)$/);
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page)).toContainText("Typed right away");
+    await expect(page.locator("[data-keyboard-hold]")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __held?: boolean }).__held),
+    ).toBe(true);
+  });
 });
