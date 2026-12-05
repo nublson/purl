@@ -23,8 +23,8 @@ async function HeaderActions() {
       <div className="flex items-center justify-end gap-2">
         <HideOnIdeas>
           <FolderSharePopover />
-          <HeaderViewToggle />
           <HeaderAddMenu />
+          <HeaderViewToggle />
         </HideOnIdeas>
         <User />
       </div>
