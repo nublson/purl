@@ -16,7 +16,7 @@ const OPTIONS = [
  * (a folder's name would shrink to its emoji), one button instead, showing
  * and naming the other view ("Switch to grid view"). Both are rendered and
  * CSS picks one (the `phone:` variant), so the server's HTML is right on
- * first paint. (Owners switch in the user menu: `ViewMenuItems`, or a
+ * first paint. (Owners switch in the header: `HeaderViewToggle`, or a
  * folder's Share popover, which uses this with `compact={false}`.)
  */
 export function ViewToggle({

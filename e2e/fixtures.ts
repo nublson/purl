@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { sessionCookies } from "./support/auth";
 import {
@@ -142,19 +142,34 @@ export async function waitForHydration(page: Page, selector: string): Promise<vo
 }
 
 /**
- * Switches Home and folders to `view` from the user menu's Layout group,
- * then closes the menu. Waits for the account to save it unless `save` is
- * false (the landing demo keeps it local). `tap` for touch-screen tests.
+ * The header's List / Grid button for `view` (the segmented switch beside
+ * the + button; on phones it shows as one button naming the other view).
+ */
+export function headerViewButton(page: Page, view: "List" | "Grid"): Locator {
+  return page
+    .getByRole("group", { name: "View", exact: true })
+    .getByRole("button", { name: `${view} view` });
+}
+
+/**
+ * Switches Home and folders to `view` from the header's List / Grid switch.
+ * Waits for the account (Home) or the folder to save it unless `save` is
+ * false (the landing demo keeps it local). `tap` for touch-screen tests,
+ * where the switch is one button naming the other view.
  */
 export async function chooseView(
   page: Page,
   view: "List" | "Grid",
   { save = true, tap = false }: { save?: boolean; tap?: boolean } = {},
 ): Promise<void> {
-  await waitForHydration(page, 'button[aria-label="Account menu"]');
-  const press = (locator: ReturnType<Page["getByRole"]>) =>
-    tap ? locator.tap() : locator.click();
-  await press(page.getByRole("button", { name: "Account menu" }));
+  const group = page.getByRole("group", { name: "View", exact: true });
+  await waitForHydration(page, '[data-cy="link-view-list"]');
+  // A menu that's still closing hides the rest of the page from roles.
+  await expect(page.locator("body")).not.toHaveAttribute("data-scroll-locked", /.*/);
+  const compact = page.getByRole("button", {
+    name: `Switch to ${view.toLowerCase()} view`,
+  });
+  await expect(group.or(compact).first()).toBeVisible();
   const saved = save
     ? page.waitForResponse(
         // Home saves the account's view; a folder page saves that folder's.
@@ -163,10 +178,11 @@ export async function chooseView(
           (res.url().endsWith("/api/user/layout") || /\/api\/folders\/[^/]+$/.test(res.url())),
       )
     : null;
-  await press(page.getByRole("menuitemradio", { name: view }));
+  if (await group.isVisible()) {
+    const button = headerViewButton(page, view);
+    await (tap ? button.tap() : button.click());
+  } else {
+    await (tap ? compact.tap() : compact.click());
+  }
   if (saved) expect((await saved).ok()).toBe(true);
-  await page.keyboard.press("Escape");
-  // The menu holds the page's scroll lock until its close animation ends, and
-  // single-key shortcuts are ignored until then (isOverlayOpen).
-  await expect(page.locator("body")).not.toHaveAttribute("data-scroll-locked", /.*/);
 }

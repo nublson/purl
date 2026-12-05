@@ -3,6 +3,7 @@
 import { FolderSelectDropdown } from "@/components/folder-select-dropdown";
 import { FolderSharePopover } from "@/components/folder-share-popover";
 import { HeaderAddMenu } from "@/components/header-add-menu";
+import { HeaderViewToggle } from "@/components/header-view-toggle";
 import { LinkGrid } from "@/components/link-group";
 import { LinkItem } from "@/components/link-item";
 import { Logo } from "@/components/logo";
@@ -85,6 +86,7 @@ export function LandingDemo({
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
             <FolderSharePopover />
+            <HeaderViewToggle />
             <HeaderAddMenu />
             <User />
           </div>
