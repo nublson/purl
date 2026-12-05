@@ -7,7 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AtSign, CheckSquare, Link2, List, Text } from "reicon-react";
+import { AtSign, CheckSquare, Keyboard, Link2, List, Text } from "reicon-react";
 
 type FormatAction = {
   key: "heading" | "list" | "task" | "mention" | "link";
@@ -75,7 +75,7 @@ const keepEditorFocus = {
  * Link, each labelled. With a pointer that hovers, a pill floating at the
  * bottom centre, each button's tooltip naming its shortcut (⌘ on Apple,
  * Ctrl elsewhere). On phones (`phone:`), the same pill, compact, over the
- * keyboard (`--bottom-inset`), icons only.
+ * keyboard (`--bottom-inset`), icons only, ending with Hide keyboard.
  */
 export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
   const active = useEditorState({
@@ -128,6 +128,21 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
           </TooltipContent>
         </Tooltip>
       ))}
+      {/* Phones: last, after a divider, a way to put the keyboard away
+          (the editor loses focus, so the bar goes with it). */}
+      <span aria-hidden className="mx-0.5 hidden w-px self-stretch my-2 bg-border phone:block" />
+      <button
+        type="button"
+        aria-label="Hide keyboard"
+        data-cy="idea-hide-keyboard"
+        onClick={() => {
+          editor.commands.blur();
+          (document.activeElement as HTMLElement | null)?.blur();
+        }}
+        className="hidden size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:flex"
+      >
+        <Keyboard className="size-5" aria-hidden />
+      </button>
     </div>
   );
 }

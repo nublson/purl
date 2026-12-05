@@ -578,5 +578,9 @@ test.describe("Writing an idea on a phone", () => {
     await bar.getByRole("button", { name: "To-do" }).tap();
     await expect(editor(page).locator('ul[data-type="taskList"] li > div')).toHaveText("Buy milk");
     await expect(editor(page)).toBeFocused();
+    // Hide keyboard leaves the editor, and the bar goes with it.
+    await bar.getByRole("button", { name: "Hide keyboard" }).tap();
+    await expect(editor(page)).not.toBeFocused();
+    await expect(bar).toHaveCount(0);
   });
 });
