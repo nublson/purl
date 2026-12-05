@@ -74,8 +74,8 @@ const keepEditorFocus = {
  * Formatting while the editor has focus: Heading, List, To-do, Mention and
  * Link, each labelled. With a pointer that hovers, a pill floating at the
  * bottom centre, each button's tooltip naming its shortcut (⌘ on Apple,
- * Ctrl elsewhere). On phones (`phone:`), a full-width bar over the keyboard
- * (`--bottom-inset`) that scrolls sideways when it doesn't fit.
+ * Ctrl elsewhere). On phones (`phone:`), the same pill, compact, over the
+ * keyboard (`--bottom-inset`), icons only.
  */
 export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
   const active = useEditorState({
@@ -96,9 +96,10 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
       aria-label="Formatting"
       data-cy="idea-format-bar"
       className={cn(
-        "fixed z-40 flex gap-1",
+        "fixed z-40 flex w-max gap-1",
         "bottom-6 left-1/2 -translate-x-1/2 rounded-full border bg-popover p-1 shadow-md",
-        "phone:inset-x-0 phone:bottom-[var(--bottom-inset,0px)] phone:translate-x-0 phone:overflow-x-auto phone:justify-between phone:gap-0 phone:rounded-none phone:border-x-0 phone:border-b-0 phone:px-1 phone:py-1.5 phone:shadow-none",
+        // Phones: the same pill, icons only, 12px over the keyboard.
+        "phone:bottom-[calc(var(--bottom-inset,0px)+12px)] phone:gap-0.5",
       )}
     >
       {ACTIONS.map(({ key, label, shortcut, Icon, run }) => (
@@ -111,14 +112,15 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
               {...keepEditorFocus}
               onClick={() => run(editor, onLink)}
               className={cn(
-                "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm transition-[scale,background-color,color] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:h-10 phone:gap-1 phone:px-2",
+                "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm transition-[scale,background-color,color] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:size-10 phone:justify-center phone:px-0",
                 active[key]
                   ? "bg-secondary text-secondary-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
               )}
             >
-              <Icon className="size-4" aria-hidden />
-              {label}
+              <Icon className="size-4 phone:size-5" aria-hidden />
+              {/* Phones show the icon only; the name stays for screen readers. */}
+              <span className="phone:sr-only">{label}</span>
             </button>
           </TooltipTrigger>
           <TooltipContent side="top" className="phone:hidden">
