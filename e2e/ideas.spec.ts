@@ -287,6 +287,44 @@ test.describe("Ideas", () => {
   });
 });
 
+test.describe("Mentioned files", () => {
+  test("an uploaded image opens in the viewer on the idea's page", async ({
+    page,
+    seed,
+    baseURL,
+  }) => {
+    const icon = `${baseURL}/icon.png`;
+    const linkId = await seed.link({
+      url: `${icon}?shot=1`,
+      title: "Shot A",
+      contentType: "IMAGE",
+      thumbnail: icon,
+      width: 32,
+      height: 32,
+      fileKey: "users/e2e/shot/shot-a.png",
+      fileSize: 1000,
+    });
+    await openNewIdea(page);
+    await page.keyboard.type("See ");
+    await mention(page, "Sho", "Shot A");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+    const ideaPath = new URL(page.url()).pathname;
+
+    await chips(page).filter({ hasText: "Shot A" }).click();
+    const viewer = page.locator("[data-media-viewer][data-open]");
+    await expect(viewer).toBeVisible();
+    // Still the idea's page, with the file in the URL.
+    expect(new URL(page.url()).pathname).toBe(ideaPath);
+    expect(new URL(page.url()).searchParams.get("pearl")).toBe(linkId);
+
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${ideaPath}$`));
+    await expect(chips(page).filter({ hasText: "Shot A" })).toBeFocused();
+  });
+});
+
 test.describe("Starting a new idea", () => {
   /** The document's own URL: a client-side navigation keeps it. */
   const documentPath = (page: Page) =>

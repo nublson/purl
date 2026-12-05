@@ -48,6 +48,9 @@ const EDITOR_CLASS = cn(
   "[&_h3]:mt-4 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:leading-snug [&_h3]:font-semibold [&_h3]:tracking-[-0.01em]",
   "[&>:first-child]:mt-0",
   "[&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-6",
+  // Items apart: a chip fills its line's height, so chips on items one
+  // under the other touched.
+  "[&_li+li]:mt-1.5",
   "[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-0.5",
   "[&_li[data-checked]]:flex [&_li[data-checked]]:items-start [&_li[data-checked]]:gap-2",
   "[&_li[data-checked]>label]:flex [&_li[data-checked]>label]:h-7 [&_li[data-checked]>label]:items-center [&_li[data-checked]>label]:select-none",

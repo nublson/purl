@@ -1,9 +1,11 @@
 "use client";
 
+import { openPearlHere } from "@/components/ideas/idea-media-viewer";
 import { Spinner } from "@/components/ui/spinner";
 import { useFolders } from "@/hooks/use-folders";
 import { useMentionLink } from "@/hooks/use-mention-link";
-import { mentionHref, type MentionTarget } from "@/lib/idea-mentions";
+import { isPearlMention, mentionHref, type MentionTarget } from "@/lib/idea-mentions";
+import { consumeReturningFocus } from "@/lib/media-viewer";
 import type { MentionAttrs } from "@/lib/ideas-shared";
 import { safeRemoteImgSrc } from "@/lib/safe-remote-img-url";
 import { cn } from "@/lib/utils";
@@ -35,7 +37,7 @@ function isHttpUrl(url: string): boolean {
  * A mention in an idea: an inline, non-editable button. A folder shows its
  * emoji and current name and opens its page; a link shows its favicon and
  * title and opens in a new tab (an uploaded image or video opens the media
- * viewer); a pasted URL still saving shows a spinner and the URL; a folder
+ * viewer, on this page); a pasted URL still saving shows a spinner and the URL; a folder
  * or link that's gone reads "Removed", muted, and does nothing.
  */
 export function MentionChip({ node, selected }: ReactNodeViewProps) {
@@ -62,6 +64,8 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
   const open = (newTab: boolean) => {
     const href = hrefOf(target) ?? fallbackUrl;
     if (!href) return;
+    // An uploaded image or video opens right here, in the page's viewer.
+    if (pearl && !newTab && openPearlHere(pearl)) return;
     const external = target.state === "link" ? target.newTab : fallbackUrl !== null;
     if (external || newTab) {
       if (external && !isHttpUrl(href)) return;
@@ -72,6 +76,8 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
   };
 
   const interactive = hrefOf(target) !== null || fallbackUrl !== null;
+  const pearl =
+    target.state === "link" && isPearlMention(target.link) ? target.link.id : null;
 
   // A pasted link that finishes saving while shown fades its favicon and
   // title in over the spinner and URL, instead of swapping in one frame.
@@ -101,6 +107,10 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
         tabIndex={interactive ? 0 : undefined}
         aria-disabled={removed ? "true" : undefined}
         contentEditable={false}
+        // Where the viewer hands focus back when it closes.
+        data-pearl-button={pearl ?? undefined}
+        // Focus coming back from the viewer: nothing here to hold back.
+        onFocus={pearl ? () => void consumeReturningFocus() : undefined}
         onClick={onClick}
         onKeyDown={onKeyDown}
         className={cn(

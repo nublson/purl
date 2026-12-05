@@ -4,6 +4,7 @@ import {
   IdeaEditorLazy,
   type IdeaEditorHandle,
 } from "@/components/ideas/idea-editor-lazy";
+import { IdeaMediaViewer } from "@/components/ideas/idea-media-viewer";
 import { useFolders } from "@/hooks/use-folders";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useIdeaAutosave } from "@/hooks/use-idea-autosave";
@@ -118,6 +119,8 @@ export function IdeaPage({
   return (
     <>
       <h1 className="sr-only">{heading}</h1>
+      {/* Its mentions of uploaded images and videos open here. */}
+      <IdeaMediaViewer />
       {hydrated ? (
         <IdeaShell
           {...props}
