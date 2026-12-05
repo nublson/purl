@@ -26,7 +26,13 @@ export function IdeaLinkField({ editor, onClose }: { editor: Editor; onClose: ()
       Math.max(8, (start.left + end.left) / 2 - width / 2),
       window.innerWidth - width - 8,
     );
-    return { left, top: end.bottom + 8 };
+    // Above the selection when below it would meet the phone's keyboard
+    // (the visual viewport ends there) or the format bar.
+    const height = 44;
+    const visibleBottom = (window.visualViewport?.height ?? window.innerHeight) - 72;
+    const top =
+      end.bottom + 8 + height > visibleBottom ? start.top - 8 - height : end.bottom + 8;
+    return { left, top: Math.max(8, top) };
   });
 
   useLayoutEffect(() => {

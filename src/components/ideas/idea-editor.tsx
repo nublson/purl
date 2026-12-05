@@ -46,19 +46,24 @@ export type IdeaEditorHandle = {
  * element. The phone's format bar stays clear of the text's end.
  */
 const EDITOR_CLASS = cn(
-  "min-h-48 text-[17px] leading-[1.75] text-foreground outline-hidden phone:pb-20",
+  // rem, not px: the text follows the reader's default font size.
+  "min-h-48 text-[1.0625rem] leading-[1.75] text-foreground outline-hidden phone:pb-20",
   "[&_p]:min-h-[1.75em] [&_p+p]:mt-4",
-  "[&_h1]:mt-10 [&_h1]:mb-3 [&_h1]:text-[28px] [&_h1]:leading-[1.2] [&_h1]:font-semibold [&_h1]:tracking-[-0.025em] [&_h1]:text-balance",
-  "[&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-[22px] [&_h2]:leading-[1.25] [&_h2]:font-semibold [&_h2]:tracking-[-0.02em] [&_h2]:text-balance",
+  // Each block takes its direction from its own text (Arabic, Hebrew read
+  // right to left), without a `dir` attribute in the document.
+  "[&_:is(p,h1,h2,h3)]:[unicode-bidi:plaintext]",
+  "[&_h1]:mt-10 [&_h1]:mb-3 [&_h1]:text-[1.75rem] [&_h1]:leading-[1.2] [&_h1]:font-semibold [&_h1]:tracking-[-0.025em] [&_h1]:text-balance",
+  "[&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-[1.375rem] [&_h2]:leading-[1.25] [&_h2]:font-semibold [&_h2]:tracking-[-0.02em] [&_h2]:text-balance",
   "[&_h3]:mt-6 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:leading-snug [&_h3]:font-semibold [&_h3]:tracking-[-0.01em]",
   "[&>:first-child]:mt-0",
-  "[&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6",
+  "[&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-[2.25em]",
   "[&_li+li]:mt-1.5 [&_li]:marker:text-muted-foreground",
   "[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-0.5",
   "[&_li[data-checked]]:flex [&_li[data-checked]]:items-start [&_li[data-checked]]:gap-2.5",
   "[&_li[data-checked]>label]:flex [&_li[data-checked]>label]:h-[1.75em] [&_li[data-checked]>label]:items-center [&_li[data-checked]>label]:select-none",
   "[&_li[data-checked]>div]:min-w-0 [&_li[data-checked]>div]:flex-1",
-  "[&_li[data-checked=true]>div]:text-muted-foreground",
+  // A done task is muted; an open one nested under it isn't.
+  "[&_li[data-checked=true]>div]:text-muted-foreground [&_li[data-checked=false]>div]:text-foreground",
   "[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:accent-foreground",
   "[&_a]:underline [&_a]:decoration-foreground/30 [&_a]:underline-offset-4",
   "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground/70 [&_.is-empty]:before:content-[attr(data-placeholder)]",
