@@ -190,13 +190,22 @@ describe("resolvePublicFolder", () => {
     expect(shared && shared.kind === "folder" && shared.view).toBe("grid");
   });
 
+  it("uses the shared view even when the folder and account prefer grid", async () => {
+    mockUserFindUnique.mockResolvedValue({ ...OWNER, linkView: "GRID" });
+    mockFolderFindFirst.mockResolvedValue({ ...FOLDER, linkView: "GRID", sharedView: "LIST" });
+    const shared = await resolvePublicFolder("nublson", "design");
+    expect(shared && shared.kind === "folder" && shared.view).toBe("list");
+  });
+
   it("selects both views", async () => {
     await resolvePublicFolder("nublson", "design");
     expect(mockUserFindUnique).toHaveBeenCalledWith(
       expect.objectContaining({ select: expect.objectContaining({ linkView: true }) }),
     );
     expect(mockFolderFindFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ select: expect.objectContaining({ linkView: true }) }),
+      expect.objectContaining({
+        select: expect.objectContaining({ linkView: true, sharedView: true }),
+      }),
     );
   });
 
