@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Before building or changing UI, read DESIGN.md.
+
 ## What is Purl
 
 A calm place to save and share the links you find: a home for your "pearls". Users save URLs (web, PDF, YouTube, audio, images, video) and upload files (images, video, audio); Purl resolves metadata (title, favicon, description, thumbnail) and keeps them in one place. There is no AI layer: the in-app chat and the extraction/embeddings/semantic-search pipeline were removed. `/ai` and `/chat/*` redirect to `/home` via `redirects()` in `next.config.ts`.
