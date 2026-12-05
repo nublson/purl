@@ -286,3 +286,35 @@ test.describe("Ideas", () => {
     await expect(page.locator('[data-cy="link-item"]')).toContainText("Kept link");
   });
 });
+
+test.describe("Starting a new idea", () => {
+  /** The document's own URL: a client-side navigation keeps it. */
+  const documentPath = (page: Page) =>
+    page.evaluate(
+      () => new URL(performance.getEntriesByType("navigation")[0].name).pathname,
+    );
+
+  test("New idea opens in place, without reloading the page", async ({ page }) => {
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.locator('[data-cy="new-idea-button"]').click();
+    await expect(page).toHaveURL(/\/ideas\/new$/);
+    await expect(editor(page)).toBeVisible();
+    expect(await documentPath(page)).toBe("/home");
+
+    // Back onto the idea it created, also in place: the saved idea, not an
+    // empty New idea at its URL.
+    await editor(page).click();
+    await page.keyboard.type("Plan the launch");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+    const ideaUrlPath = new URL(page.url()).pathname;
+    await page.getByRole("button", { name: /^Folder: / }).click();
+    await page.getByRole("menuitem", { name: /Home/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await page.goBack();
+    await expect(page).toHaveURL(IDEA_URL);
+    expect(new URL(page.url()).pathname).toBe(ideaUrlPath);
+    await expect(editor(page)).toContainText("Plan the launch");
+  });
+});

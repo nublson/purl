@@ -136,15 +136,24 @@ export function IdeaPage({
  * `/ideas/<id>` (see `isStaleNewIdeaShell`): reload to get the real idea and
  * render nothing meanwhile. Decided once, on mount: the created idea's own
  * URL change, later, is this shell working as intended.
+ *
+ * Read in a layout effect, not during render: on a client navigation the
+ * render runs before the router writes the new URL (in an insertion effect,
+ * which runs before layout effects in the same commit), so the old page's
+ * path would read as stale and reload every New idea. Still before paint,
+ * so nothing shows meanwhile.
  */
 function IdeaShell(props: IdeaDocumentProps) {
-  const [stale] = useState(() =>
-    isStaleNewIdeaShell(props.ideaId, window.location.pathname),
-  );
-  useEffect(() => {
-    if (stale) window.location.replace(window.location.href);
-  }, [stale]);
-  if (stale) return null;
+  const [stale, setStale] = useState<boolean | null>(null);
+  const { ideaId } = props;
+  useLayoutEffect(() => {
+    const isStale = isStaleNewIdeaShell(ideaId, window.location.pathname);
+    if (isStale) window.location.replace(window.location.href);
+    setStale(isStale);
+    // Decided once, on mount (see above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (stale !== false) return null;
   return <IdeaDocument {...props} />;
 }
 

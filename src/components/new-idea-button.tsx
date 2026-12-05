@@ -3,6 +3,7 @@
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useCurrentFolder, useFolders } from "@/hooks/use-folders";
 import { useLongPress } from "@/hooks/use-long-press";
+import { preloadIdeaEditor } from "@/components/ideas/idea-editor-lazy";
 import { haptic } from "@/lib/haptics";
 import { NEW_IDEA_SHORTCUT, newIdeaPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
@@ -91,6 +92,18 @@ export function NewIdeaButton() {
     if (choice === "idea") router.push(href);
     else setNewFolderOpen(true);
   };
+
+  // The editor's chunk, ahead of the click: once the page is idle (touch
+  // and the N key have no hover to warn of them), or on hover or focus.
+  useEffect(() => {
+    if (!ideasEnabled) return;
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preloadIdeaEditor, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preloadIdeaEditor, 2000);
+    return () => window.clearTimeout(id);
+  }, [ideasEnabled]);
 
   useEffect(() => {
     if (!ideasEnabled) return;
@@ -199,6 +212,8 @@ export function NewIdeaButton() {
               "inline-flex touch-none items-center justify-center bg-foreground text-background shadow-[0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)] outline-none select-none [-webkit-touch-callout:none] [transition:scale_150ms_var(--ease-out-strong),background-color_150ms_ease] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96] motion-reduce:active:scale-100",
             )}
             {...handlers}
+            onPointerEnter={preloadIdeaEditor}
+            onFocus={preloadIdeaEditor}
             onPointerMove={(event) => {
               handlers.onPointerMove(event);
               if (!fanOpen || event.pointerType !== "touch") return;
