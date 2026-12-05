@@ -118,7 +118,7 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
                 {...keepEditorFocus}
                 onClick={() => run(editor, onLink)}
                 className={cn(
-                  "flex size-10 items-center justify-center rounded-full transition-[scale] duration-150 ease-out-strong active:scale-[0.94] motion-reduce:active:scale-100",
+                  "flex size-10 items-center justify-center rounded-full transition-[scale] duration-150 ease-out-strong active:scale-[0.97] motion-reduce:active:scale-100",
                   active[key] ? "bg-secondary text-secondary-foreground" : "text-muted-foreground",
                 )}
               >
@@ -132,7 +132,7 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
           aria-expanded={open}
           {...keepEditorFocus}
           onClick={() => setOpen((o) => !o)}
-          className="flex size-11 items-center justify-center rounded-full bg-foreground text-[0.9375rem] font-semibold text-background shadow-md transition-[scale] duration-150 ease-out-strong active:scale-[0.94] motion-reduce:active:scale-100"
+          className="flex size-11 items-center justify-center rounded-full bg-foreground text-[0.9375rem] font-semibold text-background shadow-md transition-[scale] duration-150 ease-out-strong active:scale-[0.97] motion-reduce:active:scale-100"
         >
           {open ? <X className="size-5" /> : <span aria-hidden>Aa</span>}
         </button>
