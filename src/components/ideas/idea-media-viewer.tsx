@@ -27,7 +27,8 @@ function showAlone(link: Link) {
   mediaViewer.open(link.id, { standalone: true });
 }
 
-let hosts = 0;
+/** The mounted `IdeaMediaViewer`'s token; a new one each mount. */
+let host: object | null = null;
 
 /**
  * Opens an uploaded image or video in this page's viewer, where the user
@@ -35,12 +36,14 @@ let hosts = 0;
  * (`IdeaMediaViewer` isn't mounted), so the caller can go elsewhere.
  */
 export function openPearlHere(id: string): boolean {
-  if (hosts === 0) return false;
+  const page = host;
+  if (page === null) return false;
   // The dialog's chunk loads alongside the fetch, not after it.
   void loadMediaViewer().catch(() => {});
   void fetchPearl(id).then((link) => {
-    // Something else opened meanwhile: leave it.
-    if (mediaViewer.getSnapshot().currentId !== null) return;
+    // The page it was asked on is gone (Home now registers its own
+    // pearls), or something else opened meanwhile: leave it.
+    if (host !== page || mediaViewer.getSnapshot().currentId !== null) return;
     if (link) showAlone(link);
     else toast.error("Couldn't open this file");
   });
@@ -56,9 +59,10 @@ export function openPearlHere(id: string): boolean {
 export function IdeaMediaViewer() {
   const { pendingId, dismissPending } = useMediaViewerUrl();
   useEffect(() => {
-    hosts += 1;
+    const token = {};
+    host = token;
     return () => {
-      hosts -= 1;
+      if (host === token) host = null;
     };
   }, []);
   useEffect(() => {

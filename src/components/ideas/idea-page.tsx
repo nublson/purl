@@ -20,6 +20,8 @@ import {
   shouldAdoptServer,
 } from "@/lib/idea-draft";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
+import { mediaViewer } from "@/lib/media-viewer";
+import { pearlParam } from "@/lib/media-viewer-url";
 import { setIdeaPageFolderId } from "@/lib/idea-page-folder";
 import {
   ideaDocumentTitle,
@@ -160,6 +162,38 @@ function IdeaShell(props: IdeaDocumentProps) {
   return <IdeaDocument {...props} />;
 }
 
+/**
+ * Runs `run` once the URL names no open pearl. A file opened from a new
+ * idea pushed `/ideas/new?pearl=…` over `/ideas/new`; moving the URL to the
+ * created idea under it would drop the param and strand that entry, so the
+ * move waits until the viewer has closed and gone back. Returns a cancel.
+ */
+function whenNoPearl(run: () => void): () => void {
+  let done = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const check = () => {
+    if (done || pearlParam(window.location.search) !== null) return;
+    stop();
+    run();
+  };
+  // A close's `back()` lands in a later popstate; a strip is a
+  // `replaceState` right after the store changes.
+  const onStore = () => {
+    clearTimeout(timer);
+    timer = setTimeout(check, 0);
+  };
+  const unsubscribe = mediaViewer.subscribe(onStore);
+  window.addEventListener("popstate", check);
+  function stop() {
+    done = true;
+    clearTimeout(timer);
+    unsubscribe();
+    window.removeEventListener("popstate", check);
+  }
+  check();
+  return stop;
+}
+
 /** The link ids `doc` mentions. */
 function mentionedLinkIds(doc: IdeaDoc): string[] {
   return ideaMentions(doc).flatMap((m) =>
@@ -197,11 +231,17 @@ function IdeaDocument({
   const latest = useRef<IdeaDoc>(start.content);
   const editor = useRef<IdeaEditorHandle | null>(null);
 
+  const cancelUrlMove = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelUrlMove.current?.(), []);
   const onCreated = useCallback(
     (id: string, title: string | null) => {
       currentId.current = id;
       // No navigation: the page stays mounted, the hook follows the id.
-      window.history.replaceState(null, "", ideaPath(id));
+      // With a mentioned file open, once it has closed (`whenNoPearl`).
+      cancelUrlMove.current = whenNoPearl(() => {
+        cancelUrlMove.current = null;
+        window.history.replaceState(null, "", ideaPath(id));
+      });
       onTitle(title);
     },
     [onTitle],

@@ -327,6 +327,51 @@ test.describe("Mentioned files", () => {
     await expect(page).toHaveURL(new RegExp(`${ideaPath}$`));
     await expect(chips(page).filter({ hasText: "Shot A" })).toBeFocused();
   });
+
+  test("a file opened before the first save closes onto the saved idea", async ({
+    page,
+    seed,
+    baseURL,
+  }) => {
+    const icon = `${baseURL}/icon.png`;
+    await seed.link({
+      url: `${icon}?shot=1`,
+      title: "Shot A",
+      contentType: "IMAGE",
+      thumbnail: icon,
+      width: 32,
+      height: 32,
+      fileKey: "users/e2e/shot/shot-a.png",
+      fileSize: 1000,
+    });
+    // The create waits until the file is open.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/ideas", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.fallback();
+    });
+    await page.goto("/home");
+    await openNewIdea(page);
+    await page.keyboard.type("See ");
+    await mention(page, "Sho", "Shot A");
+    await chips(page).filter({ hasText: "Shot A" }).click();
+    const viewer = page.locator("[data-media-viewer][data-open]");
+    await expect(viewer).toBeVisible();
+
+    release();
+    await waitForSaved(page);
+    // Saved, but the file's entry is still the one showing.
+    expect(new URL(page.url()).pathname).toBe("/ideas/new");
+    expect(new URL(page.url()).searchParams.get("pearl")).not.toBeNull();
+
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await expect(page).toHaveURL(IDEA_URL);
+    // No stray /ideas/new entry under it: Back leaves the idea.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home$/);
+  });
 });
 
 test.describe("Starting a new idea", () => {
