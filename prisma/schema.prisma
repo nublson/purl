@@ -26,6 +26,12 @@ enum LinkView {
   GRID
 }
 
+/// What opening the app shows a signed-in user.
+enum StartPage {
+  HOME
+  NEW_IDEA
+}
+
 model User {
   id            String    @id
   name          String
@@ -48,6 +54,9 @@ model User {
   showFolderTags Boolean  @default(false)
   /// Whether video pearls play (muted) in the grid while in view; off plays on hover only.
   playVideos    Boolean   @default(true)
+  /// What opening the app (`/`, the installed app, after sign-in) shows:
+  /// Home, or a new idea (only while Ideas is on for the user).
+  startPage     StartPage @default(HOME)
 
   @@unique([email])
   @@map("users")

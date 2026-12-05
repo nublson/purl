@@ -24,7 +24,7 @@ import { UserItem } from "./user-item";
 import {
   FolderTagsMenuItem,
   PlayVideosMenuItem,
-  ViewMenuItems,
+  StartPageMenuItem,
 } from "./layout-menu-items";
 
 export function User() {
@@ -121,9 +121,9 @@ export function User() {
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             Layout
           </DropdownMenuLabel>
-          <ViewMenuItems />
           <FolderTagsMenuItem />
           <PlayVideosMenuItem />
+          <StartPageMenuItem />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>

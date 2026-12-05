@@ -2,75 +2,12 @@
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
 import { useLinkView } from "@/contexts/link-view-context";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { haptic } from "@/lib/haptics";
-import type { LinkView } from "@/lib/link-view";
 import { cn } from "@/lib/utils";
-import * as React from "react";
-import { Eye, Grid, List3, Tag5, Video } from "reicon-react";
+import { Lightbulb, Tag5, Video } from "reicon-react";
 import { HapticTarget } from "./haptic-target";
-import {
-  DropdownMenuCheckboxItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-} from "./ui/dropdown-menu";
-
-const VIEW_OPTIONS = [
-  { value: "list", label: "List", Icon: List3 },
-  { value: "grid", label: "Grid", Icon: Grid },
-] as const;
-
-/**
- * "Default view", the first row of the user menu's Layout group, drawn like
- * the Share popover's row: its icon and label on the left, and on the right the List / Grid pair as one outlined
- * segmented control (`ViewToggle`'s look), the current one filled. The two
- * are the menu's own radio items (icon-only, named "List" / "Grid"), so the
- * arrow keys reach them like any item. Home's view on Home (the account's,
- * also every folder's that has none of its own), the current folder's on a
- * folder page (`useLinkView`; the landing demo's is local state). The menu
- * stays open, so the list can be seen changing.
- */
-export function ViewMenuItems() {
-  const { view, setView } = useLinkView();
-  const labelId = React.useId();
-  return (
-    <div className="flex items-center gap-2 py-1 ps-2 pe-1 text-sm">
-      <Eye aria-hidden className="size-4 shrink-0" />
-      <span id={labelId} className="flex-1">
-        Default view
-      </span>
-      <DropdownMenuRadioGroup
-        value={view}
-        aria-labelledby={labelId}
-        onValueChange={(value) => {
-          haptic("selection");
-          setView(value as LinkView);
-        }}
-        className="flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border p-0.5"
-      >
-        {VIEW_OPTIONS.map(({ value, label, Icon }) => (
-          <DropdownMenuRadioItem
-            key={value}
-            value={value}
-            data-cy={`link-view-${value}`}
-            onSelect={(event) => event.preventDefault()}
-            // The fill is the indicator: no check mark, no room kept for one.
-            // A ring on keyboard focus, like every menu item (ui/dropdown-menu).
-            className={cn(
-              "relative size-[26px] justify-center rounded-[7px] p-0 in-data-[input=keyboard]:focus:ring-2 in-data-[input=keyboard]:focus:ring-ring in-data-[input=keyboard]:focus:ring-inset [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden",
-              view === value
-                ? "bg-secondary text-secondary-foreground focus:bg-secondary"
-                : "text-muted-foreground focus:bg-accent/50 [&_svg]:text-muted-foreground",
-            )}
-          >
-            <Icon aria-hidden />
-            <span className="sr-only">{label}</span>
-            <HapticTarget />
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    </div>
-  );
-}
+import { DropdownMenuCheckboxItem } from "./ui/dropdown-menu";
 
 /**
  * "Folder tags" in the user menu's Layout group: whether Home tags each
@@ -126,6 +63,37 @@ export function PlayVideosMenuItem() {
       <Video />
       Play videos
       <SwitchIndicator on={playVideos} />
+      <HapticTarget />
+    </DropdownMenuCheckboxItem>
+  );
+}
+
+/**
+ * "Start on new idea" in the user menu's Layout group: whether opening
+ * the app (`/`, the installed app, after sign-in) lands on a new idea
+ * instead of Home (`User.startPage`, applied by `startPathFor`). Only for
+ * users with Ideas. A checkbox item drawn with a switch, like Folder tags.
+ */
+export function StartPageMenuItem() {
+  const { startPage, setStartPage } = useLinkView();
+  const { ideasEnabled } = useCurrentUser();
+  const isDemo = useIsDemo();
+  if (!ideasEnabled || isDemo) return null;
+  const on = startPage === "new-idea";
+  return (
+    <DropdownMenuCheckboxItem
+      checked={on}
+      data-cy="start-page-toggle"
+      className="pr-2 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
+      onSelect={(event) => event.preventDefault()}
+      onCheckedChange={(checked) => {
+        haptic("selection");
+        setStartPage(checked === true ? "new-idea" : "home");
+      }}
+    >
+      <Lightbulb />
+      Start on new idea
+      <SwitchIndicator on={on} />
       <HapticTarget />
     </DropdownMenuCheckboxItem>
   );
