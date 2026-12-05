@@ -310,6 +310,10 @@ test.describe("Mentioned files", () => {
     await expect(page).toHaveURL(IDEA_URL);
     await waitForSaved(page);
     const ideaPath = new URL(page.url()).pathname;
+    // The chip draws the image itself, not a favicon (an upload's is Purl's).
+    await expect(
+      chips(page).filter({ hasText: "Shot A" }).locator("img"),
+    ).toHaveAttribute("src", icon);
 
     await chips(page).filter({ hasText: "Shot A" }).click();
     const viewer = page.locator("[data-media-viewer][data-open]");

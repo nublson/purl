@@ -43,6 +43,8 @@ export type MentionLink = {
   title: string;
   url: string;
   favicon: string;
+  /** An image's preview (an upload's), drawn in the chip; null without one. */
+  thumbnail: string | null;
   contentType: ContentType;
   upload: boolean;
 };

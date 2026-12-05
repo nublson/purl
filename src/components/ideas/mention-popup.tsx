@@ -1,6 +1,6 @@
 "use client";
 
-import { ChipFavicon } from "@/components/ideas/mention-chip";
+import { ChipLinkIcon } from "@/components/ideas/mention-chip";
 import { useFolders } from "@/hooks/use-folders";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
 import {
@@ -349,7 +349,7 @@ function MentionRow({ result }: { result: MentionResult }) {
   const host = link.upload ? "" : hostOf(link.url);
   return (
     <>
-      <ChipFavicon src={link.favicon} />
+      <ChipLinkIcon link={link} />
       <span className="min-w-0 flex-1 truncate">{link.title || link.url}</span>
       {host ? (
         <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">

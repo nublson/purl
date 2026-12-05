@@ -311,6 +311,7 @@ describe("resolveIdeaMentions", () => {
         title: "A",
         url: "https://a.test",
         favicon: "f",
+        thumbnail: null,
         contentType: "WEB",
         upload: false,
       },

@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
-import { Globe } from "reicon-react";
+import type { MentionLink } from "@/lib/ideas-shared";
+import { FileText, Globe, Image as ImageIcon, MusicNote, Video } from "reicon-react";
 
 /** Marks the chip's own element (the extension's Enter on a selected chip clicks it). */
 export const MENTION_CHIP_ATTR = "data-mention-chip";
@@ -166,8 +167,8 @@ function ChipBody({
     case "link":
       return (
         <>
-          <ChipFavicon
-            src={target.link.favicon}
+          <ChipLinkIcon
+            link={target.link}
             className={resolved ? RESOLVE_FADE : undefined}
           />
           <span className={cn("truncate", resolved && RESOLVE_FADE)}>
@@ -182,15 +183,49 @@ function ChipBody({
 
 const RESOLVE_FADE = "animate-in fade-in-0 duration-150 ease-out-strong";
 
-export function ChipFavicon({ src, className }: { src: string; className?: string }) {
+const CHIP_ICON = "size-4 shrink-0 text-muted-foreground";
+
+/**
+ * A link's icon in its chip, as its row draws it (`LinkIcon`): an image's
+ * own preview, a kind's icon for video, audio and PDF, else the favicon.
+ * An upload's favicon is Purl's own icon, never what it is.
+ */
+export function ChipLinkIcon({ link, className }: { link: MentionLink; className?: string }) {
+  switch (link.contentType) {
+    case "IMAGE":
+      return (
+        <ChipFavicon
+          src={link.thumbnail ?? link.url}
+          className={cn("object-cover", className)}
+          fallback={ImageIcon}
+        />
+      );
+    case "VIDEO":
+      return <Video className={cn(CHIP_ICON, className)} aria-hidden />;
+    case "AUDIO":
+      return <MusicNote className={cn(CHIP_ICON, className)} aria-hidden />;
+    case "PDF":
+      return <FileText className={cn(CHIP_ICON, className)} aria-hidden />;
+    default:
+      return <ChipFavicon src={link.favicon} className={className} />;
+  }
+}
+
+export function ChipFavicon({
+  src,
+  className,
+  fallback: Fallback = Globe,
+}: {
+  src: string;
+  className?: string;
+  /** Drawn when the image is missing or fails. */
+  fallback?: typeof Globe;
+}) {
   const safe = safeRemoteImgSrc(src);
   const [failed, setFailed] = useState(false);
   if (!safe || failed) {
     return (
-      <Globe
-        className={cn("size-4 shrink-0 text-muted-foreground", className)}
-        aria-hidden
-      />
+      <Fallback className={cn(CHIP_ICON, className)} aria-hidden />
     );
   }
   return (

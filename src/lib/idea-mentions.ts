@@ -138,6 +138,7 @@ export function toMentionLink(raw: unknown): MentionLink | null {
     url: r.url,
     title: typeof r.title === "string" ? r.title : "",
     favicon: typeof r.favicon === "string" ? r.favicon : "",
+    thumbnail: typeof r.thumbnail === "string" ? r.thumbnail : null,
     contentType: (typeof r.contentType === "string"
       ? r.contentType
       : "WEB") as MentionLink["contentType"],
