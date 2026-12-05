@@ -10,21 +10,29 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { folderItemCount } from "@/lib/folder-display";
 import {
   useFolderActions,
   useFolders,
   type FolderSummary,
 } from "@/hooks/use-folders";
-import { formatLinkCount } from "@/lib/folder-display";
 import * as React from "react";
 import { Typography } from "./typography";
 
 type Pending = "keep" | "with-links" | null;
 
+/** "Its 3 items stay saved", "Its 1 item stays saved": links and ideas. */
+function formatContents(count: number): string {
+  return count === 1
+    ? "Its 1 item stays saved"
+    : `Its ${count} items stay saved`;
+}
+
 /**
- * Controlled delete confirmation for a folder. A folder with links offers
- * "Delete folder only" (its links stay saved, unfiled) or "Delete folder and
- * links"; an empty one just "Delete folder". Stays open with an inline
+ * Controlled delete confirmation for a folder. A folder with links or ideas
+ * in it offers "Delete folder only" (they stay saved, unfiled) or "Delete
+ * folder and contents"; an empty one just "Delete folder". (It counts
+ * `linkCount + ideaCount`, `folderItemCount`.) Stays open with an inline
  * error if the request fails.
  */
 export function DialogDeleteFolder({
@@ -49,7 +57,8 @@ export function DialogDeleteFolder({
   const folder = live ?? lastLive ?? snapshot;
   const [pending, setPending] = React.useState<Pending>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const hasLinks = folder.linkCount > 0;
+  const itemCount = folderItemCount(folder);
+  const hasLinks = itemCount > 0;
 
   function handleOpenChange(next: boolean) {
     if (pending) return;
@@ -78,7 +87,7 @@ export function DialogDeleteFolder({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {hasLinks
-              ? `Its ${formatLinkCount(folder.linkCount)} stay saved unless you delete them too. Deleted links can’t be recovered.`
+              ? `${formatContents(itemCount)} unless you delete ${itemCount === 1 ? "it" : "them"} too. Deleted links and ideas can’t be recovered.`
               : "This folder is empty."}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -102,7 +111,7 @@ export function DialogDeleteFolder({
                 disabled={pending !== null}
                 onClick={() => handleDelete(true)}
               >
-                {pending === "with-links" ? "Deleting…" : "Delete folder and links"}
+                {pending === "with-links" ? "Deleting…" : "Delete folder and contents"}
               </Button>
               <Button
                 type="button"

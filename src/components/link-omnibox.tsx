@@ -5,7 +5,12 @@ import { UPLOAD_SHORTCUT } from "@/lib/upload-picker";
 import { cn } from "@/lib/utils";
 import { Paperclip, Search, X } from "reicon-react";
 import * as React from "react";
-import { BOTTOM_BAR_BAND, OMNIBOX_SHELL } from "./omnibox-shell";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import {
+  BOTTOM_BAR_BAND,
+  OMNIBOX_IDEA_ROOM,
+  OMNIBOX_SHELL,
+} from "./omnibox-shell";
 import { Kbd } from "./ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -43,6 +48,7 @@ export function LinkOmnibox({
   className?: string;
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const { ideasEnabled } = useCurrentUser();
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -72,6 +78,7 @@ export function LinkOmnibox({
         className={cn(
           // Same raised surface and layered shadow as the selection bar.
           OMNIBOX_SHELL,
+          ideasEnabled && OMNIBOX_IDEA_ROOM,
           // Focused: the 1px edge takes the ring color (the input itself has
           // no outline). Only that shadow changes; nothing moves.
           "transition-[box-shadow] duration-150 ease-out-strong has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ring),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]",

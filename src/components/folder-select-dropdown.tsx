@@ -13,6 +13,9 @@ import {
   matchFolderShortcut,
 } from "@/lib/folder-shortcuts";
 import { useDemoFolderSelect, useIsDemo } from "@/contexts/demo-mode-context";
+import { folderItemCount } from "@/lib/folder-display";
+import { useIdeaPageFolderId } from "@/lib/idea-page-folder";
+import { isIdeasPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import type {
@@ -57,7 +60,8 @@ type FolderDialog =
   | { kind: "delete"; folder: FolderSummary };
 
 /**
- * Header folder switcher: shows where you are (Home or the current folder),
+ * Header folder switcher: shows where you are (Home or the current folder;
+ * on an idea's page, the idea's folder, else Home),
  * links to every folder (in the user's order), and opens the New / Edit /
  * Delete folder dialogs. Digit keys switch folders anywhere in the app
  * (1 = Home, then 2–9 and 0 for the first nine folders in menu order); each
@@ -72,6 +76,8 @@ export function FolderSelectDropdown() {
   const currentFolder = useCurrentFolder();
   const pathname = usePathname();
   const onHome = pathname === "/home";
+  const onIdeas = isIdeasPath(pathname);
+  const ideaFolderId = useIdeaPageFolderId();
   const atCap = folders.length >= max;
   const capHintId = React.useId();
   const router = useRouter();
@@ -293,7 +299,7 @@ export function FolderSelectDropdown() {
                 />
               ) : null}
             </span>
-            <RowLabel name={folder.name} count={folder.linkCount} />
+            <RowLabel name={folder.name} count={folderItemCount(folder)} />
             <CurrentMark
               active={active}
               shortcut={shortcut}
@@ -350,7 +356,12 @@ export function FolderSelectDropdown() {
     );
   };
 
-  const label = currentFolder?.name ?? "Home";
+  // An idea's page reads as where the idea is filed (Home when unfiled).
+  const shownFolder = onIdeas
+    ? (folders.find((folder) => folder.id === ideaFolderId) ?? null)
+    : currentFolder;
+  const label = shownFolder?.name ?? "Home";
+  const triggerEmoji = shownFolder?.emoji ?? HOME_EMOJI;
 
   return (
     <>
@@ -413,7 +424,7 @@ export function FolderSelectDropdown() {
             // `gap-2` matches the menu rows (see MENU_ALIGN_OFFSET).
             className="max-w-52 min-w-0 shrink gap-2 ps-2"
           >
-            <FolderEmoji emoji={currentFolder?.emoji ?? HOME_EMOJI} />
+            <FolderEmoji emoji={triggerEmoji} />
             <Typography
               component="span"
               size="small"
@@ -482,7 +493,7 @@ export function FolderSelectDropdown() {
                     onSelect={() => demoSelectFolder(folder.id)}
                   >
                     <FolderEmoji emoji={folder.emoji} />
-                    <RowLabel name={folder.name} count={folder.linkCount} />
+                    <RowLabel name={folder.name} count={folderItemCount(folder)} />
                     <CurrentMark
                       active={active}
                       shortcut={folderShortcutKey(index)}

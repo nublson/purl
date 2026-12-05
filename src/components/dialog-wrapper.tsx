@@ -26,6 +26,12 @@ interface DialogWrapperProps {
   className?: string;
   /** `data-*` attributes for the dialog's content element. */
   contentData?: Record<`data-${string}`, string | boolean>;
+  /**
+   * Where focus goes on close. Radix returns it to the dialog's own trigger,
+   * so a dialog without one (opened from elsewhere) needs this, or focus
+   * falls to the page.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function DialogWrapper({
@@ -37,6 +43,7 @@ export function DialogWrapper({
   onOpenChange: controlledOnOpenChange,
   className,
   contentData,
+  onCloseAutoFocus,
 }: DialogWrapperProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
@@ -47,6 +54,7 @@ export function DialogWrapper({
       {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
       <DialogContent
         {...contentData}
+        onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
           "gap-4 px-0 z-51",
           // pb-5 + the scroll area's pb-1 keep the 24px bottom inset.

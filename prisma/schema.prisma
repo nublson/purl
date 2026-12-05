@@ -39,6 +39,7 @@ model User {
   accounts      Account[]
   links         Link[]
   folders       Folder[]
+  ideas         Idea[]
   /// Usernames this user had before: shared /@username URLs redirect.
   usernameRedirects UsernameRedirect[]
   /// How the user's lists show links (Home, folders): rows or a grid of cards.
@@ -93,6 +94,30 @@ model Link {
   @@map("links")
 }
 
+model Idea {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// First line of the idea; null when it is empty (shown as "Untitled idea").
+  title     String?
+  /// Plain text of the document, for search and the snippet.
+  text      String   @default("")
+  /// Tiptap document JSON.
+  content   Json
+  /// Nonce the client sends with a new idea's POST: a retried or repeated
+  /// create of the same draft returns the idea it already made.
+  clientId  String?
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, clientId])
+  @@index([userId, updatedAt])
+  @@index([userId, folderId, updatedAt])
+  @@map("ideas")
+}
+
 model Folder {
   id          String   @id @default(cuid())
   name        String
@@ -113,6 +138,7 @@ model Folder {
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   links       Link[]
+  ideas       Idea[]
   /// Slugs this folder had before a rename: shared URLs redirect.
   slugRedirects FolderSlugRedirect[]
   createdAt   DateTime @default(now())

@@ -39,6 +39,8 @@ const MAX_NAME_LENGTH = 60;
 type DialogFolderFormProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Where focus goes on close (see `DialogWrapper`). */
+  onCloseAutoFocus?: (event: Event) => void;
 } & (
   | {
       mode: "create";
@@ -62,12 +64,14 @@ export function DialogFolderForm({
   mode,
   folder,
   onCreated,
+  onCloseAutoFocus,
 }: DialogFolderFormProps) {
   return (
     <DialogWrapper
       title={mode === "create" ? "New folder" : "Edit folder"}
       open={open}
       onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
       content={
         <FolderForm
           folder={folder}

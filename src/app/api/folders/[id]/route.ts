@@ -6,6 +6,7 @@ import {
   parseViewField,
 } from "@/lib/folder-errors";
 import { deleteFolder, updateFolder } from "@/lib/folders";
+import { ideasEnabledFor } from "@/lib/ideas-access";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { LINKS_ORIGIN_HEADER, parseLinksOrigin } from "@/lib/realtime-constants";
 import { getBrowserSessionUserId } from "@/lib/require-browser-session";
@@ -88,7 +89,12 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const result = await deleteFolder(userId, id, { withLinks });
+    // "Delete folder and contents": its ideas go too, but only for users who
+    // can see them (v1 and MCP never pass `withIdeas`).
+    const result = await deleteFolder(userId, id, {
+      withLinks,
+      withIdeas: withLinks && ideasEnabledFor(userId),
+    });
     broadcastLinksChanged(
       userId,
       parseLinksOrigin(request.headers.get(LINKS_ORIGIN_HEADER)),

@@ -1,6 +1,9 @@
 import { MAX_PASTED_URLS } from "@/lib/limits";
 import { isSameLinkUrl, omniboxSaveUrl } from "@/lib/omnibox";
 
+/** The toast when a paste holds more than `MAX_PASTED_URLS` URLs. */
+export const TOO_MANY_PASTED_URLS_MESSAGE = `Paste up to ${MAX_PASTED_URLS} links at a time.`;
+
 export type PastedUrls = {
   /** The distinct URLs, in the order they were pasted. */
   urls: string[];

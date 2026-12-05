@@ -14,6 +14,7 @@ function folder(id: string, name: string, position: number): FolderSummary {
     position,
     view: null, sharedView: null,
     linkCount: 0,
+    ideaCount: 0,
   };
 }
 

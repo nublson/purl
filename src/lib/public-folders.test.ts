@@ -6,8 +6,10 @@ const mockUserFindUnique = vi.fn();
 const mockUsernameRedirect = vi.fn();
 const mockFolderFindFirst = vi.fn();
 const mockSlugRedirect = vi.fn();
+const mockIdeaFindMany = vi.fn();
 vi.mock("@/lib/prisma", () => ({
   default: {
+    idea: { findMany: mockIdeaFindMany, count: mockIdeaFindMany },
     user: { findUnique: mockUserFindUnique },
     usernameRedirect: { findUnique: mockUsernameRedirect },
     folder: { findFirst: mockFolderFindFirst },
@@ -104,6 +106,11 @@ describe("getPublicFolderPage", () => {
       links: [PUBLIC_LINK],
       nextCursor: "next",
     });
+  });
+
+  it("listPublicFolderLinks ignores ideas in the folder", async () => {
+    await listPublicFolderLinks({ userId: "u1", folderId: "f1" });
+    expect(mockIdeaFindMany).not.toHaveBeenCalled();
   });
 
   it("is null for a private folder, exactly like a missing one", async () => {

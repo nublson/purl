@@ -14,12 +14,14 @@ describe("toApiFolder", () => {
     view: "grid",
     sharedView: "list",
     linkCount: 5,
+    ideaCount: 3,
   });
 
-  it("omits the app-only view fields from the v1/MCP shape", () => {
+  it("omits the app-only view fields and ideaCount from the v1/MCP shape", () => {
     const api = toApiFolder(folder());
     expect(api).not.toHaveProperty("view");
     expect(api).not.toHaveProperty("sharedView");
+    expect(api).not.toHaveProperty("ideaCount");
     expect(api).toEqual({
       id: "f1",
       name: "Reading",

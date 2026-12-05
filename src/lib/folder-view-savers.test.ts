@@ -71,6 +71,7 @@ describe("withFolderView", () => {
     position: 1,
     view: null, sharedView: null,
     linkCount: 0,
+    ideaCount: 0,
     ...over,
   });
 

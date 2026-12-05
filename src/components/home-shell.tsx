@@ -3,6 +3,7 @@
 import { LinkGrid, LinkGroup } from "@/components/link-group";
 import { useLinkView } from "@/contexts/link-view-context";
 import { LinkSelectionBar } from "@/components/link-selection-bar";
+import { NewIdeaButton } from "@/components/new-idea-button";
 import { LinkOmnibox } from "@/components/link-omnibox";
 import {
   forgetLinkPreview,
@@ -25,6 +26,7 @@ import {
 import { useLinksSyncActions, useLinksSyncState } from "@/hooks/use-links-sync";
 import { useCurrentFolder, useFolders } from "@/hooks/use-folders";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
+import { useReturnRefresh } from "@/hooks/use-return-refresh";
 import { HOME_LINKS_PAGE_SIZE } from "@/lib/limits";
 import {
   clearLeavingLinks,
@@ -72,14 +74,16 @@ import {
 import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
 import { requestUsageRefresh } from "@/lib/usage-events";
 import {
-  countGroupedLinks,
-  groupLinksByDate,
-  mergeLinkGroups,
-  parseJsonLinkGroups,
-  parseJsonLinks,
-  type Link,
-  type LinkGroup as LinkGroupType,
-} from "@/utils/links";
+  countFeedItems,
+  feedItemId,
+  feedLinks,
+  groupFeedByDate,
+  mergeFeedGroups,
+  parseJsonFeedGroups,
+  type FeedGroup,
+  type FeedItem,
+} from "@/utils/feed";
+import { parseJsonLinks, type Link } from "@/utils/links";
 import {
   readTimeZoneCookie,
   serializeTimeZoneCookie,
@@ -98,9 +102,6 @@ import {
 import { toast } from "sonner";
 import { LinkGroupEmpty } from "./link-group-empty";
 
-/** Coming back to the app after at least this long away refreshes the list. */
-const RETURN_REFRESH_AFTER_MS = 30_000;
-
 /** Wait after the last keystroke before the list follows the search field. */
 const SEARCH_DEBOUNCE_MS = 250;
 /** A first search slower than this shows a skeleton… */
@@ -109,7 +110,7 @@ const SEARCH_SKELETON_DELAY_MS = 300;
 const SEARCH_SKELETON_MIN_MS = 300;
 
 type LinksPageResponse = {
-  groups: Parameters<typeof parseJsonLinkGroups>[0];
+  groups: Parameters<typeof parseJsonFeedGroups>[0];
   nextCursor: string | null;
   total?: number;
   timeZone?: string;
@@ -119,16 +120,37 @@ async function fetchLinksPage(params: URLSearchParams) {
   const res = await fetch(`/api/links?${params}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to load links (${res.status})`);
   const data = (await res.json()) as LinksPageResponse;
-  return { ...data, groups: parseJsonLinkGroups(data.groups) };
+  return { ...data, groups: parseJsonFeedGroups(data.groups) };
 }
 
 /** Rows whose favicons load eagerly: about two phone screens. */
 const EAGER_FAVICONS = 15;
 
-function linksById(groups: LinkGroupType[]) {
+/** Each item's folder (null: unfiled), by id: links and ideas alike. */
+function foldersById(groups: FeedGroup[]) {
   return new Map(
-    groups.flatMap((group) => group.links.map((link) => [link.id, link] as const)),
+    groups.flatMap((group) =>
+      group.items.map((item) =>
+        item.kind === "link"
+          ? ([item.link.id, item.link.folderId ?? null] as const)
+          : ([item.idea.id, item.idea.folderId] as const),
+      ),
+    ),
   );
+}
+
+/** Each item's kind by id, for the selection bar's copy ("2 items"). */
+function kindsById(groups: FeedGroup[]) {
+  return new Map(
+    groups.flatMap((group) =>
+      group.items.map((item) => [feedItemId(item), item.kind] as const),
+    ),
+  );
+}
+
+/** Every item's id, in display order. */
+function feedIds(groups: FeedGroup[]): string[] {
+  return groups.flatMap((group) => group.items.map(feedItemId));
 }
 
 export function HomeShell({
@@ -139,7 +161,7 @@ export function HomeShell({
   folderId,
 }: {
   userId: string | null;
-  initialGroups: LinkGroupType[];
+  initialGroups: FeedGroup[];
   initialNextCursor: string | null;
   timeZone: string;
   /** Set on a `/folders/[slug]` page to scope every `/api/links` fetch to that folder. Omitted on /home. */
@@ -244,7 +266,7 @@ export function HomeShell({
     const startedAt = Date.now();
     const limit = fresh
       ? HOME_LINKS_PAGE_SIZE
-      : Math.max(countGroupedLinks(groupsRef.current), HOME_LINKS_PAGE_SIZE);
+      : Math.max(countFeedItems(groupsRef.current), HOME_LINKS_PAGE_SIZE);
     try {
       const params = new URLSearchParams({ limit: String(limit) });
       const query = searchQueryRef.current;
@@ -273,9 +295,7 @@ export function HomeShell({
       setGroups(page.groups);
       setNextCursor(page.nextCursor);
       if (reconcile) {
-        linkSelection.retain(
-          page.groups.flatMap((group) => group.links.map((link) => link.id)),
-        );
+        linkSelection.retain(feedIds(page.groups));
       }
       cursorQueryRef.current = query;
       setLoadedQuery(query);
@@ -310,9 +330,7 @@ export function HomeShell({
       const { ids, folderId: target } = (event as CustomEvent<LinksMovedDetail>)
         .detail;
       if (target === folderId) return;
-      const shown = new Set(
-        groupsRef.current.flatMap((group) => group.links.map((link) => link.id)),
-      );
+      const shown = new Set(feedIds(groupsRef.current));
       markLinksLeaving(ids.filter((id) => shown.has(id)));
     };
     window.addEventListener(LINKS_MOVED_EVENT, onMoved);
@@ -361,18 +379,19 @@ export function HomeShell({
   const savableUrls = pasted.tooMany ? [] : pastedUrls;
   const alreadySaved =
     saveUrl !== null &&
-    groups.some((group) =>
-      group.links.some((link) => isSameLinkUrl(link.url, saveUrl)),
-    );
-  // A folder's search also finds your other links, to add here. A URL in
-  // the field is the Save row's (saving it files it here).
+    feedLinks(groups).some((link) => isSameLinkUrl(link.url, saveUrl));
+  // A folder's search also finds your other links and ideas, to add here.
+  // A URL in the field is the Save row's (saving it files it here).
   const otherResults = useOmniboxAddResults(folderId, searchQuery);
-  const addLinks = useMemo(
+  const addItems = useMemo(
     () =>
       saveUrl
-        ? otherResults.links.filter((link) => !isSameLinkUrl(link.url, saveUrl))
-        : otherResults.links,
-    [otherResults.links, saveUrl],
+        ? otherResults.items.filter(
+            (item) =>
+              item.kind !== "link" || !isSameLinkUrl(item.link.url, saveUrl),
+          )
+        : otherResults.items,
+    [otherResults.items, saveUrl],
   );
 
   // A search on its way (typing, its debounce, the list's reload and, in a
@@ -388,7 +407,7 @@ export function HomeShell({
     query: loadedQuery,
     groups: initialGroups,
     nextCursor: initialNextCursor,
-    addLinks,
+    addItems,
     addHasMore: otherResults.hasMore,
   }));
   if (
@@ -396,20 +415,20 @@ export function HomeShell({
     (settled.query !== loadedQuery ||
       settled.groups !== groups ||
       settled.nextCursor !== nextCursor ||
-      settled.addLinks !== addLinks ||
+      settled.addItems !== addItems ||
       settled.addHasMore !== otherResults.hasMore)
   ) {
     setSettled({
       query: loadedQuery,
       groups,
       nextCursor,
-      addLinks,
+      addItems,
       addHasMore: otherResults.hasMore,
     });
   }
   const addResults = useMemo(
-    () => ({ ...otherResults, links: settled.addLinks, hasMore: settled.addHasMore }),
-    [otherResults, settled.addLinks, settled.addHasMore],
+    () => ({ ...otherResults, items: settled.addItems, hasMore: settled.addHasMore }),
+    [otherResults, settled.addItems, settled.addHasMore],
   );
 
   // The first search from the whole list has nothing relevant to keep on
@@ -453,24 +472,31 @@ export function HomeShell({
     "transition-opacity duration-150 ease-out motion-reduce:transition-none",
     pending && !skeletonShown ? "opacity-60 delay-150" : "delay-0",
   );
-  // A link added from the Add section joins this folder's results at once,
+  // A link or idea added from the Add section joins this folder's results at once,
   // under its day (as the server will list it), gliding there from its row
   // in the section while everything it displaces slides into place (FLIP:
   // positions recorded here, played once that render is on screen). The
   // reload that follows the move confirms it; a failed move takes it out.
   const onAddingFromSearch = useCallback(
-    (link: Link) => {
+    (item: FeedItem) => {
       glide();
+      const id = feedItemId(item);
       // A reload already on its way predates this: its list mustn't drop
-      // the link again (the move's own reload replaces it).
+      // the item again (the move's own reload replaces it).
       reloadSeq.current++;
+      // Filed here now. A move isn't an edit: an idea keeps its updatedAt,
+      // so it lands under the same day the server will list it.
+      const filed: FeedItem =
+        item.kind === "link"
+          ? { kind: "link", link: { ...item.link, folderId: folderId ?? null } }
+          : { kind: "idea", idea: { ...item.idea, folderId: folderId ?? null } };
       setGroups((current) =>
-        groupLinksByDate(
+        groupFeedByDate(
           [
             ...current.flatMap((group) =>
-              group.links.filter((other) => other.id !== link.id),
+              group.items.filter((other) => feedItemId(other) !== id),
             ),
-            { ...link, folderId: folderId ?? null },
+            filed,
           ],
           { timeZone: groupsTimeZone },
         ),
@@ -486,9 +512,9 @@ export function HomeShell({
           current
             .map((group) => ({
               ...group,
-              links: group.links.filter((other) => other.id !== link.id),
+              items: group.items.filter((other) => feedItemId(other) !== id),
             }))
-            .filter((group) => group.links.length > 0),
+            .filter((group) => group.items.length > 0),
         );
         if (reloadNow) void reload();
       };
@@ -542,23 +568,10 @@ export function HomeShell({
   // Coming back after a while (e.g. an installed app resumed on iOS, whose
   // Realtime connection may have dropped while suspended) quietly reloads
   // the list (and with it Home's total) and the folder counts.
-  useEffect(() => {
-    let hiddenAt: number | null = null;
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAt = Date.now();
-        return;
-      }
-      if (hiddenAt !== null && Date.now() - hiddenAt >= RETURN_REFRESH_AFTER_MS) {
-        refreshFolders();
-        void reload({ reconcile: true });
-      }
-      hiddenAt = null;
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [reload, refreshFolders]);
+  useReturnRefresh(() => {
+    refreshFolders();
+    void reload({ reconcile: true });
+  });
 
   // If the browser's time zone differs from the one the server resolved (and
   // from what's already cookied), persist it and reload once so grouping
@@ -608,7 +621,7 @@ export function HomeShell({
         void reload();
         return;
       }
-      setGroups((current) => mergeLinkGroups(current, page.groups));
+      setGroups((current) => mergeFeedGroups(current, page.groups));
       setNextCursor(page.nextCursor);
     } catch {
       // Sentinel stays visible; scrolling again retries.
@@ -870,13 +883,15 @@ export function HomeShell({
   // (deleted, moved out) don't render, so they don't spend it.
   const eagerFaviconsByGroup = shownGroups.reduce<number[]>((counts, group, index) => {
     const used = counts.reduce((sum, count) => sum + count, 0);
-    const visible = group.links.filter((link) => !isHidden(link.id)).length;
+    const visible = group.items.filter((item) => !isHidden(feedItemId(item))).length;
     counts[index] = Math.min(visible, EAGER_FAVICONS - used);
     return counts;
   }, []);
   const allLinksHidden =
     !nextCursor &&
-    shownGroups.every((group) => group.links.every((link) => isHidden(link.id)));
+    shownGroups.every((group) =>
+      group.items.every((item) => isHidden(feedItemId(item))),
+    );
 
   // The selectable links are the ones on screen, in display order. A search
   // only hides links, so the selection outlives it; only the whole list (no
@@ -940,21 +955,23 @@ export function HomeShell({
   }, [deepLinked]);
 
   // The media viewer steps through the same links (its image and video
-  // pearls; audio plays in place), in the same order.
+  // pearls; audio plays in place, ideas aren't pearls), in the same order.
+  // Selection takes every item, links and ideas alike.
   useEffect(() => {
     const shown: string[] = [];
     const shownLinks: Link[] = [];
     const gone: string[] = [];
     for (const group of shownGroups) {
-      for (const link of group.links) {
+      for (const item of group.items) {
+        const id = feedItemId(item);
         const hidden =
-          pendingDeletes.get(link.id) === "hidden" ||
-          leavingLinks.get(link.id)?.phase === "hidden";
+          pendingDeletes.get(id) === "hidden" ||
+          leavingLinks.get(id)?.phase === "hidden";
         if (hidden) {
-          gone.push(link.id);
+          gone.push(id);
         } else {
-          shown.push(link.id);
-          shownLinks.push(link);
+          shown.push(id);
+          if (item.kind === "link") shownLinks.push(item.link);
         }
       }
     }
@@ -970,27 +987,29 @@ export function HomeShell({
   // without counting as a close (the URL keeps `?pearl=`).
   useEffect(() => () => mediaViewer.unregisterPage(), []);
 
-  // Each link loaded in this list, searches included, for the selection
-  // bar: its folder ("Remove from folders"), also for selected links the
-  // current search hides. A newer load of a link wins.
-  const [knownLinks, setKnownLinks] = useState(() => ({
+  // Each item (link or idea) loaded in this list, searches included, for
+  // the selection bar: its folder ("Remove from folders") and its kind (the
+  // bar's copy: links, ideas or items), also for selected items the
+  // current search hides. A newer load wins.
+  const [knownFolders, setKnownFolders] = useState(() => ({
     groups,
-    byId: linksById(groups),
+    byId: foldersById(groups),
+    kinds: kindsById(groups),
   }));
-  if (knownLinks.groups !== groups) {
-    setKnownLinks({
+  if (knownFolders.groups !== groups) {
+    setKnownFolders({
       groups,
-      byId: new Map([...knownLinks.byId, ...linksById(groups)]),
+      byId: new Map([...knownFolders.byId, ...foldersById(groups)]),
+      kinds: new Map([...knownFolders.kinds, ...kindsById(groups)]),
     });
   }
-  const linkById = knownLinks.byId;
+  const folderById = knownFolders.byId;
   const folderOf = useCallback(
-    (linkId: string) => {
-      const link = linkById.get(linkId);
-      return link ? (link.folderId ?? null) : undefined;
-    },
-    [linkById],
+    (id: string) => (folderById.has(id) ? (folderById.get(id) ?? null) : undefined),
+    [folderById],
   );
+  const kindById = knownFolders.kinds;
+  const kindOf = useCallback((id: string) => kindById.get(id), [kindById]);
 
   // A selection belongs to one list: switching folders or leaving drops it.
   useEffect(() => () => linkSelection.clear(), [folderId]);
@@ -999,7 +1018,7 @@ export function HomeShell({
   const shownQuery = settled.query;
   // Whether the answer on screen was one with Save rows (a URL or several):
   // judged on the settled query, not the field's text, so clearing the field
-  // doesn't flash "no links match" while the whole list loads.
+  // doesn't flash "Nothing matches" while the whole list loads.
   const settledOffersSave =
     Boolean(omniboxSaveUrl(shownQuery)) ||
     parsePastedUrls(shownQuery).urls.length >= 2;
@@ -1069,7 +1088,7 @@ export function HomeShell({
         // A URL that matches nothing: the Save row above is the answer.
         // In a folder, so are your other links that match (below).
         (shownQuery && settledOffersSave) ||
-        (folderId && shownQuery && addResults.links.length > 0) ? null : (
+        (folderId && shownQuery && addResults.items.length > 0) ? null : (
           <div className={dimClass}>
             <LinkGroupEmpty
               inFolder={Boolean(folderId)}
@@ -1093,7 +1112,7 @@ export function HomeShell({
                   ? [
                       {
                         label: "Today",
-                        links: [],
+                        items: [],
                         pending: pendingSave,
                         uploads,
                       },
@@ -1101,7 +1120,7 @@ export function HomeShell({
                   : []),
                 ...shownGroups.map((group, groupIndex) => ({
                   label: group.label,
-                  links: group.links,
+                  items: group.items,
                   pending: group.label === "Today" ? pendingSave : null,
                   uploads: group.label === "Today" ? uploads : undefined,
                   eagerFavicons: eagerFaviconsByGroup[groupIndex],
@@ -1114,13 +1133,13 @@ export function HomeShell({
               one under the same key, so a batch's indicator isn't remounted. */}
           {view !== "grid" &&
             (showSyntheticToday
-              ? [{ label: "Today", links: [] as Link[] }, ...shownGroups]
+              ? [{ label: "Today", items: [] as FeedItem[] }, ...shownGroups]
               : shownGroups
             ).map((group, groupIndex) => (
               <LinkGroup
                 key={group.label}
                 label={group.label}
-                links={group.links}
+                items={group.items}
                 newLinkId={arrivingId}
                 pending={group.label === "Today" ? pendingSave : null}
                 uploads={group.label === "Today" ? uploads : undefined}
@@ -1185,7 +1204,9 @@ export function HomeShell({
       ) : null}
       {/* Pinned to the bottom, so they come last in the page too: keyboard
           order follows the screen (list, selection bar, search field). */}
-      <LinkSelectionBar folderOf={folderOf} />
+      <LinkSelectionBar folderOf={folderOf} kindOf={kindOf} />
+      {/* Touch screens: start an idea from the field's start. */}
+      <NewIdeaButton />
       <LinkOmnibox
         value={query}
         onChange={setQuery}

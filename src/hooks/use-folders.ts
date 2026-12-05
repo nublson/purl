@@ -21,8 +21,10 @@ import { requestUsageRefresh } from "@/lib/usage-events";
 import { resolveCurrentFolder } from "@/lib/current-folder";
 import {
   formatBulkMoveMessage,
+  pluralizeNoun,
+  type ItemNoun,
+  formatFolderDeletedMessage,
   formatFolderLabel,
-  formatLinkCount,
 } from "@/lib/folder-display";
 import { announceLinksMoved } from "@/lib/leaving-links";
 import { MAX_FOLDERS } from "@/lib/limits";
@@ -109,6 +111,8 @@ export type MoveLinksOptions = {
    * runs once the revert is saved (or failed), before the lists reload.
    */
   onUndo?: (ids: string[]) => (() => void) | void;
+  /** What the toast calls the moved items: "link" (default), "idea", or "item" (mixed). */
+  noun?: ItemNoun;
 };
 
 export function useFolderActions(): {
@@ -124,7 +128,7 @@ export function useFolderActions(): {
   deleteFolder: (
     id: string,
     opts: { withLinks: boolean },
-  ) => Promise<ActionResult<{ deletedLinks: number }>>;
+  ) => Promise<ActionResult<{ deletedLinks: number; deletedIdeas?: number }>>;
   moveLink: (
     linkId: string,
     folderId: string | null,
@@ -215,7 +219,7 @@ export function useFolderActions(): {
     async (
       id: string,
       opts: { withLinks: boolean },
-    ): Promise<ActionResult<{ deletedLinks: number }>> => {
+    ): Promise<ActionResult<{ deletedLinks: number; deletedIdeas?: number }>> => {
       const result = await removeFolder(id, opts.withLinks);
       if (result.ok) {
         // Patch locally before the /home redirect below, for the same
@@ -230,10 +234,13 @@ export function useFolderActions(): {
         }
         // Deleted uploads free storage (Settings → Usage).
         if (result.data.deletedLinks > 0) requestUsageRefresh();
+        // Counts its ideas too ("Folder and 4 items deleted"); Home's
+        // total above is links only.
         toast.success(
-          result.data.deletedLinks > 0
-            ? `Folder and ${formatLinkCount(result.data.deletedLinks)} deleted`
-            : "Folder deleted",
+          formatFolderDeletedMessage(
+            result.data.deletedLinks,
+            result.data.deletedIdeas ?? 0,
+          ),
         );
         notifyLinksChanged();
         if (currentFolder?.id === id) {
@@ -326,7 +333,7 @@ export function useFolderActions(): {
       }
       const { moved } = result.data;
       if (moved.length === 0) {
-        const error = "Those links no longer exist.";
+        const error = `Those ${pluralizeNoun(opts?.noun ?? "link", 2)} no longer exist.`;
         toast.error(error);
         notifyLinksChanged();
         return { ok: false, error };
@@ -347,7 +354,12 @@ export function useFolderActions(): {
         null;
 
       toast.success(
-        formatBulkMoveMessage({ count: moved.length, target, source }),
+        formatBulkMoveMessage({
+          count: moved.length,
+          target,
+          source,
+          noun: opts?.noun,
+        }),
         {
           // Its own toast: a later batch of other links must not replace
           // this one and take its Undo away.

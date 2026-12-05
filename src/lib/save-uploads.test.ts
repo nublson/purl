@@ -95,8 +95,11 @@ function handlers() {
     onProgress: vi.fn<(id: string, progress: number) => void>(),
     onPreview: vi.fn(),
     onDone: vi.fn<(id: string, link: unknown) => Promise<void>>(async () => {}),
-    onError: vi.fn<(id: string, message: string) => void>(),
+    onError: vi.fn<
+      (id: string, message: string, info?: { toasted: boolean }) => void
+    >(),
     onBatchDone: vi.fn(),
+    onQueued: vi.fn<(id: string, file: File) => void>(),
   };
 }
 
@@ -185,7 +188,11 @@ describe("uploadFiles", () => {
       type: "image/heic",
     });
 
-    await uploadFiles([heic, png("ok.png")], h);
+    const run = uploadFiles([heic, png("ok.png")], h);
+    // Queued synchronously, before any file starts; a rejected file isn't.
+    expect(h.onQueued.mock.calls.map(([, file]) => file.name)).toEqual(["ok.png"]);
+    expect(h.onStart).not.toHaveBeenCalled();
+    await run;
 
     expect(toastError).toHaveBeenCalledWith(
       "photo.heic isn't a supported format. Use JPEG, PNG, GIF, WebP, AVIF or SVG for images.",
@@ -332,8 +339,20 @@ describe("uploadFiles", () => {
     expect(startedNames).toEqual(["a.png", "b.png", "c.png"]);
     expect(h.onDone).toHaveBeenCalledTimes(1);
     expect(h.onError).toHaveBeenCalledTimes(2);
+    // The limit was toasted once for the batch, so its files say so.
+    expect(h.onError.mock.calls.map(([, , info]) => info)).toEqual([
+      { toasted: true },
+      { toasted: true },
+    ]);
     expect(h.onBatchDone).toHaveBeenCalledTimes(1);
     expect(h.onBatchDone).toHaveBeenCalledWith({ uploaded: 1 });
+    // Every valid file was queued, in order, with the id it starts under.
+    expect(h.onQueued.mock.calls.map(([, file]) => file.name)).toEqual(
+      files.map((file) => file.name),
+    );
+    expect(h.onQueued.mock.calls.slice(0, 3).map(([id]) => id)).toEqual(
+      h.onStart.mock.calls.map(([item]) => item.id),
+    );
   });
 
   it("stops the queue when the row hits the link limit", async () => {
@@ -403,6 +422,7 @@ describe("uploadFiles", () => {
     expect(h.onError).toHaveBeenCalledWith(
       expect.any(String),
       "Too many uploads at once. Try again in 30 minutes.",
+      { toasted: true },
     );
   });
 
@@ -584,7 +604,7 @@ describe("retryUpload", () => {
     const h = handlers();
     await uploadFiles([png("a.png")], h);
     const id = h.onStart.mock.calls[0][0].id;
-    expect(h.onError).toHaveBeenCalledWith(id, "Server error");
+    expect(h.onError).toHaveBeenCalledWith(id, "Server error", { toasted: false });
 
     fail = false;
     expect(await retryUpload(id, h)).toBe(true);

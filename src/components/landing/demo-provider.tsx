@@ -37,6 +37,7 @@ export function DemoProvider({
         view: f.view,
         sharedView: null,
         linkCount: f.linkCount,
+        ideaCount: 0,
       })),
     [data.folders],
   );

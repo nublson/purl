@@ -4,6 +4,7 @@ import {
   DEFAULT_FOLDER_EMOJI,
   MAX_FOLDER_DESCRIPTION_LENGTH,
 } from "@/lib/folder-display";
+import { ideasEnabledFor } from "@/lib/ideas-access";
 import {
   linkViewFromDbOrNull,
   linkViewToDb,
@@ -37,7 +38,7 @@ const MAX_EMOJI_LENGTH = 32;
 const EMOJI_PATTERN =
   /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[0-9#*]\uFE0F?\u20E3|\p{Regional_Indicator}{2}/u;
 
-/** Row shape returned for folder listings/mutations, with the derived link count flattened. */
+/** Row shape returned for folder listings/mutations, with the derived link and idea counts flattened. */
 export type FolderSummary = {
   id: string;
   name: string;
@@ -61,7 +62,13 @@ export type FolderSummary = {
    * Share popover, never by the owner's own view switch. App-only, like `view`.
    */
   sharedView: LinkView | null;
+  /** Links filed here (links only: v1 and MCP report this). */
   linkCount: number;
+  /**
+   * Ideas filed here; 0 when Ideas is off for the user. The app counts a
+   * folder's items as `linkCount + ideaCount`. App-only (`toApiFolder`).
+   */
+  ideaCount: number;
 };
 
 /** Thrown when a folder id/slug doesn't resolve to one owned by the given user. Routes map this to 404. */
@@ -128,8 +135,15 @@ type FolderRowWithCount = {
   position?: number;
   linkView?: "LIST" | "GRID" | null;
   sharedView?: "LIST" | "GRID" | null;
-  _count: { links: number };
+  _count: { links: number; ideas?: number };
 };
+
+/** The `_count` include for folder summaries: ideas are counted only for users with Ideas on. */
+function countInclude(userId: string) {
+  return {
+    _count: { select: { links: true, ideas: ideasEnabledFor(userId) } },
+  } as const;
+}
 
 function toSummary(row: FolderRowWithCount): FolderSummary {
   return {
@@ -143,6 +157,7 @@ function toSummary(row: FolderRowWithCount): FolderSummary {
     view: linkViewFromDbOrNull(row.linkView),
     sharedView: linkViewFromDbOrNull(row.sharedView),
     linkCount: row._count.links,
+    ideaCount: row._count.ideas ?? 0,
   };
 }
 
@@ -301,7 +316,21 @@ export async function listFoldersForUser(
 ): Promise<FolderSummary[]> {
   const rows = await prisma.folder.findMany({
     where: { userId },
-    include: { _count: { select: { links: true } } },
+    include: countInclude(userId),
+    orderBy: [{ position: "asc" }, { name: "asc" }],
+  });
+  return (rows as FolderRowWithCount[]).map(toSummary);
+}
+
+/** The user's folders among `ids`, as summaries (ids that are missing or not theirs are left out). */
+export async function getFoldersByIds(
+  userId: string,
+  ids: string[],
+): Promise<FolderSummary[]> {
+  if (ids.length === 0) return [];
+  const rows = await prisma.folder.findMany({
+    where: { id: { in: ids }, userId },
+    include: countInclude(userId),
     orderBy: [{ position: "asc" }, { name: "asc" }],
   });
   return (rows as FolderRowWithCount[]).map(toSummary);
@@ -355,7 +384,7 @@ export async function getFolderBySlug(
 ): Promise<FolderSummary | null> {
   const row = await prisma.folder.findFirst({
     where: { userId, slug },
-    include: { _count: { select: { links: true } } },
+    include: countInclude(userId),
   });
   return row ? toSummary(row as FolderRowWithCount) : null;
 }
@@ -367,7 +396,7 @@ export async function getFolderById(
 ): Promise<FolderSummary | null> {
   const row = await prisma.folder.findFirst({
     where: { id: folderId, userId },
-    include: { _count: { select: { links: true } } },
+    include: countInclude(userId),
   });
   return row ? toSummary(row as FolderRowWithCount) : null;
 }
@@ -414,7 +443,7 @@ export async function createFolderInTx(
       description: normalizedDescription,
       position: (_max.position ?? 0) + 1,
     },
-    include: { _count: { select: { links: true } } },
+    include: countInclude(userId),
   });
   return toSummary(created as FolderRowWithCount);
 }
@@ -555,7 +584,7 @@ export async function updateFolder(
       const row = await tx.folder.update({
         where: { id },
         data,
-        include: { _count: { select: { links: true } } },
+        include: countInclude(userId),
       });
       if (slugChanged) {
         // The old slug keeps working for shared links: it redirects to the
@@ -580,18 +609,26 @@ export async function updateFolder(
   }
 }
 
-/** Deletes a folder owned by `userId`. With `withLinks`, its links are deleted too (in the same transaction, their uploaded files after it commits); otherwise they're kept (and un-foldered via the DB's `SetNull`). */
+/**
+ * Deletes a folder owned by `userId`. With `withLinks`, its links are deleted
+ * too (in the same transaction, uploaded files after it commits); otherwise
+ * they're kept (and un-foldered via the DB's `SetNull`). Its ideas are deleted
+ * only with `withLinks` and `withIdeas` (the app's "Delete folder and
+ * contents"); otherwise they're kept, unfiled. v1 and MCP never pass
+ * `withIdeas`: they stay links-only and report `deletedLinks` alone.
+ */
 export async function deleteFolder(
   userId: string,
   id: string,
-  opts: { withLinks: boolean },
-): Promise<{ deletedLinks: number }> {
+  opts: { withLinks: boolean; withIdeas?: boolean },
+): Promise<{ deletedLinks: number; deletedIdeas: number }> {
   // The per-user lock (as in createFolder/reorderFolders) so a reorder
   // can't check this folder, then find it gone when it writes.
-  const { deletedLinks, uploads } = await prisma.$transaction(async (tx) => {
+  const { deletedLinks, deletedIdeas, uploads } = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
     await assertFolderOwned(userId, id, tx);
     let deletedLinks = 0;
+    let deletedIdeas = 0;
     let uploads: BlobOwningRow[] = [];
     if (opts.withLinks) {
       uploads = await tx.link.findMany({
@@ -601,11 +638,16 @@ export async function deleteFolder(
       ({ count: deletedLinks } = await tx.link.deleteMany({
         where: { userId, folderId: id },
       }));
+      if (opts.withIdeas) {
+        ({ count: deletedIdeas } = await tx.idea.deleteMany({
+          where: { userId, folderId: id },
+        }));
+      }
     }
     await tx.folder.delete({ where: { id } });
-    return { deletedLinks, uploads };
+    return { deletedLinks, deletedIdeas, uploads };
   });
   // Only once the rows are gone for good: a rolled-back delete keeps its files.
   if (opts.withLinks) await deleteBlobsFor(userId, uploads);
-  return { deletedLinks };
+  return { deletedLinks, deletedIdeas };
 }

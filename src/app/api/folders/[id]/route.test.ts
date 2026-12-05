@@ -343,7 +343,22 @@ describe("DELETE /api/folders/[id]", () => {
     expect(await res.json()).toEqual({ deletedLinks: 3 });
     expect(mockDeleteFolder).toHaveBeenCalledWith("user-1", "f1", {
       withLinks: true,
+      withIdeas: false,
     });
+  });
+
+  it("deletes the folder's ideas with its links when Ideas is on", async () => {
+    vi.stubEnv("IDEAS_USER_IDS", "user-1");
+    mockGetBrowserSessionUserId.mockResolvedValue("user-1");
+    mockDeleteFolder.mockResolvedValue({ deletedLinks: 1, deletedIdeas: 2 });
+
+    const res = await DELETE(deleteRequest("?withLinks=true"), ctx());
+    expect(res.status).toBe(200);
+    expect(mockDeleteFolder).toHaveBeenCalledWith("user-1", "f1", {
+      withLinks: true,
+      withIdeas: true,
+    });
+    vi.unstubAllEnvs();
   });
 
   it("treats any non-'true' withLinks value as false", async () => {
@@ -355,6 +370,7 @@ describe("DELETE /api/folders/[id]", () => {
     expect(await res.json()).toEqual({ deletedLinks: 0 });
     expect(mockDeleteFolder).toHaveBeenCalledWith("user-1", "f1", {
       withLinks: false,
+      withIdeas: false,
     });
   });
 
@@ -366,6 +382,7 @@ describe("DELETE /api/folders/[id]", () => {
     expect(res.status).toBe(200);
     expect(mockDeleteFolder).toHaveBeenCalledWith("user-1", "f1", {
       withLinks: false,
+      withIdeas: false,
     });
   });
 

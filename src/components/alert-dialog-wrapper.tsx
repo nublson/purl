@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import * as React from "react";
 
 interface AlertDialogWrapperProps {
-  children: React.ReactNode;
+  /** The trigger; leave it out for a dialog opened from state (a menu item). */
+  children?: React.ReactNode;
   title: string;
   description?: string;
   content?: React.ReactNode;
@@ -39,7 +40,9 @@ export function AlertDialogWrapper({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+      {children ? (
+        <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+      ) : null}
       <AlertDialogContent
         nested={nested}
         size="default"

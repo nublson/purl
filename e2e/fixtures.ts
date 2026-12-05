@@ -6,6 +6,7 @@ import {
   deleteTestUser,
   resetTestUserData,
   seedFolder,
+  seedIdea,
   seedLink,
   type TestUser,
 } from "./support/db";
@@ -25,6 +26,7 @@ type TestFixtures = {
   /** Seeding helpers bound to `testUser`. */
   seed: {
     link: (link: Parameters<typeof seedLink>[1]) => Promise<string>;
+    idea: (idea: Parameters<typeof seedIdea>[1]) => Promise<string>;
     folder: (folder: {
       name: string;
       slug: string;
@@ -72,6 +74,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   seed: async ({ testUser }, provide) => {
     await provide({
       link: (link) => seedLink(testUser.id, link),
+      idea: (idea) => seedIdea(testUser.id, idea),
       folder: (folder) => seedFolder(testUser.id, folder),
     });
   },

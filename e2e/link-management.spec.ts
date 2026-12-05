@@ -24,7 +24,7 @@ test.describe("Link management", () => {
   test("a new user with no links sees the empty state", async ({ page }) => {
     await page.goto("/home");
     await expect(emptyState(page)).toBeVisible();
-    await expect(page.getByText("No links yet")).toBeVisible();
+    await expect(page.getByText("Nothing here yet")).toBeVisible();
   });
 
   test("a seeded link shows its title and domain", async ({ page, seed }) => {

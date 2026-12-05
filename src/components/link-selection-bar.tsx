@@ -7,7 +7,13 @@ import {
   type FolderSummary,
 } from "@/hooks/use-folders";
 import { useLinksSyncActions } from "@/hooks/use-links-sync";
-import { formatFolderLabel, formatLinkCount } from "@/lib/folder-display";
+import {
+  formatFolderLabel,
+  formatItemCount,
+  pluralizeNoun,
+  selectionNoun,
+  type ItemNoun,
+} from "@/lib/folder-display";
 import { afterTap, haptic } from "@/lib/haptics";
 import {
   linkSelection,
@@ -73,14 +79,19 @@ const TOUCH_ICON_TARGET =
  *
  * `folderOf` gives a loaded link's folder id (null when unfiled), so Move
  * on Home only offers "Remove from folders" when a selected link is in one.
+ * `kindOf` gives a loaded item's kind, so the copy says "links", "ideas" or
+ * (mixed) "items".
  */
 export function LinkSelectionBar({
   folderOf,
+  kindOf,
 }: {
   folderOf: (linkId: string) => string | null | undefined;
+  kindOf: (id: string) => "link" | "idea" | undefined;
 }) {
   const selectedIds = useSelectedLinkIds();
   const count = selectedIds.size;
+  const noun = selectionNoun(Array.from(selectedIds, kindOf));
   // Every link on screen: with a search on, selected links it hides don't
   // count, and unselecting leaves them selected.
   const allSelected = useAreAllShownSelected();
@@ -109,9 +120,11 @@ export function LinkSelectionBar({
       target?: FolderSummary,
     ) => {
       if (ids.length === 0) return;
+      const movedNoun = selectionNoun(ids.map(kindOf));
       const result = await moveLinks(ids, folderId, {
         target,
         quietError: target !== undefined,
+        noun: movedNoun,
       });
       // Only the moved links leave the selection: ones picked while the
       // request was in flight stay selected.
@@ -119,19 +132,22 @@ export function LinkSelectionBar({
       else if (target) {
         // "New folder…": the folder exists now even though the move failed.
         toast.error(
-          `Created ${formatFolderLabel(target)}, but the links weren’t moved into it. Use Move to try again.`,
+          `Created ${formatFolderLabel(target)}, but the ${pluralizeNoun(movedNoun, 2)} weren’t moved into it. Use Move to try again.`,
         );
       }
     },
-    [moveLinks],
+    [moveLinks, kindOf],
   );
 
   const deleteSelected = React.useCallback(() => {
     const ids = linkSelection.selectedIds();
     if (ids.length === 0) return;
-    deleteLinksWithUndo(ids, { onDeleted: notifyLinksChanged });
+    deleteLinksWithUndo(ids, {
+      onDeleted: notifyLinksChanged,
+      noun: selectionNoun(ids.map(kindOf)),
+    });
     linkSelection.clear();
-  }, [notifyLinksChanged]);
+  }, [notifyLinksChanged, kindOf]);
 
   const toggleAll = React.useCallback(() => {
     if (allSelected) linkSelection.unselectShown();
@@ -192,12 +208,15 @@ export function LinkSelectionBar({
   // The count while the bar animates out (the selection is already empty).
   const [shownCount, setShownCount] = React.useState(count);
   if (count > 0 && count !== shownCount) setShownCount(count);
+  // Likewise its noun (links, ideas, items).
+  const [shownNoun, setShownNoun] = React.useState<ItemNoun>(noun);
+  if (count > 0 && noun !== shownNoun) setShownNoun(noun);
 
   return (
     <>
       {/* Always mounted, so clearing is announced too. */}
       <Typography component="span" role="status" className="sr-only">
-        {count > 0 ? `${formatLinkCount(count)} selected` : ""}
+        {count > 0 ? `${formatItemCount(count, noun)} selected` : ""}
       </Typography>
       <DialogFolderForm
         mode="create"
@@ -215,7 +234,7 @@ export function LinkSelectionBar({
               key="link-selection-bar"
               ref={toolbarRef}
               role="toolbar"
-              aria-label="Selected links"
+              aria-label={`Selected ${pluralizeNoun(shownNoun, 2)}`}
               onKeyDown={onToolbarKeyDown}
               // Whichever button gets focus (Tab, arrows, a click) becomes
               // the bar's Tab stop.
@@ -351,7 +370,7 @@ export function LinkSelectionBar({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Delete ${formatLinkCount(shownCount)}`}
+                  aria-label={`Delete ${formatItemCount(shownCount, shownNoun)}`}
                   // Muted at rest so it doesn't outweigh Move; the destructive
                   // variant's colors only on hover or focus, right before a click.
                   className={cn(TOUCH_ICON_TARGET, "rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:border-destructive/40 focus-visible:bg-destructive/10 focus-visible:text-destructive focus-visible:ring-destructive dark:hover:bg-destructive/20 dark:focus-visible:bg-destructive/20")}

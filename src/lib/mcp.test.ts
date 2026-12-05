@@ -195,6 +195,7 @@ describe("registerPurlResources", () => {
     isPublic: false,
     position: 1, view: null, sharedView: null,
     linkCount: 2,
+    ideaCount: 0,
   };
   const folderB = {
     ...folderA,
@@ -416,6 +417,7 @@ describe("registerPurlResources through a real server", () => {
     isPublic: false,
     position: 1, view: null, sharedView: null,
     linkCount: 0,
+    ideaCount: 0,
   });
 
   beforeEach(() => {
@@ -852,6 +854,15 @@ describe("listFoldersTool", () => {
     const result = await listFoldersTool("user-1");
     expect(mockListFoldersForUser).toHaveBeenCalledWith("user-1");
     expect(parse(result)).toEqual(folders);
+  });
+
+  it("leaves ideaCount out: MCP folders are links-only", async () => {
+    mockListFoldersForUser.mockResolvedValue([
+      { id: "f1", name: "Reading", slug: "reading", emoji: "🦪", linkCount: 3, ideaCount: 2 },
+    ]);
+    const [folder] = parse(await listFoldersTool("user-1")) as Record<string, unknown>[];
+    expect(folder).toMatchObject({ id: "f1", linkCount: 3 });
+    expect(folder).not.toHaveProperty("ideaCount");
   });
 });
 

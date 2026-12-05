@@ -161,8 +161,8 @@ export function patchFolderView(
 export function removeFolder(
   id: string,
   withLinks: boolean,
-): Promise<ActionResult<{ deletedLinks: number }>> {
-  return mutate<{ deletedLinks: number }>(
+): Promise<ActionResult<{ deletedLinks: number; deletedIdeas?: number }>> {
+  return mutate<{ deletedLinks: number; deletedIdeas?: number }>(
     `/api/folders/${id}?withLinks=${withLinks}`,
     { method: "DELETE" },
     "delete the folder",

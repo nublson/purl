@@ -4,8 +4,10 @@ import { useLeavingLinks } from "@/lib/leaving-links";
 import { LINK_GRID_COLUMNS } from "@/lib/link-view";
 import { usePendingLinkDeletes } from "@/lib/pending-link-deletes";
 import { cn } from "@/lib/utils";
-import { Link } from "@/utils/links";
+import { feedItemId, type FeedItem } from "@/utils/feed";
 import type { ReactNode } from "react";
+import { IdeaCard } from "./idea-card";
+import { IdeaItem } from "./idea-item";
 import { LinkCard } from "./link-card";
 import { LinkItem } from "./link-item";
 import { MasonryItem, useMasonry } from "./masonry";
@@ -21,49 +23,55 @@ import { PendingLinkCard } from "./skeletons/pending-link-card";
 import { SharedLinkCardSkeleton } from "./skeletons/shared-folder";
 import { ItemGroup } from "./ui/item";
 
+/** A row's wrapper in the list (see `LinkGroup`'s rows). */
+const ROW_WRAPPER_CLASS =
+  "[content-visibility:auto] has-[[data-pearl-morphing]]:[content-visibility:visible] [contain-intrinsic-size:auto_48px] max-md:[contain-intrinsic-size:auto_56px] [&:has(+div_[data-selected])_[data-selected]]:rounded-b-none [&:has([data-selected])+div_[data-selected]]:rounded-t-none";
+
 interface LinkGroupProps {
   label: string;
-  links: Link[];
+  /** The day's links and ideas, in display order. */
+  items: FeedItem[];
   /** The link just saved: its row plays the arrival (see `LinkItem`). */
   newLinkId?: string | null;
   /** A save in flight here: its placeholder comes first. */
   pending?: PendingSave | null;
   /** Files uploading here, with their Retry/Dismiss: first, in order. */
   uploads?: { items: PendingUpload[]; actions: PendingUploadActions };
-  /** How many of the first links load their favicons (or thumbnails) eagerly. */
+  /** How many of the first items load their favicons (or thumbnails) eagerly. */
   eagerFavicons?: number;
 }
 
 /**
- * The links still on screen: deleted-but-undoable links are hidden, and so
- * are links moved out of this folder once they've faded out.
+ * The items still on screen: deleted-but-undoable ones are hidden, and so
+ * are ones moved out of this folder once they've faded out.
  */
-function useVisibleLinks(links: Link[]): Link[] {
+function useVisibleItems(items: FeedItem[]): FeedItem[] {
   const pendingDeletes = usePendingLinkDeletes();
   const leaving = useLeavingLinks();
-  return links.filter(
-    (link) =>
-      pendingDeletes.get(link.id) !== "hidden" &&
-      leaving.get(link.id)?.phase !== "hidden",
-  );
+  return items.filter((item) => {
+    const id = feedItemId(item);
+    return (
+      pendingDeletes.get(id) !== "hidden" && leaving.get(id)?.phase !== "hidden"
+    );
+  });
 }
 
 /**
- * One day of links under its heading, as rows (the list view; the grid
+ * One day of links and ideas under its heading, as rows (the list view; the grid
  * isn't split by day, see `LinkGrid`).
  */
 export const LinkGroup = ({
   label,
-  links,
+  items,
   newLinkId,
   pending,
   uploads,
   eagerFavicons = 0,
 }: LinkGroupProps) => {
   const headingId = `link-group-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  // A day whose links are all hidden drops its heading too.
-  const visibleLinks = useVisibleLinks(links);
-  if (visibleLinks.length === 0 && !pending && !uploads?.items.length) {
+  // A day whose items are all hidden drops its heading too.
+  const visibleItems = useVisibleItems(items);
+  if (visibleItems.length === 0 && !pending && !uploads?.items.length) {
     return null;
   }
 
@@ -96,25 +104,36 @@ export const LinkGroup = ({
             animateIn
           />
         ) : null}
-        {visibleLinks.map((link, index) => (
-          // content-visibility skips layout/paint for off-screen rows; the
-          // intrinsic size (one row) keeps the scrollbar stable. Adjacent
-          // selected rows join into one shape: square the corners they share.
-          // While a media pearl's icon morphs to or from the viewer, the
-          // containment lifts so the morph isn't clipped to the row.
-          <div
-            key={link.id}
-            role="listitem"
-            data-flip={`link:${link.id}`}
-            className="[content-visibility:auto] has-[[data-pearl-morphing]]:[content-visibility:visible] [contain-intrinsic-size:auto_48px] max-md:[contain-intrinsic-size:auto_56px] [&:has(+div_[data-selected])_[data-selected]]:rounded-b-none [&:has([data-selected])+div_[data-selected]]:rounded-t-none"
-          >
-            <LinkItem
-              link={link}
-              eagerFavicon={index < eagerFavicons}
-              arriving={link.id === newLinkId}
-            />
-          </div>
-        ))}
+        {visibleItems.map((item, index) =>
+          item.kind === "idea" ? (
+            <div
+              key={item.idea.id}
+              role="listitem"
+              data-flip={`idea:${item.idea.id}`}
+              className={ROW_WRAPPER_CLASS}
+            >
+              <IdeaItem idea={item.idea} />
+            </div>
+          ) : (
+            // content-visibility skips layout/paint for off-screen rows; the
+            // intrinsic size (one row) keeps the scrollbar stable. Adjacent
+            // selected rows join into one shape: square the corners they
+            // share. While a media pearl's icon morphs to or from the viewer,
+            // the containment lifts so the morph isn't clipped to the row.
+            <div
+              key={item.link.id}
+              role="listitem"
+              data-flip={`link:${item.link.id}`}
+              className={ROW_WRAPPER_CLASS}
+            >
+              <LinkItem
+                link={item.link}
+                eagerFavicon={index < eagerFavicons}
+                arriving={item.link.id === newLinkId}
+              />
+            </div>
+          ),
+        )}
       </ItemGroup>
     </section>
   );
@@ -141,12 +160,15 @@ export function LinkGrid({
   const { masonry, listRef } = useMasonry(true);
   const pendingDeletes = usePendingLinkDeletes();
   const leaving = useLeavingLinks();
-  const isVisible = (link: Link) =>
-    pendingDeletes.get(link.id) !== "hidden" &&
-    leaving.get(link.id)?.phase !== "hidden";
+  const isVisible = (item: FeedItem) => {
+    const id = feedItemId(item);
+    return (
+      pendingDeletes.get(id) !== "hidden" && leaving.get(id)?.phase !== "hidden"
+    );
+  };
 
   const cells = groups.flatMap((group) => {
-    const visible = group.links.filter(isVisible);
+    const visible = group.items.filter(isVisible);
     const headingId = `link-group-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     const heading = (
       // From md it sits in the 40px gutter above its card (the first row's
@@ -183,7 +205,16 @@ export function LinkGrid({
         ),
       });
     }
-    visible.forEach((link, index) => {
+    visible.forEach((item, index) => {
+      if (item.kind === "idea") {
+        groupCells.push({
+          key: item.idea.id,
+          flip: `idea:${item.idea.id}`,
+          node: <IdeaCard idea={item.idea} dayHeadingId={headingId} />,
+        });
+        return;
+      }
+      const link = item.link;
       groupCells.push({
         key: link.id,
         flip: `link:${link.id}`,
