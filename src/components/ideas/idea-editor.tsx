@@ -133,7 +133,10 @@ export default function IdeaEditor({
     // typed into it meanwhile.
     onFocus: ({ editor }) => {
       const typed = takeHeldKeyboard();
-      if (typed) queueMicrotask(() => editor.commands.insertContent(typed));
+      // A text node: a string would be read as HTML.
+      if (typed) {
+        queueMicrotask(() => editor.commands.insertContent({ type: "text", text: typed }));
+      }
     },
   });
 
