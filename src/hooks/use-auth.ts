@@ -14,7 +14,8 @@ export function useAuth() {
     try {
       res = await signIn.social({
         provider,
-        callbackURL: "/home",
+        // The landing page sends a signed-in user to their start page.
+        callbackURL: "/",
         errorCallbackURL: "/",
       });
     } catch {

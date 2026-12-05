@@ -404,4 +404,183 @@ test.describe("Starting a new idea", () => {
     expect(new URL(page.url()).pathname).toBe(ideaUrlPath);
     await expect(editor(page)).toContainText("Plan the launch");
   });
+
+  test("New idea is focused and ready to type in, however it's opened", async ({
+    page,
+  }) => {
+    // The search field's lightbulb.
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.locator('[data-cy="new-idea-button"]').click();
+    await expect(page).toHaveURL(/\/ideas\/new$/);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type("From the lightbulb");
+    await expect(editor(page)).toContainText("From the lightbulb");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+
+    // The N shortcut.
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.keyboard.press("n");
+    await expect(page).toHaveURL(/\/ideas\/new$/);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type("From the shortcut");
+    await expect(editor(page)).toContainText("From the shortcut");
+  });
+});
+
+test.describe("Starting a new idea on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  // iOS raises the keyboard only for a focus made inside the tap, so the tap
+  // focuses a hidden field and the editor takes focus from it once it's
+  // there. Playwright can't show whether a real iPhone's keyboard comes up:
+  // this checks the hand-off (focus lands in the editor, the field goes,
+  // nothing typed in between is lost).
+  test("a tap on New idea hands the keyboard to the editor", async ({ page }) => {
+    // Notes whether the hidden field was ever focused.
+    await page.addInitScript(() => {
+      document.addEventListener(
+        "focusin",
+        (event) => {
+          if ((event.target as Element).matches?.("[data-keyboard-hold]")) {
+            (window as unknown as { __held?: boolean }).__held = true;
+          }
+        },
+        true,
+      );
+    });
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.locator('[data-cy="new-idea-button"]').tap();
+    // Typed at once, before the editor may be there.
+    await page.keyboard.type("Typed right away");
+    await expect(page).toHaveURL(/\/ideas\/(new|[^/?#]+)$/);
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page)).toContainText("Typed right away");
+    await expect(page.locator("[data-keyboard-hold]")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __held?: boolean }).__held),
+    ).toBe(true);
+  });
+});
+
+/** Dispatches a paste of `html` (with `text` as its plain version) on the editor. */
+async function pasteHtmlIntoEditor(page: Page, html: string, text: string) {
+  await page.evaluate(
+    ({ html, text, selector }) => {
+      const data = new DataTransfer();
+      data.setData("text/html", html);
+      data.setData("text/plain", text);
+      document.querySelector(selector)!.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    },
+    { html, text, selector: EDITOR },
+  );
+}
+
+test.describe("Writing an idea", () => {
+  test.beforeEach(async ({ page }) => {
+    const res = await page.request.get("/api/ideas");
+    test.skip(res.status() === 404, "Ideas is off: set IDEAS_USER_IDS=* in .env.e2e");
+  });
+
+  test("the empty line the caret is on says what it is and what to try", async ({ page }) => {
+    await openNewIdea(page);
+    const empty = editor(page).locator(".is-empty");
+    await expect(empty).toHaveAttribute(
+      "data-placeholder",
+      "Write an idea, or type @ to mention a link or folder",
+    );
+    await page.keyboard.type("First line");
+    await page.keyboard.press("Enter");
+    await expect(empty).toHaveAttribute(
+      "data-placeholder",
+      /^Type @ for links and folders, (⌘K|Ctrl\+K) to add a link$/,
+    );
+    await page.locator('[data-cy="idea-format-bar"]').getByRole("button", { name: "To-do" }).click();
+    await expect(editor(page).locator('ul[data-type="taskList"]')).toHaveCount(1);
+    await expect
+      .poll(() => empty.evaluate((el) => getComputedStyle(el, "::before").content))
+      .toBe('"To-do"');
+  });
+
+  test("a mention shows its whole title on hover", async ({ page, seed }) => {
+    await seed.folder({
+      name: "Research notes for the quarterly product strategy offsite",
+      slug: "research",
+      emoji: "🧭",
+    });
+    await openNewIdea(page);
+    await page.keyboard.type("See ");
+    await mention(page, "Resea", "Research notes");
+    await chips(page).hover();
+    await expect(page.locator('[data-cy="mention-preview"]')).toHaveText(
+      "🧭Research notes for the quarterly product strategy offsite",
+    );
+    await page.mouse.move(0, 0);
+    await expect(page.locator('[data-cy="mention-preview"]')).toHaveCount(0);
+  });
+
+  test("⌘K links the selection and ⌘⌥2 makes it a heading", async ({ page }) => {
+    await openNewIdea(page);
+    await expect(
+      page.locator('[data-cy="idea-format-bar"]').getByRole("button", { name: "Heading" }),
+    ).toBeVisible();
+    await page.keyboard.type("Read later");
+    for (let i = 0; i < "Read later".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("ControlOrMeta+k");
+    const field = page.getByRole("textbox", { name: "Link" });
+    await expect(field).toBeFocused();
+    await page.keyboard.type("not a link");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert").filter({ hasText: "Only http" })).toHaveText(
+      "Only http and https links",
+    );
+    await field.fill("example.net");
+    await page.keyboard.press("Enter");
+    await expect(editor(page).locator('a[href="https://example.net/"]')).toHaveText("Read later");
+    // Focus comes back to the editor a frame after the field closes.
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+Alt+Digit2");
+    await expect(editor(page).locator("h2")).toHaveText("Read later");
+  });
+
+  test("a paste from Google Docs keeps its formatting, not Docs' bold wrapper", async ({
+    page,
+  }) => {
+    await openNewIdea(page);
+    await pasteHtmlIntoEditor(
+      page,
+      '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1234"><p dir="ltr" style="line-height:1.38"><span style="font-size:11pt;font-weight:400;">Plain and </span><span style="font-size:11pt;font-weight:700;">bold</span></p></b>',
+      "Plain and bold",
+    );
+    await expect(editor(page)).toContainText("Plain and bold");
+    await expect(editor(page).locator("strong")).toHaveText("bold");
+  });
+});
+
+test.describe("Writing an idea on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the format bar's buttons format and keep the editor focused", async ({
+    page,
+  }) => {
+    const res = await page.request.get("/api/ideas");
+    test.skip(res.status() === 404, "Ideas is off: set IDEAS_USER_IDS=* in .env.e2e");
+    await page.goto("/ideas/new");
+    await expect(editor(page)).toBeVisible();
+    await editor(page).tap();
+    await page.keyboard.type("Buy milk");
+    const bar = page.locator('[data-cy="idea-format-bar"]');
+    await bar.getByRole("button", { name: "To-do" }).tap();
+    await expect(editor(page).locator('ul[data-type="taskList"] li > div')).toHaveText("Buy milk");
+    await expect(editor(page)).toBeFocused();
+    // Hide keyboard leaves the editor, and the bar goes with it.
+    await bar.getByRole("button", { name: "Hide keyboard" }).tap();
+    await expect(editor(page)).not.toBeFocused();
+    await expect(bar).toHaveCount(0);
+  });
 });

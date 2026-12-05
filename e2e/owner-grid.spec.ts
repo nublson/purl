@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { chooseView, expect, test, waitForHydration } from "./fixtures";
+import { chooseView, expect, headerViewButton, test, waitForHydration } from "./fixtures";
 import { setAccountView } from "./support/db";
 
 // The owner's grid: chosen in the user menu (View mode: List / Grid), saved on the
@@ -38,12 +38,7 @@ test.describe("Owner grid view", () => {
     await page.reload();
     await waitForHydration(page, '[data-cy="link-card"]');
     await expect(cards(page)).toHaveCount(3);
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await expect(page.getByRole("menuitemradio", { name: "Grid" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await page.keyboard.press("Escape");
+    await expect(headerViewButton(page, "Grid")).toHaveAttribute("aria-pressed", "true");
 
     await chooseView(page, "List");
     await expect(page.locator('[data-cy="link-item"]')).toHaveCount(3);
@@ -365,8 +360,7 @@ test.describe("Per-folder view", () => {
     await page.keyboard.press("2");
     await expect(page).toHaveURL(/\/folders\/alpha$/);
     await expect(cards(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await expect(page.getByRole("menuitemradio", { name: "Grid" })).toHaveAttribute("aria-checked", "true");
+    await expect(headerViewButton(page, "Grid")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("a folder without its own view follows Home's; one with its own doesn't", async ({ page, seed, testUser }) => {

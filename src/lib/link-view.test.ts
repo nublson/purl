@@ -36,6 +36,9 @@ describe("link view", () => {
     expect(parseLayoutChange({ folderTags: 1 })).toBeNull();
     expect(parseLayoutChange({ playVideos: "no" })).toBeNull();
     expect(parseLayoutChange({ playVideos: false })).toEqual({ playVideos: false });
+    expect(parseLayoutChange({ startPage: "new-idea" })).toEqual({ startPage: "new-idea" });
+    expect(parseLayoutChange({ startPage: "home" })).toEqual({ startPage: "home" });
+    expect(parseLayoutChange({ startPage: "ideas" })).toBeNull();
     expect(parseLayoutChange(null)).toBeNull();
   });
 });

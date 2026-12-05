@@ -12,21 +12,36 @@ export type LinkView = "list" | "grid";
  * default) and whether video pearls play in the grid while in view
  * (`User.playVideos`, on by default; off plays on hover only).
  */
-export type LayoutPrefs = { view: LinkView; folderTags: boolean; playVideos: boolean };
+export type LayoutPrefs = {
+  view: LinkView;
+  folderTags: boolean;
+  playVideos: boolean;
+  /** What opening the app shows (`User.startPage`; see `start-page.ts`). */
+  startPage: StartPage;
+};
+
+/** What opening the app shows a signed-in user: Home, or a new idea. */
+export type StartPage = "home" | "new-idea";
 
 export const DEFAULT_LAYOUT: LayoutPrefs = {
   view: "list",
   folderTags: false,
   playVideos: true,
+  startPage: "home",
 };
 
 /**
- * A layout change from a request body: `view`, `folderTags` and/or
- * `playVideos`, at least one, each valid; null otherwise.
+ * A layout change from a request body: `view`, `folderTags`, `playVideos`
+ * and/or `startPage`, at least one, each valid; null otherwise.
  */
 export function parseLayoutChange(body: unknown): Partial<LayoutPrefs> | null {
   if (body === null || typeof body !== "object") return null;
-  const record = body as { view?: unknown; folderTags?: unknown; playVideos?: unknown };
+  const record = body as {
+    view?: unknown;
+    folderTags?: unknown;
+    playVideos?: unknown;
+    startPage?: unknown;
+  };
   const change: Partial<LayoutPrefs> = {};
   if ("view" in record) {
     const view = parseLinkView(record.view);
@@ -40,6 +55,10 @@ export function parseLayoutChange(body: unknown): Partial<LayoutPrefs> | null {
   if ("playVideos" in record) {
     if (typeof record.playVideos !== "boolean") return null;
     change.playVideos = record.playVideos;
+  }
+  if ("startPage" in record) {
+    if (record.startPage !== "home" && record.startPage !== "new-idea") return null;
+    change.startPage = record.startPage;
   }
   return Object.keys(change).length > 0 ? change : null;
 }

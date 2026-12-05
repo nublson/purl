@@ -3,16 +3,34 @@ import { MentionChip, MENTION_CHIP_ATTR } from "@/components/ideas/mention-chip"
 import { pendingChipsPlugin } from "@/lib/idea-pending-chips";
 import { mentionAttrsFromHtml } from "@/lib/idea-mentions";
 import { MENTION_NODE, type MentionAttrs } from "@/lib/ideas-shared";
-import { Extension, InputRule, type Extensions } from "@tiptap/core";
+import { cleanPastedHtml } from "@/lib/idea-editor-input";
+import { isApplePlatform } from "@/lib/platform";
+import { Extension, InputRule, type Editor, type Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
 import { Placeholder } from "@tiptap/extensions";
+import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 
-export const IDEA_PLACEHOLDER = "Write an idea…";
+/**
+ * The placeholder on the empty line the caret is on (`showOnlyCurrent`,
+ * inside lists too): "Heading 2" on a heading, how to start on an empty
+ * idea, else how to mention (and, with a keyboard, ⌘K / Ctrl+K to link).
+ * A line in a list reads "To-do" or "List item" instead, set in
+ * `idea-editor.tsx`'s CSS: Tiptap keeps a paragraph's placeholder when only
+ * the list around it changes, so the text here can't depend on it.
+ */
+export function ideaPlaceholder({ node, editor }: { node: PmNode; editor: Editor }): string {
+  if (node.type.name === "heading") return `Heading ${node.attrs.level}`;
+  if (editor.isEmpty) return "Write an idea, or type @ to mention a link or folder";
+  if (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) {
+    return "Type @ for links and folders";
+  }
+  return `Type @ for links and folders, ${isApplePlatform() ? "⌘K" : "Ctrl+K"} to add a link`;
+}
 
 /** Reads a pasted chip element through `mentionAttrsFromHtml`. */
 function fromElement(element: HTMLElement): MentionAttrs | null {
@@ -140,6 +158,41 @@ export const IdeaPaste = Extension.create<IdeaPasteOptions>({
   },
 });
 
+/** Word and Google Docs pastes cleaned (`cleanPastedHtml`) before they're parsed. */
+const PasteCleanup = Extension.create({
+  name: "pasteCleanup",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("pasteCleanup"),
+        props: { transformPastedHTML: cleanPastedHtml },
+      }),
+    ];
+  },
+});
+
+/**
+ * Shortcuts beyond StarterKit's own (⌘⌥1–3 headings, ⌘⇧7 / ⌘⇧8 lists, ⌘B,
+ * ⌘I) and TaskList's ⌘⇧9: ⌘K asks for a link on the selection
+ * (`onLinkRequest`, the editor's link field), ⌘⌥0 turns a heading back into
+ * a paragraph.
+ */
+const IdeaShortcuts = Extension.create<{ onLinkRequest: () => void }>({
+  name: "ideaShortcuts",
+  addOptions() {
+    return { onLinkRequest: () => {} };
+  },
+  addKeyboardShortcuts() {
+    return {
+      "Mod-k": () => {
+        this.options.onLinkRequest();
+        return true;
+      },
+      "Mod-Alt-0": () => this.editor.commands.setParagraph(),
+    };
+  },
+});
+
 /**
  * GitHub's `- [ ] ` and `- [x] ` make a task. Typing `- ` already makes a
  * bullet, and TaskItem's own `[ ] ` rule can't wrap a bullet's paragraph, so
@@ -183,14 +236,16 @@ const BulletToTask = Extension.create({
 
 /**
  * The idea editor's extensions: paragraphs, headings 1–3, bullet, numbered
- * and task lists, hard breaks, bold, italic, links (only for a failed
+ * and task lists, hard breaks, bold, italic, links (⌘K, and a failed
  * paste's fallback text), and mentions. Markdown typing shortcuts come from
- * the input rules; there is no toolbar. `paste` sets who pasted files
- * upload for, and whether uploads are on.
+ * the input rules, the rest from the keyboard shortcuts and the format bar.
+ * `paste` sets who pasted files upload for, and whether uploads are on;
+ * `onLinkRequest` opens the link field (⌘K).
  */
 export function ideaExtensions(opts: {
   suggestion: Omit<SuggestionOptions, "editor">;
   paste: IdeaPasteOptions;
+  onLinkRequest?: () => void;
 }): Extensions {
   return [
     StarterKit.configure({
@@ -206,8 +261,14 @@ export function ideaExtensions(opts: {
     TaskList,
     TaskItem.configure({ nested: true }),
     BulletToTask,
-    Placeholder.configure({ placeholder: IDEA_PLACEHOLDER }),
+    Placeholder.configure({
+      placeholder: ideaPlaceholder,
+      includeChildren: true,
+      showOnlyCurrent: true,
+    }),
     PurlMention.configure({ suggestion: opts.suggestion }),
     IdeaPaste.configure(opts.paste),
+    PasteCleanup,
+    IdeaShortcuts.configure({ onLinkRequest: opts.onLinkRequest ?? (() => {}) }),
   ];
 }

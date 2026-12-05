@@ -30,16 +30,23 @@ describe("getLayoutForUser", () => {
       linkView: "GRID",
       showFolderTags: true,
       playVideos: false,
+      startPage: "NEW_IDEA",
     });
 
     await expect(getLayoutForUser("user-1")).resolves.toEqual({
       view: "grid",
       folderTags: true,
       playVideos: false,
+      startPage: "new-idea",
     });
     expect(mockFindUnique).toHaveBeenCalledWith({
       where: { id: "user-1" },
-      select: { linkView: true, showFolderTags: true, playVideos: true },
+      select: {
+        linkView: true,
+        showFolderTags: true,
+        playVideos: true,
+        startPage: true,
+      },
     });
   });
 

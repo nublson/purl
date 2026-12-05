@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { FolderSelectDropdown } from "./folder-select-dropdown";
 import { FolderSharePopover } from "./folder-share-popover";
 import { HeaderAddMenu } from "./header-add-menu";
+import { HeaderViewToggle } from "./header-view-toggle";
 import { HideOnIdeas } from "./hide-on-ideas";
 import { Logo } from "./logo";
 import { HeaderActionsFallback } from "./skeletons/header-actions-fallback";
@@ -23,6 +24,7 @@ async function HeaderActions() {
         <HideOnIdeas>
           <FolderSharePopover />
           <HeaderAddMenu />
+          <HeaderViewToggle />
         </HideOnIdeas>
         <User />
       </div>

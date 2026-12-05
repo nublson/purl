@@ -1,4 +1,4 @@
-import { expect, test, waitForHydration } from "./fixtures";
+import { expect, headerViewButton, test, waitForHydration } from "./fixtures";
 import { pool, setAccountView, setFolderPublic } from "./support/db";
 import { silentWav } from "./support/media";
 
@@ -761,10 +761,8 @@ test.describe("Share popover", () => {
     await expect(page.locator('[data-cy="link-card"]')).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    // The user menu still shows the owner's view.
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await expect(page.getByRole("menuitemradio", { name: "List" })).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("Escape");
+    // The header's switch still shows the owner's view.
+    await expect(headerViewButton(page, "List")).toHaveAttribute("aria-pressed", "true");
 
     // A visitor gets the grid in the server's HTML once it's shared.
     await setFolderPublic(design, true);
@@ -777,11 +775,9 @@ test.describe("Share popover", () => {
       await visitor.close();
     }
 
-    // Switching the owner's view from the user menu leaves the shared view alone.
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitemradio", { name: "Grid" }).click();
-    await page.getByRole("menuitemradio", { name: "List" }).click();
-    await page.keyboard.press("Escape");
+    // Switching the owner's view from the header leaves the shared view alone.
+    await headerViewButton(page, "Grid").click();
+    await headerViewButton(page, "List").click();
     await page.getByRole("button", { name: "Public, sharing settings" }).click();
     await expect(row.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true");
   });
