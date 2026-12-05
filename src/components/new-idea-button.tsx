@@ -198,6 +198,10 @@ export function NewIdeaButton() {
           <Link
             ref={buttonRef}
             href={href}
+            // The whole page, not just its loading frame: a new idea has no
+            // content to go stale, so the click shows the editor at once
+            // (React holds content back ~300ms once a fallback has shown).
+            prefetch
             aria-label="New idea"
             aria-keyshortcuts={NEW_IDEA_SHORTCUT}
             aria-haspopup="menu"
