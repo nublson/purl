@@ -7,7 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AtSign, CheckSquare, Keyboard, Link2, List, Text } from "reicon-react";
+import { AtSign, CheckSquare, ChevronDown, Link2, List, Text } from "reicon-react";
 
 type FormatAction = {
   key: "heading" | "list" | "task" | "mention" | "link";
@@ -141,7 +141,7 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
         }}
         className="hidden size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:flex"
       >
-        <Keyboard className="size-5" aria-hidden />
+        <ChevronDown className="size-5" aria-hidden />
       </button>
     </div>
   );
