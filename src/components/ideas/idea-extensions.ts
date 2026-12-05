@@ -4,6 +4,7 @@ import { pendingChipsPlugin } from "@/lib/idea-pending-chips";
 import { mentionAttrsFromHtml } from "@/lib/idea-mentions";
 import { MENTION_NODE, type MentionAttrs } from "@/lib/ideas-shared";
 import { cleanPastedHtml } from "@/lib/idea-editor-input";
+import { isApplePlatform } from "@/lib/platform";
 import { Extension, InputRule, type Editor, type Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
@@ -16,13 +17,19 @@ import type { SuggestionOptions } from "@tiptap/suggestion";
 
 /**
  * The placeholder on the empty line the caret is on (`showOnlyCurrent`,
- * inside lists too): an empty idea asks for a start, an empty heading says
- * what it is, any other empty line invites more.
+ * inside lists too): "Heading 2" on a heading, how to start on an empty
+ * idea, else how to mention (and, with a keyboard, ⌘K / Ctrl+K to link).
+ * A line in a list reads "To-do" or "List item" instead, set in
+ * `idea-editor.tsx`'s CSS: Tiptap keeps a paragraph's placeholder when only
+ * the list around it changes, so the text here can't depend on it.
  */
 export function ideaPlaceholder({ node, editor }: { node: PmNode; editor: Editor }): string {
-  if (node.type.name === "heading") return "Heading";
-  if (editor.isEmpty) return "Start with a title, or just write";
-  return "Keep writing…";
+  if (node.type.name === "heading") return `Heading ${node.attrs.level}`;
+  if (editor.isEmpty) return "Write an idea, or type @ to mention a link or folder";
+  if (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) {
+    return "Type @ for links and folders";
+  }
+  return `Type @ for links and folders, ${isApplePlatform() ? "⌘K" : "Ctrl+K"} to add a link`;
 }
 
 /** Reads a pasted chip element through `mentionAttrsFromHtml`. */

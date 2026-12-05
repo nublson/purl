@@ -11,7 +11,8 @@ import { safeRemoteImgSrc } from "@/lib/safe-remote-img-url";
 import { cn } from "@/lib/utils";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { useRouter } from "next/navigation";
-import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import type { MentionLink } from "@/lib/ideas-shared";
 import { FileText, Globe, Image as ImageIcon, MusicNote, Video } from "reicon-react";
 
@@ -21,14 +22,12 @@ export const MENTION_CHIP_ATTR = "data-mention-chip";
 // Items sit on the text's baseline, so the chip's baseline is its label's
 // and it lines up with the words around it. An icon (favicon, spinner) has
 // no text baseline: aligned on it, a link chip rode 2px high and grew its
-// line, pushing the text down. Icons centre on their own instead. No pill:
-// the chip reads as an inline link, its label underlined (`LABEL`).
+// line, pushing the text down. Icons centre on their own instead.
 const CHIP =
-  "group/chip inline-flex max-w-[min(100%,24rem)] items-baseline gap-1 rounded-sm align-baseline leading-[inherit] select-none [&>img]:self-center [&>svg]:self-center";
+  "inline-flex max-w-[min(100%,24rem)] items-baseline gap-1 rounded bg-muted px-1 align-baseline leading-[inherit] select-none [&>img]:self-center [&>svg]:self-center";
 
-/** The label's underline: only the words, so it doesn't break at the icon. */
-const LABEL =
-  "underline decoration-foreground/30 underline-offset-4 transition-[text-decoration-color] duration-150 ease-[ease] [@media(hover:hover)]:group-hover/chip:decoration-foreground";
+/** How long the mouse rests on a chip before its preview card shows. */
+const PREVIEW_DELAY_MS = 400;
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -82,8 +81,16 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
   };
 
   const interactive = hrefOf(target) !== null || fallbackUrl !== null;
-  // The whole title (a long one is cut) and a link's host, on hover.
-  const hoverTitle = chipTitle(target);
+  // The preview card: the whole title (a long one is cut) and a link's
+  // host, after the mouse rests on the chip. Touch shows none.
+  const [preview, setPreview] = useState<DOMRect | null>(null);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hidePreview = () => {
+    clearTimeout(previewTimer.current);
+    setPreview(null);
+  };
+  useEffect(() => () => clearTimeout(previewTimer.current), []);
+  const details = chipDetails(target);
   const pearl =
     target.state === "link" && isPearlMention(target.link) ? target.link.id : null;
 
@@ -119,7 +126,17 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
         data-pearl-button={pearl ?? undefined}
         // Focus coming back from the viewer: nothing here to hold back.
         onFocus={pearl ? () => void consumeReturningFocus() : undefined}
-        title={hoverTitle}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== "mouse" || !details) return;
+          const el = event.currentTarget;
+          clearTimeout(previewTimer.current);
+          previewTimer.current = setTimeout(
+            () => setPreview(el.getBoundingClientRect()),
+            PREVIEW_DELAY_MS,
+          );
+        }}
+        onPointerLeave={hidePreview}
+        onPointerDown={hidePreview}
         onClick={onClick}
         onKeyDown={onKeyDown}
         className={cn(
@@ -134,13 +151,19 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
       >
         <ChipBody attrs={attrs} target={target} removed={removed} resolved={resolved} />
       </span>
+      {preview && details && (target.state === "folder" || target.state === "link") && (
+        <ChipPreview rect={preview} target={target} details={details} />
+      )}
     </NodeViewWrapper>
   );
 }
 
-function chipTitle(target: MentionTarget): string | undefined {
-  if (target.state === "folder") return target.folder.name;
-  if (target.state !== "link") return undefined;
+type ChipDetails = { title: string; host: string | null };
+
+/** The preview card's lines: a folder's name, or a link's title and host. */
+function chipDetails(target: MentionTarget): ChipDetails | null {
+  if (target.state === "folder") return { title: target.folder.name, host: null };
+  if (target.state !== "link") return null;
   const { title, url, upload } = target.link;
   let host: string | null = null;
   if (!upload) {
@@ -150,8 +173,47 @@ function chipTitle(target: MentionTarget): string | undefined {
       host = null;
     }
   }
-  const name = title || url;
-  return host && host !== name ? `${name} — ${host}` : name;
+  return { title: title || url, host };
+}
+
+/**
+ * A chip's preview card, above it: its icon, the whole title (two lines at
+ * most) and a link's host. Decorative (`aria-hidden`): the chip's own text
+ * and button already name it.
+ */
+function ChipPreview({
+  rect,
+  target,
+  details,
+}: {
+  rect: DOMRect;
+  target: Extract<MentionTarget, { state: "folder" | "link" }>;
+  details: ChipDetails;
+}) {
+  return createPortal(
+    <div
+      aria-hidden
+      data-cy="mention-preview"
+      className="pointer-events-none fixed z-50 flex w-72 origin-bottom-left items-start gap-2.5 rounded-lg border bg-popover p-3 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95 duration-150 ease-out-strong motion-reduce:zoom-in-100"
+      style={{
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 296)),
+        bottom: window.innerHeight - rect.top + 8,
+      }}
+    >
+      {target.state === "link" ? (
+        <ChipLinkIcon link={target.link} className="mt-0.5" />
+      ) : (
+        <span>{target.folder.emoji}</span>
+      )}
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="line-clamp-2 text-sm leading-snug font-medium break-words">
+          {details.title}
+        </span>
+        {details.host && <span className="text-xs text-muted-foreground">{details.host}</span>}
+      </span>
+    </div>,
+    document.body,
+  );
 }
 
 function hrefOf(target: MentionTarget): string | null {
@@ -185,7 +247,7 @@ function ChipBody({
       return (
         <>
           <span aria-hidden>{target.folder.emoji}</span>
-          <span className={cn("truncate", LABEL)}>{target.folder.name}</span>
+          <span className="truncate">{target.folder.name}</span>
         </>
       );
     case "link":
@@ -195,7 +257,7 @@ function ChipBody({
             link={target.link}
             className={resolved ? RESOLVE_FADE : undefined}
           />
-          <span className={cn("truncate", LABEL, resolved && RESOLVE_FADE)}>
+          <span className={cn("truncate", resolved && RESOLVE_FADE)}>
             {target.link.title || target.link.url}
           </span>
         </>

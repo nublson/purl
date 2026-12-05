@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useState } from "react";
-import { AtSign, CheckSquare, Link2, List, Text, X } from "reicon-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { AtSign, CheckSquare, Link2, List, Text } from "reicon-react";
 
 type FormatAction = {
   key: "heading" | "list" | "task" | "mention" | "link";
@@ -70,10 +71,11 @@ const keepEditorFocus = {
 };
 
 /**
- * Formatting while the editor has focus. On phones (`phone:`): an "Aa"
- * button over the keyboard's top-right corner that opens a row of five
- * buttons (Heading, List, To-do, Mention, Link). With a pointer that hovers:
- * the same five as a quiet list of their shortcuts under the text.
+ * Formatting while the editor has focus: Heading, List, To-do, Mention and
+ * Link, each labelled. With a pointer that hovers, a pill floating at the
+ * bottom centre, each button's tooltip naming its shortcut (⌘ on Apple,
+ * Ctrl elsewhere). On phones (`phone:`), a full-width bar over the keyboard
+ * (`--bottom-inset`) that scrolls sideways when it doesn't fit.
  */
 export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
   const active = useEditorState({
@@ -86,67 +88,52 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
       link: editor.isActive("link"),
     }),
   });
-  const [open, setOpen] = useState(false);
   const [apple] = useState(isApplePlatform);
 
   return (
-    <>
-      <div
-        role="toolbar"
-        aria-label="Formatting"
-        data-cy="idea-format-bar"
-        className="fixed right-3 z-40 hidden items-center gap-1 phone:flex"
-        style={{ bottom: "calc(var(--bottom-inset, 0px) + 12px)" }}
-      >
-        {/* Always mounted: a transition (not keyframes) retargets when the
-            Aa is tapped again mid-way, and plays the close too. Grows from
-            the Aa's side; reduced motion keeps only the fade. */}
-        <div
-          inert={!open}
-          aria-hidden={!open || undefined}
-          className={cn(
-            "flex origin-right items-center gap-0.5 rounded-full border bg-popover p-1 shadow-md transition-[opacity,scale] duration-150 ease-out-strong",
-            open ? "opacity-100 scale-100" : "pointer-events-none opacity-0 scale-95 motion-reduce:scale-100",
-          )}
-        >
-            {ACTIONS.map(({ key, label, Icon, run }) => (
-              <button
-                key={key}
-                type="button"
-                aria-label={label}
-                aria-pressed={key === "mention" ? undefined : active[key]}
-                {...keepEditorFocus}
-                onClick={() => run(editor, onLink)}
-                className={cn(
-                  "flex size-10 items-center justify-center rounded-full transition-[scale] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100",
-                  active[key] ? "bg-secondary text-secondary-foreground" : "text-muted-foreground",
-                )}
-              >
-                <Icon className="size-5" />
-              </button>
-            ))}
-        </div>
-        <button
-          type="button"
-          aria-label={open ? "Close formatting" : "Formatting"}
-          aria-expanded={open}
-          {...keepEditorFocus}
-          onClick={() => setOpen((o) => !o)}
-          className="flex size-11 items-center justify-center rounded-full bg-foreground text-[0.9375rem] font-semibold text-background shadow-md transition-[scale] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100"
-        >
-          {open ? <X className="size-5" /> : <span aria-hidden>Aa</span>}
-        </button>
-      </div>
-      <p
-        data-cy="idea-shortcuts"
-        className="mt-6 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground [@media(hover:hover)]:flex"
-      >
-        {ACTIONS.map(({ key, label, shortcut }) => (
-          <span key={key}>
-            <Kbd>{shortcut[apple ? 0 : 1]}</Kbd> {label}
-          </span>
-        ))}
-      </p>
-    </>
+    <div
+      role="toolbar"
+      aria-label="Formatting"
+      data-cy="idea-format-bar"
+      className={cn(
+        "fixed z-40 flex gap-1",
+        "bottom-6 left-1/2 -translate-x-1/2 rounded-full border bg-popover p-1 shadow-md",
+        "phone:inset-x-0 phone:bottom-[var(--bottom-inset,0px)] phone:translate-x-0 phone:overflow-x-auto phone:justify-between phone:gap-0 phone:rounded-none phone:border-x-0 phone:border-b-0 phone:px-1 phone:py-1.5 phone:shadow-none",
+      )}
+    >
+      {ACTIONS.map(({ key, label, shortcut, Icon, run }) => (
+        <Tooltip key={key}>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-pressed={key === "mention" ? undefined : active[key]}
+              aria-keyshortcuts={key === "mention" ? undefined : ariaShortcut(shortcut[0])}
+              {...keepEditorFocus}
+              onClick={() => run(editor, onLink)}
+              className={cn(
+                "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm transition-[scale,background-color,color] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:h-10 phone:gap-1 phone:px-2",
+                active[key]
+                  ? "bg-secondary text-secondary-foreground"
+                  : "text-muted-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+              )}
+            >
+              <Icon className="size-4" aria-hidden />
+              {label}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="phone:hidden">
+            {label} <Kbd>{shortcut[apple ? 0 : 1]}</Kbd>
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </div>
   );
+}
+
+/** `aria-keyshortcuts` from the Apple label: ⌘⌥2 → Meta+Alt+2. */
+function ariaShortcut(label: string): string {
+  return label
+    .replace("⌘", "Meta+")
+    .replace("⌥", "Alt+")
+    .replace("⇧", "Shift+");
 }

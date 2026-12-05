@@ -29,6 +29,6 @@ export const IdeaEditorLazy = dynamic(
   loadIdeaEditor,
   {
     ssr: false,
-    loading: () => <div className="min-h-48" aria-hidden />,
+    loading: () => <div className="min-h-40" aria-hidden />,
   },
 );

@@ -40,33 +40,35 @@ export type IdeaEditorHandle = {
 };
 
 /**
- * Reading type: 17px on airy lines, paragraphs a line apart, headings with
- * room above, lists, task lists, links, mentions as underlined inline links
- * (icon kept, no pill) and the placeholder, scoped to the editor's own
- * element. The phone's format bar stays clear of the text's end.
+ * Body, headings, lists, task lists (a done one struck through), links and
+ * the placeholder, scoped to the editor's own element. The format bar
+ * floats over the bottom, so the text's end stays clear of it.
  */
 const EDITOR_CLASS = cn(
-  // rem, not px: the text follows the reader's default font size.
-  "min-h-48 text-[1.0625rem] leading-[1.75] text-foreground outline-hidden phone:pb-20",
-  "[&_p]:min-h-[1.75em] [&_p+p]:mt-4",
+  "min-h-40 text-base leading-7 text-foreground outline-hidden pb-20",
+  "[&_p]:min-h-7 [&_p+p]:mt-2",
   // Each block takes its direction from its own text (Arabic, Hebrew read
   // right to left), without a `dir` attribute in the document.
   "[&_:is(p,h1,h2,h3)]:[unicode-bidi:plaintext]",
-  "[&_h1]:mt-10 [&_h1]:mb-3 [&_h1]:text-[1.75rem] [&_h1]:leading-[1.2] [&_h1]:font-semibold [&_h1]:tracking-[-0.025em] [&_h1]:text-balance",
-  "[&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-[1.375rem] [&_h2]:leading-[1.25] [&_h2]:font-semibold [&_h2]:tracking-[-0.02em] [&_h2]:text-balance",
-  "[&_h3]:mt-6 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:leading-snug [&_h3]:font-semibold [&_h3]:tracking-[-0.01em]",
+  "[&_h1]:mt-6 [&_h1]:mb-2 [&_h1]:text-2xl [&_h1]:leading-tight [&_h1]:font-semibold [&_h1]:tracking-[-0.02em] [&_h1]:text-balance",
+  "[&_h2]:mt-5 [&_h2]:mb-1.5 [&_h2]:text-xl [&_h2]:leading-tight [&_h2]:font-semibold [&_h2]:tracking-[-0.015em] [&_h2]:text-balance",
+  "[&_h3]:mt-4 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:leading-snug [&_h3]:font-semibold [&_h3]:tracking-[-0.01em]",
   "[&>:first-child]:mt-0",
-  "[&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-[2.25em]",
-  "[&_li+li]:mt-1.5 [&_li]:marker:text-muted-foreground",
+  "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-[2.25em]",
+  // Items apart: a chip fills its line's height, so chips on items one
+  // under the other touched.
+  "[&_li+li]:mt-1",
   "[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-0.5",
-  "[&_li[data-checked]]:flex [&_li[data-checked]]:items-start [&_li[data-checked]]:gap-2.5",
-  "[&_li[data-checked]>label]:flex [&_li[data-checked]>label]:h-[1.75em] [&_li[data-checked]>label]:items-center [&_li[data-checked]>label]:select-none",
+  "[&_li[data-checked]]:flex [&_li[data-checked]]:items-start [&_li[data-checked]]:gap-2",
+  "[&_li[data-checked]>label]:flex [&_li[data-checked]>label]:h-7 [&_li[data-checked]>label]:items-center [&_li[data-checked]>label]:select-none",
   "[&_li[data-checked]>div]:min-w-0 [&_li[data-checked]>div]:flex-1",
-  // A done task is muted; an open one nested under it isn't.
-  "[&_li[data-checked=true]>div]:text-muted-foreground [&_li[data-checked=false]>div]:text-foreground",
+  // A done task is muted and struck through; an open one nested under it isn't.
+  "[&_li[data-checked=true]>div>p]:text-muted-foreground [&_li[data-checked=true]>div>p]:line-through",
   "[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:accent-foreground",
-  "[&_a]:underline [&_a]:decoration-foreground/30 [&_a]:underline-offset-4",
-  "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground/70 [&_.is-empty]:before:content-[attr(data-placeholder)]",
+  "[&_a]:underline [&_a]:underline-offset-2",
+  "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground [&_.is-empty]:before:content-[attr(data-placeholder)]",
+  // An empty line in a list says what it is (see `ideaPlaceholder`).
+  "[&_li:not([data-checked])>p.is-empty]:before:content-['List_item'] [&_li[data-checked]>div>p.is-empty]:before:content-['To-do']",
 );
 
 /** Tiptap needs at least one block: an empty document is one empty paragraph. */

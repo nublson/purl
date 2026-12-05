@@ -487,18 +487,48 @@ test.describe("Writing an idea", () => {
     test.skip(res.status() === 404, "Ideas is off: set IDEAS_USER_IDS=* in .env.e2e");
   });
 
-  test("the empty line the caret is on says what to do", async ({ page }) => {
+  test("the empty line the caret is on says what it is and what to try", async ({ page }) => {
     await openNewIdea(page);
-    const line = editor(page).locator("p.is-empty");
-    await expect(line).toHaveAttribute("data-placeholder", "Start with a title, or just write");
+    const empty = editor(page).locator(".is-empty");
+    await expect(empty).toHaveAttribute(
+      "data-placeholder",
+      "Write an idea, or type @ to mention a link or folder",
+    );
     await page.keyboard.type("First line");
     await page.keyboard.press("Enter");
-    await expect(line).toHaveAttribute("data-placeholder", "Keep writing…");
+    await expect(empty).toHaveAttribute(
+      "data-placeholder",
+      /^Type @ for links and folders, (⌘K|Ctrl\+K) to add a link$/,
+    );
+    await page.locator('[data-cy="idea-format-bar"]').getByRole("button", { name: "To-do" }).click();
+    await expect(editor(page).locator('ul[data-type="taskList"]')).toHaveCount(1);
+    await expect
+      .poll(() => empty.evaluate((el) => getComputedStyle(el, "::before").content))
+      .toBe('"To-do"');
+  });
+
+  test("a mention shows its whole title on hover", async ({ page, seed }) => {
+    await seed.folder({
+      name: "Research notes for the quarterly product strategy offsite",
+      slug: "research",
+      emoji: "🧭",
+    });
+    await openNewIdea(page);
+    await page.keyboard.type("See ");
+    await mention(page, "Resea", "Research notes");
+    await chips(page).hover();
+    await expect(page.locator('[data-cy="mention-preview"]')).toHaveText(
+      "🧭Research notes for the quarterly product strategy offsite",
+    );
+    await page.mouse.move(0, 0);
+    await expect(page.locator('[data-cy="mention-preview"]')).toHaveCount(0);
   });
 
   test("⌘K links the selection and ⌘⌥2 makes it a heading", async ({ page }) => {
     await openNewIdea(page);
-    await expect(page.locator('[data-cy="idea-shortcuts"]')).toBeVisible();
+    await expect(
+      page.locator('[data-cy="idea-format-bar"]').getByRole("button", { name: "Heading" }),
+    ).toBeVisible();
     await page.keyboard.type("Read later");
     for (let i = 0; i < "Read later".length; i++) await page.keyboard.press("Shift+ArrowLeft");
     await page.keyboard.press("ControlOrMeta+k");
@@ -535,7 +565,7 @@ test.describe("Writing an idea", () => {
 test.describe("Writing an idea on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("the Aa button opens the format buttons, which keep the editor focused", async ({
+  test("the format bar's buttons format and keep the editor focused", async ({
     page,
   }) => {
     const res = await page.request.get("/api/ideas");
@@ -545,10 +575,8 @@ test.describe("Writing an idea on a phone", () => {
     await editor(page).tap();
     await page.keyboard.type("Buy milk");
     const bar = page.locator('[data-cy="idea-format-bar"]');
-    await bar.getByRole("button", { name: "Formatting" }).tap();
     await bar.getByRole("button", { name: "To-do" }).tap();
     await expect(editor(page).locator('ul[data-type="taskList"] li > div')).toHaveText("Buy milk");
     await expect(editor(page)).toBeFocused();
-    await expect(page.locator('[data-cy="idea-shortcuts"]')).toBeHidden();
   });
 });

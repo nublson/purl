@@ -70,7 +70,7 @@ All tokens are defined in OKLCH on `:root` and `.dark`; hex values below are the
 | Link titles (rows and cards) | 14px (16px in phone rows) | Medium 500 | normal | Foreground |
 | Wordmark "Purl" | 18px | Semibold 600 | −0.01em | Foreground |
 | Buttons, badges, keycaps | 14px / 12px | Medium 500 | normal | By surface |
-| Writing (idea editor) | 17px (1.0625rem), line-height 1.75, paragraphs a line apart | Regular 400 | normal | Foreground |
+| Writing (idea editor) | 16px, line-height 1.75 (28px), paragraphs 8px apart | Regular 400 | normal | Foreground |
 
 Rules of thumb:
 
@@ -92,9 +92,9 @@ The base radius is **10px** (`--radius: 0.625rem`); everything derives from it: 
 * **Header:** controls that change how the current page displays (the List / Grid view switch) sit in the header beside the + button, always visible, never inside the account menu.
   Why (*inferred*): they are switched often, so they take one click, not a menu.
   <!-- 2026-12-05: "Lets put the page view mode in the header, next to the add button" -->
-* **Writing surfaces (the idea editor):** read as a page, not a form. Reading type (see Typography's Writing row), mentions as underlined inline links with their icon (never pills), and formatting kept out of sight: on phones one "Aa" button over the keyboard opens the format buttons; on desktop the shortcuts are a quiet muted line under the text. Never a labelled toolbar that stays on screen.
-  Why (*inferred*): the writing surface stays as calm as the rest of Purl; a standing toolbar is chrome.
-  <!-- 2026-12-05: the user picked the "Editorial" prototype over "Quiet" (minimal, icon row) and "Guided" (labelled floating toolbar) -->
+* **Writing surfaces (the idea editor):** the editor teaches itself. The empty line the caret is on names what it is and what to try ("Heading 2", "To-do", "List item", "Type @ for links and folders, ⌘K to add a link"). Mentions are muted pills (icon and title); resting the mouse on one shows a preview card above it with the whole title and the link's host. While the editor has focus, a labelled format bar (Heading, List, To-do, Mention, Link) floats at the bottom centre with each shortcut in its tooltip; on phones it's a full-width bar over the keyboard. A done task is struck through and muted.
+  Why (*inferred*): ideas are written now and then, so the editor shows what it can do instead of relying on remembered shortcuts.
+  <!-- 2026-12-05: the user picked the "Guided" prototype ("instead of the editorial, I wanted the guided one"), after first picking "Editorial"; not "Quiet" (minimal, icon row) -->
 * **Search field (omnibox):** the one raised object on the page. A 44px pill-ish bar with 14px corners, pinned 16px above the bottom edge, on popover background with a layered shadow (a 1px border ring, a tight 2px shadow at 12% black, and a soft 24px shadow at 24% black). It sits over a solid-to-transparent band of page background so rows scrolling under it never show through.
 * **Inputs:** 36px tall, 8px corners, transparent background with a hairline stroke (15% white in dark mode, on a 30% input tint), 16px text on phones and 14px from md, muted placeholders, the same 3px Stone Grey focus ring, red stroke and 20% red ring when invalid.
 * **Switches:** pill track, 16px round thumb on the page background colour, filled with the primary inversion when on; a hidden 44px haptic target around them on touch screens.
