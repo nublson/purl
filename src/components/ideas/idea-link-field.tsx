@@ -8,6 +8,7 @@ import { linkFromInput } from "@/lib/idea-editor-input";
  * A small field under the selection: Enter links the selected text (or, with
  * nothing selected, inserts the URL as a link), an empty field removes the
  * link, Esc or a click away closes it. Focus goes back to the editor.
+ * No entrance animation: ⌘K opens it, and keyboard actions don't animate.
  */
 export function IdeaLinkField({ editor, onClose }: { editor: Editor; onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,7 +60,7 @@ export function IdeaLinkField({ editor, onClose }: { editor: Editor; onClose: ()
 
   return (
     <div
-      className="fixed z-50 w-72 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95 duration-150 ease-out-strong origin-top motion-reduce:zoom-in-100"
+      className="fixed z-50 w-72 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
       style={{ left: at.left, top: at.top }}
     >
       <input

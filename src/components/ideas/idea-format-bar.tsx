@@ -98,8 +98,17 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
         className="fixed right-3 z-40 hidden items-center gap-1 phone:flex"
         style={{ bottom: "calc(var(--bottom-inset, 0px) + 12px)" }}
       >
-        {open && (
-          <div className="flex origin-right items-center gap-0.5 rounded-full border bg-popover p-1 shadow-md animate-in fade-in-0 zoom-in-95 duration-150 ease-out-strong motion-reduce:zoom-in-100">
+        {/* Always mounted: a transition (not keyframes) retargets when the
+            Aa is tapped again mid-way, and plays the close too. Grows from
+            the Aa's side; reduced motion keeps only the fade. */}
+        <div
+          inert={!open}
+          aria-hidden={!open || undefined}
+          className={cn(
+            "flex origin-right items-center gap-0.5 rounded-full border bg-popover p-1 shadow-md transition-[opacity,scale] duration-150 ease-out-strong",
+            open ? "opacity-100 scale-100" : "pointer-events-none opacity-0 scale-95 motion-reduce:scale-100",
+          )}
+        >
             {ACTIONS.map(({ key, label, Icon, run }) => (
               <button
                 key={key}
@@ -116,8 +125,7 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
                 <Icon className="size-5" />
               </button>
             ))}
-          </div>
-        )}
+        </div>
         <button
           type="button"
           aria-label={open ? "Close formatting" : "Formatting"}

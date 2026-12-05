@@ -28,7 +28,7 @@ const CHIP =
 
 /** The label's underline: only the words, so it doesn't break at the icon. */
 const LABEL =
-  "underline decoration-foreground/30 underline-offset-4 [@media(hover:hover)]:group-hover/chip:decoration-foreground";
+  "underline decoration-foreground/30 underline-offset-4 transition-[text-decoration-color] duration-150 ease-[ease] [@media(hover:hover)]:group-hover/chip:decoration-foreground";
 
 function isHttpUrl(url: string): boolean {
   try {
