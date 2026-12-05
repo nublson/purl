@@ -55,6 +55,14 @@ const CENTER_LEFT =
 const READY_FALLBACK_MS = 1000;
 
 /**
+ * How long a closed Popup may stay drawn: Motion removes it when its morph
+ * back into the card ends, well within this, but a morph cut short (a close
+ * while the open's morph is still running, on a busy page) never ends, and
+ * would leave the media drawn over the page.
+ */
+const EXIT_FALLBACK_MS = 1500;
+
+/**
  * Closing onto another pearl's card (after next/previous): Motion reads a
  * `layoutId` only when an element mounts, so the Popup is remounted under
  * the pearl it shows before it closes. Each step takes a frame:
@@ -166,6 +174,17 @@ export function MediaViewer() {
   const closed = currentId === null;
   if (closed && ready) setReady(false);
 
+  // A Popup still drawn this long after a close is stuck (see
+  // `EXIT_FALLBACK_MS`): remounting the closed Root takes it away.
+  const [generation, setGeneration] = useState(0);
+  useEffect(() => {
+    if (!closed) return;
+    const timer = setTimeout(() => {
+      if (popupRef.current?.isConnected) setGeneration((g) => g + 1);
+    }, EXIT_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [closed]);
+
   // While it closes, the dialog stays drawn for the morph back
   // (`hidden={false}` below) but is gone for assistive tech and focus:
   // `inert`, plus `aria-hidden` for tools that don't read `inert` yet.
@@ -230,6 +249,7 @@ export function MediaViewer() {
 
   return (
     <Cambio.Root
+      key={generation}
       open={currentId !== null}
       onOpenChange={(open) => {
         if (!open) requestClose();

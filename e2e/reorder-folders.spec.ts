@@ -128,6 +128,11 @@ test.describe("Reorder folders in the folder menu", () => {
     const menu = await openMenu(page);
 
     const handle = await grip(folderRow(menu, "Alpha"));
+    // The drop's save, read back after the reload (an idle network can come
+    // before it on a busy machine).
+    const saved = page.waitForResponse(
+      (res) => res.url().endsWith("/api/folders/order") && res.request().method() === "PUT",
+    );
     await dragTo(page, handle, await bottomOf(folderRow(menu, "Gamma")));
 
     // The menu stays open and nothing navigated.
@@ -137,7 +142,7 @@ test.describe("Reorder folders in the folder menu", () => {
     await expect(menu.getByRole("status")).toHaveText("Alpha moved to position 3 of 3");
 
     await closeMenu(page);
-    await page.waitForLoadState("networkidle");
+    expect((await saved).ok()).toBe(true);
     await page.reload();
     expect(await menuFolderNames(page)).toEqual(["Beta", "Gamma", "Alpha"]);
     await page.keyboard.press("2");
@@ -202,6 +207,9 @@ test.describe("Reorder folders in the folder menu", () => {
 
     const alpha = folderRow(menu, "Alpha");
     await alpha.focus();
+    const saved = page.waitForResponse(
+      (res) => res.url().endsWith("/api/folders/order") && res.request().method() === "PUT",
+    );
     await page.keyboard.press("Alt+ArrowDown");
 
     expect(await menuFolderNames(page)).toEqual(["Beta", "Alpha", "Gamma"]);
@@ -209,7 +217,7 @@ test.describe("Reorder folders in the folder menu", () => {
     await expect(page).toHaveURL(/\/home$/);
 
     await closeMenu(page);
-    await page.waitForLoadState("networkidle");
+    expect((await saved).ok()).toBe(true);
     await page.reload();
     expect(await menuFolderNames(page)).toEqual(["Beta", "Alpha", "Gamma"]);
   });

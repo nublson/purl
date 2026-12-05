@@ -1217,10 +1217,19 @@ export function HomeShell({
         }
         placeholder={
           folderId
-            ? `Search ${currentFolder?.name ?? "this folder"} or paste a link`
+            ? `Search ${folderPlaceholderName(currentFolder?.name)} or paste a link`
             : "Search or paste a link"
         }
       />
     </>
   );
+}
+
+/**
+ * The folder's name in the search field's placeholder, or "this folder" when
+ * it's too long to fit beside "or paste a link" on a phone (names run to 60
+ * characters, and a placeholder can't truncate in the middle).
+ */
+function folderPlaceholderName(name: string | undefined): string {
+  return name && name.length <= 20 ? name : "this folder";
 }

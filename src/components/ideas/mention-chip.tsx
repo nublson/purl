@@ -1,16 +1,19 @@
 "use client";
 
+import { openPearlHere } from "@/components/ideas/idea-media-viewer";
 import { Spinner } from "@/components/ui/spinner";
 import { useFolders } from "@/hooks/use-folders";
 import { useMentionLink } from "@/hooks/use-mention-link";
-import { mentionHref, type MentionTarget } from "@/lib/idea-mentions";
+import { isPearlMention, mentionHref, type MentionTarget } from "@/lib/idea-mentions";
+import { consumeReturningFocus } from "@/lib/media-viewer";
 import type { MentionAttrs } from "@/lib/ideas-shared";
 import { safeRemoteImgSrc } from "@/lib/safe-remote-img-url";
 import { cn } from "@/lib/utils";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
-import { Globe } from "reicon-react";
+import type { MentionLink } from "@/lib/ideas-shared";
+import { FileText, Globe, Image as ImageIcon, MusicNote, Video } from "reicon-react";
 
 /** Marks the chip's own element (the extension's Enter on a selected chip clicks it). */
 export const MENTION_CHIP_ATTR = "data-mention-chip";
@@ -35,7 +38,7 @@ function isHttpUrl(url: string): boolean {
  * A mention in an idea: an inline, non-editable button. A folder shows its
  * emoji and current name and opens its page; a link shows its favicon and
  * title and opens in a new tab (an uploaded image or video opens the media
- * viewer); a pasted URL still saving shows a spinner and the URL; a folder
+ * viewer, on this page); a pasted URL still saving shows a spinner and the URL; a folder
  * or link that's gone reads "Removed", muted, and does nothing.
  */
 export function MentionChip({ node, selected }: ReactNodeViewProps) {
@@ -62,6 +65,8 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
   const open = (newTab: boolean) => {
     const href = hrefOf(target) ?? fallbackUrl;
     if (!href) return;
+    // An uploaded image or video opens right here, in the page's viewer.
+    if (pearl && !newTab && openPearlHere(pearl)) return;
     const external = target.state === "link" ? target.newTab : fallbackUrl !== null;
     if (external || newTab) {
       if (external && !isHttpUrl(href)) return;
@@ -72,6 +77,8 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
   };
 
   const interactive = hrefOf(target) !== null || fallbackUrl !== null;
+  const pearl =
+    target.state === "link" && isPearlMention(target.link) ? target.link.id : null;
 
   // A pasted link that finishes saving while shown fades its favicon and
   // title in over the spinner and URL, instead of swapping in one frame.
@@ -101,6 +108,10 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
         tabIndex={interactive ? 0 : undefined}
         aria-disabled={removed ? "true" : undefined}
         contentEditable={false}
+        // Where the viewer hands focus back when it closes.
+        data-pearl-button={pearl ?? undefined}
+        // Focus coming back from the viewer: nothing here to hold back.
+        onFocus={pearl ? () => void consumeReturningFocus() : undefined}
         onClick={onClick}
         onKeyDown={onKeyDown}
         className={cn(
@@ -156,8 +167,8 @@ function ChipBody({
     case "link":
       return (
         <>
-          <ChipFavicon
-            src={target.link.favicon}
+          <ChipLinkIcon
+            link={target.link}
             className={resolved ? RESOLVE_FADE : undefined}
           />
           <span className={cn("truncate", resolved && RESOLVE_FADE)}>
@@ -172,15 +183,49 @@ function ChipBody({
 
 const RESOLVE_FADE = "animate-in fade-in-0 duration-150 ease-out-strong";
 
-export function ChipFavicon({ src, className }: { src: string; className?: string }) {
+const CHIP_ICON = "size-4 shrink-0 text-muted-foreground";
+
+/**
+ * A link's icon in its chip, as its row draws it (`LinkIcon`): an image's
+ * own preview, a kind's icon for video, audio and PDF, else the favicon.
+ * An upload's favicon is Purl's own icon, never what it is.
+ */
+export function ChipLinkIcon({ link, className }: { link: MentionLink; className?: string }) {
+  switch (link.contentType) {
+    case "IMAGE":
+      return (
+        <ChipFavicon
+          src={link.thumbnail ?? link.url}
+          className={cn("object-cover", className)}
+          fallback={ImageIcon}
+        />
+      );
+    case "VIDEO":
+      return <Video className={cn(CHIP_ICON, className)} aria-hidden />;
+    case "AUDIO":
+      return <MusicNote className={cn(CHIP_ICON, className)} aria-hidden />;
+    case "PDF":
+      return <FileText className={cn(CHIP_ICON, className)} aria-hidden />;
+    default:
+      return <ChipFavicon src={link.favicon} className={className} />;
+  }
+}
+
+export function ChipFavicon({
+  src,
+  className,
+  fallback: Fallback = Globe,
+}: {
+  src: string;
+  className?: string;
+  /** Drawn when the image is missing or fails. */
+  fallback?: typeof Globe;
+}) {
   const safe = safeRemoteImgSrc(src);
   const [failed, setFailed] = useState(false);
   if (!safe || failed) {
     return (
-      <Globe
-        className={cn("size-4 shrink-0 text-muted-foreground", className)}
-        aria-hidden
-      />
+      <Fallback className={cn(CHIP_ICON, className)} aria-hidden />
     );
   }
   return (

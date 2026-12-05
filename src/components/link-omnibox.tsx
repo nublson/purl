@@ -111,7 +111,7 @@ export function LinkOmnibox({
             else event.currentTarget.blur();
           }}
           // 16px text: iOS zooms the page into smaller inputs.
-          className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+          className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:pointer-fine:text-sm [&::-webkit-search-cancel-button]:hidden"
         />
         {/* ✕ (with text) and Add files (empty) share one spot and
             cross-fade: opacity, scale and blur (opacity only with reduced

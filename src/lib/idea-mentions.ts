@@ -110,10 +110,7 @@ export function mentionHref(
   }
   const link = links.find((l) => l.id === attrs.id);
   if (!link) return { state: "unknown" };
-  if (
-    link.upload &&
-    (link.contentType === "IMAGE" || link.contentType === "VIDEO")
-  ) {
+  if (isPearlMention(link)) {
     return {
       state: "link",
       link,
@@ -122,6 +119,13 @@ export function mentionHref(
     };
   }
   return { state: "link", link, href: link.url, newTab: true };
+}
+
+/** An uploaded image or video: it opens in the media viewer, not a tab. */
+export function isPearlMention(
+  link: Pick<MentionLink, "upload" | "contentType">,
+): boolean {
+  return link.upload && (link.contentType === "IMAGE" || link.contentType === "VIDEO");
 }
 
 /** The `MentionLink` fields of a serialized link (`serializeLink`). */
@@ -134,6 +138,7 @@ export function toMentionLink(raw: unknown): MentionLink | null {
     url: r.url,
     title: typeof r.title === "string" ? r.title : "",
     favicon: typeof r.favicon === "string" ? r.favicon : "",
+    thumbnail: typeof r.thumbnail === "string" ? r.thumbnail : null,
     contentType: (typeof r.contentType === "string"
       ? r.contentType
       : "WEB") as MentionLink["contentType"],

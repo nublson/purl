@@ -4,6 +4,7 @@ import {
   IdeaEditorLazy,
   type IdeaEditorHandle,
 } from "@/components/ideas/idea-editor-lazy";
+import { IdeaMediaViewer } from "@/components/ideas/idea-media-viewer";
 import { useFolders } from "@/hooks/use-folders";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useIdeaAutosave } from "@/hooks/use-idea-autosave";
@@ -19,6 +20,8 @@ import {
   shouldAdoptServer,
 } from "@/lib/idea-draft";
 import { primeMentionLinks } from "@/lib/idea-mention-link-cache";
+import { mediaViewer } from "@/lib/media-viewer";
+import { pearlParam } from "@/lib/media-viewer-url";
 import { setIdeaPageFolderId } from "@/lib/idea-page-folder";
 import {
   ideaDocumentTitle,
@@ -118,6 +121,8 @@ export function IdeaPage({
   return (
     <>
       <h1 className="sr-only">{heading}</h1>
+      {/* Its mentions of uploaded images and videos open here. */}
+      <IdeaMediaViewer />
       {hydrated ? (
         <IdeaShell
           {...props}
@@ -136,16 +141,57 @@ export function IdeaPage({
  * `/ideas/<id>` (see `isStaleNewIdeaShell`): reload to get the real idea and
  * render nothing meanwhile. Decided once, on mount: the created idea's own
  * URL change, later, is this shell working as intended.
+ *
+ * Read in a layout effect, not during render: on a client navigation the
+ * render runs before the router writes the new URL (in an insertion effect,
+ * which runs before layout effects in the same commit), so the old page's
+ * path would read as stale and reload every New idea. Still before paint,
+ * so nothing shows meanwhile.
  */
 function IdeaShell(props: IdeaDocumentProps) {
-  const [stale] = useState(() =>
-    isStaleNewIdeaShell(props.ideaId, window.location.pathname),
-  );
-  useEffect(() => {
-    if (stale) window.location.replace(window.location.href);
-  }, [stale]);
-  if (stale) return null;
+  const [stale, setStale] = useState<boolean | null>(null);
+  const { ideaId } = props;
+  useLayoutEffect(() => {
+    const isStale = isStaleNewIdeaShell(ideaId, window.location.pathname);
+    if (isStale) window.location.replace(window.location.href);
+    setStale(isStale);
+    // Decided once, on mount (see above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (stale !== false) return null;
   return <IdeaDocument {...props} />;
+}
+
+/**
+ * Runs `run` once the URL names no open pearl. A file opened from a new
+ * idea pushed `/ideas/new?pearl=…` over `/ideas/new`; moving the URL to the
+ * created idea under it would drop the param and strand that entry, so the
+ * move waits until the viewer has closed and gone back. Returns a cancel.
+ */
+function whenNoPearl(run: () => void): () => void {
+  let done = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const check = () => {
+    if (done || pearlParam(window.location.search) !== null) return;
+    stop();
+    run();
+  };
+  // A close's `back()` lands in a later popstate; a strip is a
+  // `replaceState` right after the store changes.
+  const onStore = () => {
+    clearTimeout(timer);
+    timer = setTimeout(check, 0);
+  };
+  const unsubscribe = mediaViewer.subscribe(onStore);
+  window.addEventListener("popstate", check);
+  function stop() {
+    done = true;
+    clearTimeout(timer);
+    unsubscribe();
+    window.removeEventListener("popstate", check);
+  }
+  check();
+  return stop;
 }
 
 /** The link ids `doc` mentions. */
@@ -185,11 +231,17 @@ function IdeaDocument({
   const latest = useRef<IdeaDoc>(start.content);
   const editor = useRef<IdeaEditorHandle | null>(null);
 
+  const cancelUrlMove = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelUrlMove.current?.(), []);
   const onCreated = useCallback(
     (id: string, title: string | null) => {
       currentId.current = id;
       // No navigation: the page stays mounted, the hook follows the id.
-      window.history.replaceState(null, "", ideaPath(id));
+      // With a mentioned file open, once it has closed (`whenNoPearl`).
+      cancelUrlMove.current = whenNoPearl(() => {
+        cancelUrlMove.current = null;
+        window.history.replaceState(null, "", ideaPath(id));
+      });
       onTitle(title);
     },
     [onTitle],

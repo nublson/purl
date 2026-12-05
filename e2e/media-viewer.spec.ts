@@ -142,7 +142,9 @@ async function seedWideThenTall(
  * The viewer box's height as each of the next `count` frames draws it
  * (a ResizeObserver reports after the frame's animations have written and
  * layout has run, and only when the size changed). Start it before the key
- * press: the first entry is the box before the move.
+ * press: the first entry is the box before the move. The frames count from
+ * the first change, so a click that lands late on a busy machine still gets
+ * them all (it gives up 3s in).
  */
 function sampleDrawnHeights(page: Page, count: number) {
   return page.evaluate(
@@ -154,12 +156,18 @@ function sampleDrawnHeights(page: Page, count: number) {
           seen.push(popup.getBoundingClientRect().height);
         });
         observer.observe(popup);
+        const done = () => {
+          observer.disconnect();
+          resolve(seen);
+        };
+        const giveUp = setTimeout(done, 3000);
         let frames = 0;
         const tick = () => {
-          if (++frames < count) requestAnimationFrame(tick);
+          if (seen.length > 1) frames++;
+          if (frames < count) requestAnimationFrame(tick);
           else {
-            observer.disconnect();
-            resolve(seen);
+            clearTimeout(giveUp);
+            done();
           }
         };
         requestAnimationFrame(tick);

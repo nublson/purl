@@ -202,6 +202,8 @@ function LinkCardStrip({ link, badge }: { link: LinkType; badge?: ReactNode }) {
         component="span"
         size="small"
         className="line-clamp-2 wrap-anywhere font-medium text-foreground"
+        // A right-to-left title reads (and clamps) from its own side.
+        dir="auto"
       >
         {link.title}
       </Typography>

@@ -20,6 +20,7 @@ const link = (id: string, extra: Partial<MentionLink> = {}): MentionLink => ({
   title: `Link ${id}`,
   url: `https://example.com/${id}`,
   favicon: "https://example.com/favicon.ico",
+  thumbnail: null,
   contentType: "WEB",
   upload: false,
   ...extra,
@@ -168,6 +169,7 @@ describe("toMentionLink", () => {
         url: "https://a.test/",
         title: "A",
         favicon: "https://a.test/f.png",
+        thumbnail: "https://a.test/t.webp",
         contentType: "VIDEO",
         upload: true,
         description: "ignored",
@@ -177,6 +179,7 @@ describe("toMentionLink", () => {
       url: "https://a.test/",
       title: "A",
       favicon: "https://a.test/f.png",
+      thumbnail: "https://a.test/t.webp",
       contentType: "VIDEO",
       upload: true,
     });

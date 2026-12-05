@@ -166,4 +166,7 @@ export async function chooseView(
   await press(page.getByRole("menuitemradio", { name: view }));
   if (saved) expect((await saved).ok()).toBe(true);
   await page.keyboard.press("Escape");
+  // The menu holds the page's scroll lock until its close animation ends, and
+  // single-key shortcuts are ignored until then (isOverlayOpen).
+  await expect(page.locator("body")).not.toHaveAttribute("data-scroll-locked", /.*/);
 }

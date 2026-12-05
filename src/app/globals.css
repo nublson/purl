@@ -162,9 +162,27 @@ body {
   }
   body {
     @apply bg-background text-foreground;
+    /* viewport-fit=cover (layout.tsx) puts the page under a landscape
+       iPhone's notch: keep the content beside it. Fixed bars pad
+       themselves (the header) or sit centred well clear of it. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
   html {
     @apply font-sans;
+  }
+  /* Controls fire on tap without waiting to see if it's a double-tap
+     zoom, and a long press doesn't select their labels (or open the link
+     callout on a button that is a link). Content text stays selectable. */
+  a,
+  button,
+  [role="button"],
+  label {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"] {
+    -webkit-user-select: none;
+    user-select: none;
   }
   a {
     text-underline-position: from-font;

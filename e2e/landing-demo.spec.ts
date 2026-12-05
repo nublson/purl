@@ -40,7 +40,8 @@ function watch(page: Page) {
   return { apiRequests, consoleErrors };
 }
 
-async function openDemo(page: Page) {
+/** Opens the landing page; `folder` is the folder the demo should open on. */
+async function openDemo(page: Page, folder = "Reading list") {
   // Favicons and links point at example.com: never hit the network.
   await page.context().route(/^https:\/\/example\.com\//, (route) =>
     route.request().resourceType() === "image"
@@ -48,11 +49,12 @@ async function openDemo(page: Page) {
       : route.fulfill({ contentType: "text/html", body: "<title>x</title>" }),
   );
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Folder: Reading list" })).toBeVisible();
+  const trigger = page.getByRole("button", { name: `Folder: ${folder}` });
+  await expect(trigger).toBeVisible();
   // The menus are client components: wait until the trigger answers.
   await expect
     .poll(async () => {
-      await page.getByRole("button", { name: "Folder: Reading list" }).click();
+      await trigger.click();
       const open = await page.getByRole("menu").isVisible();
       if (open) await page.keyboard.press("Escape");
       return open;
@@ -147,8 +149,7 @@ test.describe("Landing demo", () => {
         [startedId, userId],
       );
       try {
-        await openDemo(page);
-        await expect(page.getByRole("button", { name: "Folder: Getting started" })).toBeVisible();
+        await openDemo(page, "Getting started");
         await expect(rows(page)).toHaveCount(2);
         await expect(page.getByText("Started 1")).toBeVisible();
         await expect(page.getByText("Reading 1")).toHaveCount(0);

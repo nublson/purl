@@ -20,7 +20,7 @@ import { Skeleton } from "./ui/skeleton";
 
 /** Shared row shape: the list rows' 48px height, 20px media column and 16px gap. */
 const ROW =
-  "grid h-12 w-full grid-cols-[20px_1fr_auto] items-center gap-4 rounded-md p-2 text-start outline-none transition-colors duration-150 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring";
+  "grid h-12 w-full grid-cols-[20px_1fr_auto] items-center gap-4 rounded-md p-2 text-start outline-none transition-colors duration-150 hover:bg-accent/40 pointer-coarse:active:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring";
 
 /** Save rows of a pasted list that enter staggered; later ones start with the last. */
 const STAGGERED_ROWS = 8;
@@ -170,7 +170,7 @@ export function OmniboxSaveRow({
       data-flip={`save:${url}`}
       aria-label={label}
       className={cn(
-        "group/save grid h-12 w-full cursor-pointer grid-cols-[20px_1fr_auto] items-center gap-4 rounded-md p-2 text-start outline-none transition-none hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring",
+        "group/save grid h-12 w-full cursor-pointer grid-cols-[20px_1fr_auto] items-center gap-4 rounded-md p-2 text-start outline-none transition-none hover:bg-accent/40 pointer-coarse:active:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring",
         arriveIndex !== undefined && ARRIVE_STAGGERED,
       )}
       style={

@@ -116,7 +116,8 @@ export default async function SharedFolderPage({
       {/* The app header's frame (header.tsx), with the folder as a label
           where the switcher would be. */}
       <header className="fixed inset-x-0 top-0 z-50 transform-none">
-        <div className="flex w-full items-center justify-between gap-2 bg-linear-to-b from-background to-transparent p-4">
+        {/* Beside a landscape iPhone's notch (viewport-fit=cover), like the app's header. */}
+        <div className="flex w-full items-center justify-between gap-2 bg-linear-to-b from-background to-transparent p-4 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))]">
           <div className="flex min-w-0 items-center gap-2">
             <div className="shrink-0">
               <Logo size={32} pathname="/" />

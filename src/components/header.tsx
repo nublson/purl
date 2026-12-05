@@ -33,7 +33,8 @@ async function HeaderActions() {
 export default function Header() {
   return (
     <header className="fixed inset-x-0 top-0 z-50 transform-none">
-      <div className="flex w-full items-center justify-between gap-2 bg-linear-to-b from-background to-transparent p-4">
+      {/* Beside a landscape iPhone's notch (viewport-fit=cover). */}
+      <div className="flex w-full items-center justify-between gap-2 bg-linear-to-b from-background to-transparent p-4 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))]">
         {/* min-w-0 lets the folder selector truncate before it can push into the actions. */}
         <div className="flex min-w-0 items-center gap-2">
           <div className="shrink-0">

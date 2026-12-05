@@ -321,7 +321,7 @@ test.describe("Search field, keyboard order", () => {
     await open(page, "/home");
 
     const order: string[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       await page.keyboard.press("Tab");
       order.push(
         await page.evaluate(() => {

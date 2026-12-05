@@ -422,7 +422,7 @@ export function FolderSelectDropdown() {
             // Emoji side gets 2px less padding than the text default
             // (optical alignment); the chevron uses Button's inline-end inset.
             // `gap-2` matches the menu rows (see MENU_ALIGN_OFFSET).
-            className="max-w-52 min-w-0 shrink gap-2 ps-2"
+            className="max-w-52 min-w-0 shrink gap-2 ps-2 md:max-w-80"
           >
             <FolderEmoji emoji={triggerEmoji} />
             <Typography

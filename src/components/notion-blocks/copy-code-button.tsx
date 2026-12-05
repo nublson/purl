@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy3 } from "reicon-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/lib/clipboard";
 
@@ -42,7 +43,16 @@ export function CopyCodeButton({ code }: { code: string }) {
         ) : (
           <Copy3 aria-hidden className="size-4" />
         )}
-        {copied ? "Copied" : "Copy"}
+        {/* Both labels share one cell, so the button is always as wide as
+            "Copied" and doesn't resize (or move, right-aligned) on copy. */}
+        <span className="grid">
+          <span className={cn("col-start-1 row-start-1", copied && "invisible")}>
+            Copy
+          </span>
+          <span className={cn("col-start-1 row-start-1", !copied && "invisible")}>
+            Copied
+          </span>
+        </span>
       </Button>
       <span aria-live="polite" className="sr-only">
         {copied ? "Code copied" : ""}

@@ -17,6 +17,7 @@ import { LinkIcon } from "./link-icon";
 import { LinkPreview } from "./link-preview";
 import { MediaAnchor, ROW_ICON_RADIUS } from "./media-face-anchor";
 import { MediaOpenButton } from "./media-open-button";
+import { ROW_SECOND_LINE_CLASS } from "./owner-row";
 import { Typography } from "./typography";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "./ui/item";
 
@@ -126,7 +127,7 @@ export function SharedLinkItem({
       data-cy="link-item"
       // min-h-12: the owner's row gets its 48px from the menu button.
       className={cn(
-        "relative grid min-h-12 w-full grid-cols-[20px_1fr] gap-4 border-0 p-2 transition-none hover:bg-accent/40 max-md:min-h-14 max-md:grid-cols-[24px_1fr] max-md:py-3",
+        "relative grid min-h-12 w-full grid-cols-[20px_1fr] gap-4 border-0 p-2 transition-none hover:bg-accent/40 pointer-coarse:active:bg-accent/40 max-md:min-h-14 max-md:grid-cols-[24px_1fr] max-md:py-3",
         // Touch: no text selection from a press on it (like the owner's).
         audio && "[@media(pointer:coarse)]:select-none",
       )}
@@ -193,6 +194,7 @@ export function SharedLinkItem({
           <Typography
             size="small"
             className="block truncate font-medium text-accent-foreground max-md:text-base max-md:leading-6"
+            dir="auto"
           >
             {link.title}
           </Typography>
@@ -208,7 +210,7 @@ export function SharedLinkItem({
           <Typography
             component="span"
             size="small"
-            className="hidden font-normal text-muted-foreground md:block"
+            className={ROW_SECOND_LINE_CLASS}
           >
             {audio ? <AudioRowSecondLine link={link} /> : linkSecondLine(link)}
           </Typography>

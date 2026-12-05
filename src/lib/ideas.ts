@@ -287,6 +287,7 @@ export async function ideaMentionLinks(
     title: l.title,
     url: l.url,
     favicon: l.favicon,
+    thumbnail: l.thumbnail ?? null,
     contentType: l.contentType,
     upload: l.upload,
   }));
