@@ -179,6 +179,12 @@ function EditUsernameForm({ onSuccess }: { onSuccess: () => void }) {
             value={value}
             onChange={(e) => setValue(e.target.value)}
             autoComplete="off"
+            // Usernames are lowercase: no capital first letter or
+            // autocorrected words from the phone keyboard.
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="done"
             disabled={saving}
             aria-invalid={
               status.kind === "invalid" || status.kind === "taken" ? true : undefined

@@ -53,6 +53,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Edge to edge: without it every env(safe-area-inset-*) is 0, so the
+  // bottom bars' --bottom-inset and the media viewer's centring ignored the
+  // home indicator in the installed app. Content pads itself back in
+  // (globals.css body, the header).
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#09090b" },

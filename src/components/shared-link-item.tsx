@@ -127,7 +127,7 @@ export function SharedLinkItem({
       data-cy="link-item"
       // min-h-12: the owner's row gets its 48px from the menu button.
       className={cn(
-        "relative grid min-h-12 w-full grid-cols-[20px_1fr] gap-4 border-0 p-2 transition-none hover:bg-accent/40 max-md:min-h-14 max-md:grid-cols-[24px_1fr] max-md:py-3",
+        "relative grid min-h-12 w-full grid-cols-[20px_1fr] gap-4 border-0 p-2 transition-none hover:bg-accent/40 pointer-coarse:active:bg-accent/40 max-md:min-h-14 max-md:grid-cols-[24px_1fr] max-md:py-3",
         // Touch: no text selection from a press on it (like the owner's).
         audio && "[@media(pointer:coarse)]:select-none",
       )}

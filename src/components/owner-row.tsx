@@ -47,14 +47,16 @@ export function rowClass({
     // focus ring; this row uses neither (the link draws the focus ring).
     // Two columns: the actions float over the row's end (see
     // rowActionsClass), so the text takes the whole width.
-    "w-full border-0 p-2 gap-4 grid min-h-12 grid-cols-[20px_1fr] relative max-md:min-h-14 max-md:grid-cols-[24px_1fr] max-md:py-3 transition-none hover:bg-accent/40 data-[state=open]:bg-accent/40 has-data-[state=open]:bg-accent/40",
+    "w-full border-0 p-2 gap-4 grid min-h-12 grid-cols-[20px_1fr] relative max-md:min-h-14 max-md:grid-cols-[24px_1fr] max-md:py-3 transition-none hover:bg-accent/40 pointer-coarse:active:bg-accent/40 data-[state=open]:bg-accent/40 has-data-[state=open]:bg-accent/40",
     // The row's color, opaque (its tints are translucent over the page),
     // for what sits on it: the floating actions and the folder badge.
-    "[--row-bg:var(--color-background)] hover:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] data-[state=open]:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] has-data-[state=open]:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))]",
+    "[--row-bg:var(--color-background)] pointer-coarse:active:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] hover:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] data-[state=open]:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] has-data-[state=open]:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))]",
+    // Touch has no hover: the row tints while pressed instead (the
+    // browser's tap highlight is off: Tailwind's preflight), at the press.
     // Touch: a long-press selects the row, so it must not also start a
     // text selection (which then spreads to the headings around it).
     "[@media(pointer:coarse)]:select-none",
-    selected && "bg-accent/60 hover:bg-accent/60",
+    selected && "bg-accent/60 hover:bg-accent/60 pointer-coarse:active:bg-accent/60",
     (deletePhase === "fading" || leaving) &&
       "pointer-events-none animate-out fade-out-0 slide-out-to-left-2 duration-200",
     // Undo: back in the way it left (fade only with reduced motion).

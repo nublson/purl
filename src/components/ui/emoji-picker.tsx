@@ -82,7 +82,7 @@ function EmojiPickerSearch({
         />
         <EmojiPickerPrimitive.Search
           className={cn(
-            "h-8 w-full min-w-0 rounded-sm border border-input bg-transparent ps-8 pe-2.5 text-base outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30",
+            "h-8 w-full min-w-0 rounded-sm border border-input bg-transparent ps-8 pe-2.5 text-base outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:pointer-fine:text-sm dark:bg-input/30",
             className,
           )}
           placeholder="Search…"

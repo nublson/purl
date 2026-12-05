@@ -203,7 +203,7 @@ export function useOmniboxAddResults(
 
 /** The rows' shape: the Save row's 48px height, 20px media column and 16px gap. */
 const ROW =
-  "group/add relative grid h-12 w-full cursor-pointer grid-cols-[20px_1fr_auto] items-center gap-4 rounded-md p-2 text-start outline-none transition-colors duration-150 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring";
+  "group/add relative grid h-12 w-full cursor-pointer grid-cols-[20px_1fr_auto] items-center gap-4 rounded-md p-2 text-start outline-none transition-colors duration-150 hover:bg-accent/40 pointer-coarse:active:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring";
 
 /**
  * "Add to 🛠 Dev Tools": on a folder page, the search's matches among your
