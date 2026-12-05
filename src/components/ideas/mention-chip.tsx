@@ -21,9 +21,14 @@ export const MENTION_CHIP_ATTR = "data-mention-chip";
 // Items sit on the text's baseline, so the chip's baseline is its label's
 // and it lines up with the words around it. An icon (favicon, spinner) has
 // no text baseline: aligned on it, a link chip rode 2px high and grew its
-// line, pushing the text down. Icons centre on their own instead.
+// line, pushing the text down. Icons centre on their own instead. No pill:
+// the chip reads as an inline link, its label underlined (`LABEL`).
 const CHIP =
-  "inline-flex max-w-[min(100%,24rem)] items-baseline gap-1 rounded bg-muted px-1 align-baseline leading-[inherit] select-none [&>img]:self-center [&>svg]:self-center";
+  "group/chip inline-flex max-w-[min(100%,24rem)] items-baseline gap-1 rounded-sm align-baseline leading-[inherit] select-none [&>img]:self-center [&>svg]:self-center";
+
+/** The label's underline: only the words, so it doesn't break at the icon. */
+const LABEL =
+  "underline decoration-foreground/30 underline-offset-4 [@media(hover:hover)]:group-hover/chip:decoration-foreground";
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -77,6 +82,8 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
   };
 
   const interactive = hrefOf(target) !== null || fallbackUrl !== null;
+  // The whole title (a long one is cut) and a link's host, on hover.
+  const hoverTitle = chipTitle(target);
   const pearl =
     target.state === "link" && isPearlMention(target.link) ? target.link.id : null;
 
@@ -112,6 +119,7 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
         data-pearl-button={pearl ?? undefined}
         // Focus coming back from the viewer: nothing here to hold back.
         onFocus={pearl ? () => void consumeReturningFocus() : undefined}
+        title={hoverTitle}
         onClick={onClick}
         onKeyDown={onKeyDown}
         className={cn(
@@ -128,6 +136,22 @@ export function MentionChip({ node, selected }: ReactNodeViewProps) {
       </span>
     </NodeViewWrapper>
   );
+}
+
+function chipTitle(target: MentionTarget): string | undefined {
+  if (target.state === "folder") return target.folder.name;
+  if (target.state !== "link") return undefined;
+  const { title, url, upload } = target.link;
+  let host: string | null = null;
+  if (!upload) {
+    try {
+      host = new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      host = null;
+    }
+  }
+  const name = title || url;
+  return host && host !== name ? `${name} — ${host}` : name;
 }
 
 function hrefOf(target: MentionTarget): string | null {
@@ -161,7 +185,7 @@ function ChipBody({
       return (
         <>
           <span aria-hidden>{target.folder.emoji}</span>
-          <span className="truncate">{target.folder.name}</span>
+          <span className={cn("truncate", LABEL)}>{target.folder.name}</span>
         </>
       );
     case "link":
@@ -171,7 +195,7 @@ function ChipBody({
             link={target.link}
             className={resolved ? RESOLVE_FADE : undefined}
           />
-          <span className={cn("truncate", resolved && RESOLVE_FADE)}>
+          <span className={cn("truncate", LABEL, resolved && RESOLVE_FADE)}>
             {target.link.title || target.link.url}
           </span>
         </>

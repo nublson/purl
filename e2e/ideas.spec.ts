@@ -465,3 +465,90 @@ test.describe("Starting a new idea on a phone", () => {
     ).toBe(true);
   });
 });
+
+/** Dispatches a paste of `html` (with `text` as its plain version) on the editor. */
+async function pasteHtmlIntoEditor(page: Page, html: string, text: string) {
+  await page.evaluate(
+    ({ html, text, selector }) => {
+      const data = new DataTransfer();
+      data.setData("text/html", html);
+      data.setData("text/plain", text);
+      document.querySelector(selector)!.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    },
+    { html, text, selector: EDITOR },
+  );
+}
+
+test.describe("Writing an idea", () => {
+  test.beforeEach(async ({ page }) => {
+    const res = await page.request.get("/api/ideas");
+    test.skip(res.status() === 404, "Ideas is off: set IDEAS_USER_IDS=* in .env.e2e");
+  });
+
+  test("the empty line the caret is on says what to do", async ({ page }) => {
+    await openNewIdea(page);
+    const line = editor(page).locator("p.is-empty");
+    await expect(line).toHaveAttribute("data-placeholder", "Start with a title, or just write");
+    await page.keyboard.type("First line");
+    await page.keyboard.press("Enter");
+    await expect(line).toHaveAttribute("data-placeholder", "Keep writing…");
+  });
+
+  test("⌘K links the selection and ⌘⌥2 makes it a heading", async ({ page }) => {
+    await openNewIdea(page);
+    await expect(page.locator('[data-cy="idea-shortcuts"]')).toBeVisible();
+    await page.keyboard.type("Read later");
+    for (let i = 0; i < "Read later".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("ControlOrMeta+k");
+    const field = page.getByRole("textbox", { name: "Link" });
+    await expect(field).toBeFocused();
+    await page.keyboard.type("not a link");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert").filter({ hasText: "Only http" })).toHaveText(
+      "Only http and https links",
+    );
+    await field.fill("example.net");
+    await page.keyboard.press("Enter");
+    await expect(editor(page).locator('a[href="https://example.net/"]')).toHaveText("Read later");
+    // Focus comes back to the editor a frame after the field closes.
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+Alt+Digit2");
+    await expect(editor(page).locator("h2")).toHaveText("Read later");
+  });
+
+  test("a paste from Google Docs keeps its formatting, not Docs' bold wrapper", async ({
+    page,
+  }) => {
+    await openNewIdea(page);
+    await pasteHtmlIntoEditor(
+      page,
+      '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1234"><p dir="ltr" style="line-height:1.38"><span style="font-size:11pt;font-weight:400;">Plain and </span><span style="font-size:11pt;font-weight:700;">bold</span></p></b>',
+      "Plain and bold",
+    );
+    await expect(editor(page)).toContainText("Plain and bold");
+    await expect(editor(page).locator("strong")).toHaveText("bold");
+  });
+});
+
+test.describe("Writing an idea on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the Aa button opens the format buttons, which keep the editor focused", async ({
+    page,
+  }) => {
+    const res = await page.request.get("/api/ideas");
+    test.skip(res.status() === 404, "Ideas is off: set IDEAS_USER_IDS=* in .env.e2e");
+    await page.goto("/ideas/new");
+    await expect(editor(page)).toBeVisible();
+    await editor(page).tap();
+    await page.keyboard.type("Buy milk");
+    const bar = page.locator('[data-cy="idea-format-bar"]');
+    await bar.getByRole("button", { name: "Formatting" }).tap();
+    await bar.getByRole("button", { name: "To-do" }).tap();
+    await expect(editor(page).locator('ul[data-type="taskList"] li > div')).toHaveText("Buy milk");
+    await expect(editor(page)).toBeFocused();
+    await expect(page.locator('[data-cy="idea-shortcuts"]')).toBeHidden();
+  });
+});
