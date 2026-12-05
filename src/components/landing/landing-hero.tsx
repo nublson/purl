@@ -48,14 +48,21 @@ export function LandingHero({ providers }: { providers: ProviderId[] }) {
         {WORDS.map((word, i) => (
           <Fragment key={word}>
             {i > 0 && " "}
+            {/* Phones break the headline after "for", always: at 390px it
+                otherwise fits on one line in Inter but not in its wider
+                fallback, so the swap moved everything below up a line. */}
+            {i === 3 ? <br className="sm:hidden" /> : null}
             <span data-landing-word style={wordStyle(i)}>
               {word}
             </span>
           </Fragment>
         ))}
       </Typography>
+      {/* The measure is in rem, not ch: ch follows the loaded font, so the
+          line wrapped differently (two lines, then three) as Inter replaced
+          its fallback, moving the buttons and the demo below. */}
       <div data-landing-block="sub" className="mt-3.5">
-        <Typography className="max-w-[42ch] text-pretty text-lg">
+        <Typography className="max-w-[30rem] text-pretty text-lg">
           Save the links and files worth keeping, all in one calm place.
           Share a folder when one’s worth passing on.
         </Typography>
