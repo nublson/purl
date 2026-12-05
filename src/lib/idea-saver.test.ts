@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IdeaDoc } from "@/lib/ideas-shared";
-import { draftKey, readDraft } from "@/lib/idea-draft";
+import { draftKey, readDraft, writeDraft } from "@/lib/idea-draft";
 import { LINKS_CLIENT_ORIGIN } from "@/lib/links-origin";
 import { LINKS_ORIGIN_HEADER } from "@/lib/realtime-constants";
 import {
@@ -54,6 +54,7 @@ function setup(over: Partial<IdeaSaverOptions> = {}) {
   const onStatus = vi.fn();
   const onCreated = vi.fn();
   const saver = createIdeaSaver({
+    ownerId: "u1",
     ideaId: "i1",
     baseUpdatedAt: 100,
     onCreated,
@@ -74,6 +75,23 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("idea saver", () => {
+  it("a late answer after the page is gone keeps the reopened page's newer draft", async () => {
+    const { saver, storage, calls } = setup();
+    saver.schedule(doc("old"));
+    await tick();
+    expect(calls).toHaveLength(1);
+    saver.dispose();
+    // The idea reopened on another page, which wrote newer text.
+    writeDraft(
+      draftKey("u1", "i1"),
+      { content: doc("newer"), editedAt: 2, baseUpdatedAt: 100, inFlight: null },
+      storage,
+    );
+    calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
+    await settle();
+    expect(readDraft(draftKey("u1", "i1"), storage)?.content).toEqual(doc("newer"));
+  });
+
   it("(a) keeps the draft until the answer covers the latest text, re-based", async () => {
     const { saver, storage, calls } = setup();
     saver.schedule(doc("A"));
@@ -83,7 +101,7 @@ describe("idea saver", () => {
     calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
     await settle();
     // A confirmed, B not yet: draft stays, re-based on A's answer.
-    const d = readDraft(draftKey("i1"), storage);
+    const d = readDraft(draftKey("u1", "i1"), storage);
     expect(d?.content).toEqual(doc("B"));
     expect(d?.baseUpdatedAt).toBe(200);
     await tick();
@@ -91,7 +109,7 @@ describe("idea saver", () => {
     expect(JSON.parse(calls[1].call.body).content).toEqual(doc("B"));
     calls[1].resolve(res(200, { idea: { id: "i1", updatedAt: 300 } }));
     await settle();
-    expect(readDraft(draftKey("i1"), storage)).toBeNull();
+    expect(readDraft(draftKey("u1", "i1"), storage)).toBeNull();
   });
 
   it("(b) new idea: one POST, then a PATCH; the new draft moves to the id key", async () => {
@@ -109,14 +127,14 @@ describe("idea saver", () => {
     calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 500 } }));
     await settle();
     expect(onCreated).toHaveBeenCalledWith("n1", null);
-    expect(readDraft(draftKey("new"), storage)).toBeNull();
-    expect(readDraft(draftKey("n1"), storage)?.content).toEqual(doc("one two"));
+    expect(readDraft(draftKey("u1", "new"), storage)).toBeNull();
+    expect(readDraft(draftKey("u1", "n1"), storage)?.content).toEqual(doc("one two"));
     expect(calls).toHaveLength(2);
     expect(calls[1].call.method).toBe("PATCH");
     expect(calls[1].call.url).toBe("/api/ideas/n1");
     calls[1].resolve(res(200, { idea: { id: "n1", updatedAt: 600 } }));
     await settle();
-    expect(readDraft(draftKey("n1"), storage)).toBeNull();
+    expect(readDraft(draftKey("u1", "n1"), storage)).toBeNull();
     expect(calls.filter((c) => c.call.method === "POST")).toHaveLength(1);
   });
 
@@ -149,15 +167,15 @@ describe("idea saver", () => {
       ],
     };
     saver.schedule(withChips);
-    expect(readDraft(draftKey("i1"), storage)?.content).toEqual(stripped);
+    expect(readDraft(draftKey("u1", "i1"), storage)?.content).toEqual(stripped);
     await tick();
     expect(JSON.parse(calls[0].call.body).content).toEqual(stripped);
     // In flight: the draft's inFlight copy is the stripped one too.
     const edited = JSON.parse(JSON.stringify(withChips).replace('"A "', '"B "')) as IdeaDoc;
     const editedStripped = JSON.parse(JSON.stringify(stripped).replace('"A "', '"B "'));
     saver.schedule(edited);
-    expect(readDraft(draftKey("i1"), storage)?.inFlight).toEqual(stripped);
-    expect(readDraft(draftKey("i1"), storage)?.content).toEqual(editedStripped);
+    expect(readDraft(draftKey("u1", "i1"), storage)?.inFlight).toEqual(stripped);
+    expect(readDraft(draftKey("u1", "i1"), storage)?.content).toEqual(editedStripped);
     saver.flushOnHide();
     expect(calls[1].call.keepalive).toBe(true);
     expect(JSON.parse(calls[1].call.body).content).toEqual(editedStripped);
@@ -213,7 +231,7 @@ describe("idea saver", () => {
         clientId: "c1",
       });
       saver.schedule(doc("A"));
-      expect(readDraft(draftKey("new"), storage)?.clientId).toBe("c1");
+      expect(readDraft(draftKey("u1", "new"), storage)?.clientId).toBe("c1");
       await tick();
       expect(calls[0].call.method).toBe("POST");
       expect(body(calls[0])).toEqual({ content: doc("A"), clientId: "c1" });
@@ -233,7 +251,7 @@ describe("idea saver", () => {
       await tick();
       calls[1].resolve(res(500, {}));
       await settle();
-      expect(readDraft(draftKey("new"), storage)?.clientId).toBe("c1");
+      expect(readDraft(draftKey("u1", "new"), storage)?.clientId).toBe("c1");
       saver.schedule(doc("ABC"));
       saver.flushOnHide();
       expect(calls).toHaveLength(3);
@@ -271,8 +289,8 @@ describe("idea saver", () => {
       saver.schedule(doc("AB"));
       calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
       await settle();
-      expect(readDraft(draftKey("new"), storage)).toBeNull();
-      expect(readDraft(draftKey("n1"), storage)?.clientId).toBeUndefined();
+      expect(readDraft(draftKey("u1", "new"), storage)).toBeNull();
+      expect(readDraft(draftKey("u1", "n1"), storage)?.clientId).toBeUndefined();
       expect(calls[1].call.method).toBe("PATCH");
       expect(body(calls[1])).toEqual({ content: doc("AB") });
     });
@@ -344,7 +362,7 @@ describe("idea saver", () => {
     saver.schedule({ type: "doc", content: [] });
     await tick();
     expect(calls).toHaveLength(0);
-    expect(readDraft(draftKey("new"), storage)).toBeNull();
+    expect(readDraft(draftKey("u1", "new"), storage)).toBeNull();
   });
 
   it("(c) failure keeps the draft, toasts once per streak, and retries on next schedule", async () => {
@@ -354,7 +372,7 @@ describe("idea saver", () => {
     calls[0].resolve(res(500, {}));
     await settle();
     expect(onStatus).toHaveBeenCalledWith("error", SAVE_FAILED_MESSAGE);
-    expect(readDraft(draftKey("i1"), storage)?.content).toEqual(doc("A"));
+    expect(readDraft(draftKey("u1", "i1"), storage)?.content).toEqual(doc("A"));
     saver.schedule(doc("AB"));
     await tick();
     expect(calls).toHaveLength(2);
@@ -369,7 +387,7 @@ describe("idea saver", () => {
     calls[2].resolve(res(200, { idea: { id: "i1", updatedAt: 9 } }));
     await settle();
     expect(onStatus).toHaveBeenLastCalledWith("idle");
-    expect(readDraft(draftKey("i1"), storage)).toBeNull();
+    expect(readDraft(draftKey("u1", "i1"), storage)).toBeNull();
   });
 
   it("uses the server's message for 400 and 403", async () => {
@@ -419,7 +437,7 @@ describe("idea saver", () => {
     saver.schedule(doc("B"));
     saver.flushOnHide();
     saver.dispose();
-    const d = readDraft(draftKey("i1"), storage);
+    const d = readDraft(draftKey("u1", "i1"), storage);
     expect(d?.content).toEqual(doc("B"));
     expect(d?.baseUpdatedAt).toBe(100);
     expect(d?.inFlight).toEqual(doc("A"));
@@ -433,7 +451,7 @@ describe("idea saver", () => {
     saver.schedule(doc("B"));
     calls[0].resolve(res(200, { idea: { id: "i1", updatedAt: 200 } }));
     await settle();
-    const d = readDraft(draftKey("i1"), storage);
+    const d = readDraft(draftKey("u1", "i1"), storage);
     expect(d?.inFlight).toBeNull();
     expect(d?.baseUpdatedAt).toBe(200);
   });
@@ -465,7 +483,7 @@ describe("idea saver", () => {
     calls[0].resolve(res(201, { idea: { id: "n1", updatedAt: 5 } }));
     await settle();
     expect(onCreated).not.toHaveBeenCalled();
-    expect(readDraft(draftKey("new"), storage)).toBeNull();
+    expect(readDraft(draftKey("u1", "new"), storage)).toBeNull();
   });
 
   it("a throwing onCreated is not a save failure", async () => {
@@ -521,7 +539,7 @@ describe("idea saver", () => {
       saver.schedule(doc("A"));
       await tick();
       expect(calls).toHaveLength(2);
-      expect(readDraft(draftKey("i1"), storage)?.baseUpdatedAt).toBe(300);
+      expect(readDraft(draftKey("u1", "i1"), storage)?.baseUpdatedAt).toBe(300);
     });
 
     it("adopt does nothing while an edit is unsaved", async () => {

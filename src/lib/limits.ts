@@ -62,3 +62,12 @@ export const MAX_IDEA_TITLE_LENGTH = 120;
 
 /** Longest snippet an idea's list row shows. */
 export const MAX_IDEA_SNIPPET_LENGTH = 160;
+
+/** Every link and idea one account can hold: the most one feed answer carries. */
+export const MAX_FEED_ITEMS = MAX_SAVED_LINKS + MAX_IDEAS;
+
+/**
+ * Most ids the app's bulk move/delete accepts (`/api/links/bulk`): every
+ * link and idea an account can hold, since one selection mixes both.
+ */
+export const MAX_BULK_FEED_IDS = MAX_FEED_ITEMS;

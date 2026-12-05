@@ -29,15 +29,31 @@ export function peekMentionLink(id: string): MentionLinkEntry | undefined {
   return settled.get(id);
 }
 
-/** Records links already in hand (the idea's own, a popup pick). */
+/**
+ * Records links already in hand (the idea's own, a popup pick).
+ * `referenced`: the link ids the server's copy of the idea mentions, when
+ * `links` is the server's answer for it. One it left out is gone (deleted
+ * since this page last saw it), so its chip shows that instead of a
+ * stale cached link.
+ */
 export function primeMentionLinks(
   links: readonly MentionLink[],
-  { silent = false }: { silent?: boolean } = {},
+  {
+    silent = false,
+    referenced = [],
+  }: { silent?: boolean; referenced?: readonly string[] } = {},
 ): void {
   let changed = false;
   for (const link of links) {
     if (settled.get(link.id) !== link) {
       settled.set(link.id, link);
+      changed = true;
+    }
+  }
+  const answered = new Set(links.map((link) => link.id));
+  for (const id of referenced) {
+    if (!answered.has(id) && settled.get(id) !== null) {
+      settled.set(id, null);
       changed = true;
     }
   }

@@ -28,3 +28,17 @@ test("+ menu: Paste to save comes first, New folder creates a folder", async ({
   await dialog.getByRole("button", { name: "Create folder" }).click();
   await expect(page).toHaveURL(/\/folders\/from-the-plus$/);
 });
+
+test("+ menu: New idea on a folder page starts the idea in that folder", async ({
+  page,
+  seed,
+}) => {
+  const reading = await seed.folder({ name: "Reading", slug: "reading", emoji: "📚" });
+  await page.goto("/folders/reading");
+  await waitForHydration(page, 'button[aria-label="Add"]');
+  await page.getByRole("button", { name: "Add" }).click();
+  const item = page.getByRole("menuitem", { name: "New idea" });
+  await expect(item).toHaveAttribute("href", `/ideas/new?folder=${reading}`);
+  await item.click();
+  await expect(page).toHaveURL(new RegExp(`/ideas/new\\?folder=${reading}$`));
+});

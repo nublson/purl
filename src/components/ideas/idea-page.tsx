@@ -5,11 +5,13 @@ import {
   type IdeaEditorHandle,
 } from "@/components/ideas/idea-editor-lazy";
 import { useFolders } from "@/hooks/use-folders";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { useIdeaAutosave } from "@/hooks/use-idea-autosave";
 import { useReturnRefresh } from "@/hooks/use-return-refresh";
 import { useStrayFileDropGuard } from "@/hooks/use-stray-file-drop-guard";
 import {
   clearDraft,
+  clearUnownedDrafts,
   draftKey,
   newIdeaClientId,
   pickInitialContent,
@@ -26,6 +28,7 @@ import {
 } from "@/lib/ideas-path";
 import {
   ideaDocForSave,
+  ideaMentions,
   isEmptyIdea,
   type IdeaDetail,
   type IdeaDoc,
@@ -145,6 +148,13 @@ function IdeaShell(props: IdeaDocumentProps) {
   return <IdeaDocument {...props} />;
 }
 
+/** The link ids `doc` mentions. */
+function mentionedLinkIds(doc: IdeaDoc): string[] {
+  return ideaMentions(doc).flatMap((m) =>
+    m.kind === "link" && m.id ? [m.id] : [],
+  );
+}
+
 function IdeaDocument({
   ideaId,
   idea,
@@ -152,14 +162,24 @@ function IdeaDocument({
   newFolderId,
   onTitle,
 }: IdeaDocumentProps) {
+  const ownerId = useCurrentUser().user?.id ?? "";
   const [start] = useState(() => {
-    const draft = readDraft(draftKey(ideaId ?? "new"));
+    clearUnownedDrafts();
+    const draft = readDraft(draftKey(ownerId, ideaId ?? "new"));
     return {
       ...pickInitialContent(idea, draft),
       // Every POST of this new idea carries it, so it is made once.
       clientId: ideaId ? null : newIdeaClientId(draft),
     };
   });
+  // The server's copy names the links it mentions; any it didn't answer
+  // with is gone, so a chip cached from an earlier visit doesn't stay live.
+  useState(() =>
+    primeMentionLinks(initialLinks, {
+      silent: true,
+      referenced: idea ? mentionedLinkIds(idea.content) : [],
+    }),
+  );
   const [links, setLinks] = useState(initialLinks);
   const currentId = useRef(ideaId);
   const latest = useRef<IdeaDoc>(start.content);
@@ -192,10 +212,10 @@ function IdeaDocument({
   useEffect(
     () => () => {
       if (!currentId.current && isEmptyIdea(ideaDocForSave(latest.current))) {
-        clearDraft(draftKey("new"));
+        clearDraft(draftKey(ownerId, "new"));
       }
     },
-    [],
+    [ownerId],
   );
 
   const onChange = useCallback(
@@ -238,7 +258,10 @@ function IdeaDocument({
       }
       const serverLinks = Array.isArray(data.links) ? data.links : [];
       // The chips draw from the cache: fill it before the new text lands.
-      primeMentionLinks(serverLinks, { silent: true });
+      primeMentionLinks(serverLinks, {
+        silent: true,
+        referenced: mentionedLinkIds(server.content),
+      });
       setLinks(serverLinks);
       handle.setContent(server.content);
       latest.current = server.content;

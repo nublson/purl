@@ -1,4 +1,5 @@
 import { parseBulkDeleteBody, parseBulkMoveBody } from "@/lib/bulk-links";
+import { MAX_BULK_FEED_IDS } from "@/lib/limits";
 import { FolderNotFoundError } from "@/lib/folders";
 import { deleteFeedItemsForUser, moveFeedItemsToFolder } from "@/lib/feed";
 import { ideasEnabledFor } from "@/lib/ideas-access";
@@ -25,7 +26,8 @@ export async function PATCH(request: NextRequest) {
   if (body === undefined) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const parsed = parseBulkMoveBody(body);
+  // One selection mixes links and ideas: every one an account can hold.
+  const parsed = parseBulkMoveBody(body, MAX_BULK_FEED_IDS);
   if (!parsed.ok) {
     return NextResponse.json(
       { error: parsed.error, code: parsed.code },
@@ -63,7 +65,7 @@ export async function DELETE(request: NextRequest) {
   if (body === undefined) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const parsed = parseBulkDeleteBody(body);
+  const parsed = parseBulkDeleteBody(body, MAX_BULK_FEED_IDS);
   if (!parsed.ok) {
     return NextResponse.json(
       { error: parsed.error, code: parsed.code },

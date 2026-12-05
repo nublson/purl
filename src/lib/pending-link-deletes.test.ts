@@ -15,8 +15,7 @@ vi.mock("sonner", () => ({
 }));
 const clearDraftMock = vi.fn();
 vi.mock("./idea-draft", () => ({
-  clearDraft: clearDraftMock,
-  draftKey: (id: string) => `draft:${id}`,
+  clearIdeaDrafts: clearDraftMock,
 }));
 
 const {
@@ -167,7 +166,7 @@ describe("deleteLinkWithUndo", () => {
 
     lastToastOptions().onAutoClose?.();
     await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-    expect(clearDraftMock).toHaveBeenCalledWith("draft:idea-a");
+    expect(clearDraftMock).toHaveBeenCalledWith("idea-a");
   });
 
   it("keeps an idea's draft when its delete fails", async () => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { setIdeaPageFolderId } from "@/lib/idea-page-folder";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { createIdeaSaver, type AutosaveStatus, type IdeaSaver } from "@/lib/idea-saver";
 import type { IdeaDoc } from "@/lib/ideas-shared";
 
@@ -41,9 +42,10 @@ export function useIdeaAutosave({
   status: AutosaveStatus;
 } {
   const [status, setStatus] = useState<AutosaveStatus>("idle");
+  const ownerId = useCurrentUser().user?.id ?? "";
   const saverRef = useRef<IdeaSaver | null>(null);
   const onCreatedRef = useRef(onCreated);
-  const initial = useRef({ ideaId, clientId, folderId, initialUpdatedAt });
+  const initial = useRef({ ideaId, clientId, folderId, initialUpdatedAt, ownerId });
 
   useEffect(() => {
     onCreatedRef.current = onCreated;
@@ -51,6 +53,7 @@ export function useIdeaAutosave({
 
   useEffect(() => {
     const saver = createIdeaSaver({
+      ownerId: initial.current.ownerId,
       ideaId: initial.current.ideaId,
       clientId: initial.current.clientId,
       folderId: initial.current.folderId,

@@ -1,5 +1,6 @@
 import {
   clearDraft,
+  clearDraftIfContent,
   draftKey,
   jsonEqual,
   writeDraft,
@@ -17,6 +18,8 @@ export const SAVE_FAILED_MESSAGE =
 export type AutosaveStatus = "idle" | "saving" | "error";
 
 export type IdeaSaverOptions = {
+  /** The signed-in user: drafts are kept per account (`draftKey`). */
+  ownerId: string;
   ideaId: string | null;
   /**
    * For a new idea (`ideaId` null): the nonce of its `new` draft. Every POST
@@ -81,6 +84,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
   let disposed = false;
   let inFlightContent: IdeaDoc | null = null;
 
+  const keyFor = (ideaId: string | "new") => draftKey(opts.ownerId, ideaId);
   const write = (key: string, content: IdeaDoc) =>
     writeDraft(
       key,
@@ -90,7 +94,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
         baseUpdatedAt: base,
         inFlight: inFlightContent,
         // Only the `new` draft needs it: once there is an id, PATCHes follow.
-        ...(key === draftKey("new") && clientId ? { clientId } : {}),
+        ...(key === keyFor("new") && clientId ? { clientId } : {}),
       },
       opts.storage,
     );
@@ -186,14 +190,21 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       failed = false;
       if (id) {
         if (v === version) {
-          clear(draftKey(id));
-        } else if (latest) {
+          // Only if the stored copy is what this answer saved: after this
+          // page is gone, the idea reopened may have written newer text.
+          clearDraftIfContent(keyFor(id), [content], opts.storage);
+        } else if (latest && !disposed) {
           // Newer text is still unsent: keep it, re-based on this answer.
-          write(draftKey(id), latest);
+          write(keyFor(id), latest);
         }
       }
       if (created) {
-        clear(draftKey("new"));
+        // This page's newer text (if any) was just written to the id key.
+        clearDraftIfContent(
+          keyFor("new"),
+          latest ? [content, latest] : [content],
+          opts.storage,
+        );
         if (!disposed) {
           try {
             opts.onCreated(
@@ -254,7 +265,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       if (!failed && latest !== null && jsonEqual(content, latest)) return;
       latest = content;
       version += 1;
-      const key = draftKey(id ?? "new");
+      const key = keyFor(id ?? "new");
       // A never-saved idea with no text leaves no draft behind.
       if (!id && isEmptyIdea(content)) clear(key);
       else write(key, content);
@@ -281,7 +292,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       if (hasUnsaved()) return;
       base = updatedAt;
       latest = ideaDocForSave(content);
-      if (id) clear(draftKey(id));
+      if (id) clear(keyFor(id));
     },
   };
 }

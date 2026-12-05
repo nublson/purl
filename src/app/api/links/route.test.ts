@@ -1059,7 +1059,7 @@ describe("GET /api/links", () => {
     expect(ids).toEqual(["link-2"]);
   });
 
-  it("clamps limit to the save cap and applies the cursor", async () => {
+  it("clamps limit to every link and idea an account can hold, and applies the cursor", async () => {
     vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
     vi.mocked(prisma.link.findMany).mockResolvedValue([] as never);
     vi.mocked(prisma.link.count).mockResolvedValue(0 as never);
@@ -1069,7 +1069,8 @@ describe("GET /api/links", () => {
     expect(vi.mocked(prisma.link.findMany)).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { userId: "user-123", createdAt: { lt: CREATED_AT } },
-        take: 1002,
+        // 1,000 links + 500 ideas, plus the feed's and the links page's look-ahead rows.
+        take: 1502,
       }),
     );
   });

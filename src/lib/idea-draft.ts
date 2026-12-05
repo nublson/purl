@@ -21,8 +21,70 @@ const defaultStorage = (): DraftStorage => localStorage;
 
 // Two tabs on "New idea" share the `new` key (accepted for the test version).
 
-export function draftKey(ideaId: string | "new"): string {
-  return `purl:idea-draft:${ideaId}`;
+const DRAFT_PREFIX = "purl:idea-draft:";
+
+/**
+ * Drafts are per account: another account signed in on this browser never
+ * reads (or saves) them. `ownerId` is the signed-in user's id.
+ */
+export function draftKey(ownerId: string, ideaId: string | "new"): string {
+  return `${DRAFT_PREFIX}${ownerId}:${ideaId}`;
+}
+
+/** The storage keys in `storage`, read up front (removing shifts indexes). */
+function storageKeys(storage: Storage): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key) keys.push(key);
+  }
+  return keys;
+}
+
+/** Drops every account's draft of `ideaId` (the idea is deleted). */
+export function clearIdeaDrafts(
+  ideaId: string,
+  storage: Storage = localStorage,
+): void {
+  try {
+    for (const key of storageKeys(storage)) {
+      if (key.startsWith(DRAFT_PREFIX) && key.endsWith(`:${ideaId}`)) {
+        storage.removeItem(key);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Drops drafts written before they were per account
+ * (`purl:idea-draft:<id>`): no owner, so no account may read them.
+ */
+export function clearUnownedDrafts(storage: Storage = localStorage): void {
+  try {
+    for (const key of storageKeys(storage)) {
+      if (key.startsWith(DRAFT_PREFIX) && !key.slice(DRAFT_PREFIX.length).includes(":")) {
+        storage.removeItem(key);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Clears `key` only if the draft there is one of `contents` (text this saver
+ * wrote): a draft another page wrote since (the idea reopened) is kept.
+ */
+export function clearDraftIfContent(
+  key: string,
+  contents: IdeaDoc[],
+  storage?: DraftStorage,
+): void {
+  const stored = readDraft(key, storage ?? defaultStorage());
+  if (stored && !contents.some((c) => jsonEqual(stored.content, c))) return;
+  clearDraft(key, storage);
 }
 
 export function readDraft(

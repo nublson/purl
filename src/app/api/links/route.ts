@@ -5,7 +5,7 @@ import { ideasEnabledFor } from "@/lib/ideas-access";
 import { createLink, UnauthorizedError } from "@/lib/links";
 import prisma from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
-import { HOME_LINKS_PAGE_SIZE, MAX_SAVED_LINKS } from "@/lib/limits";
+import { HOME_LINKS_PAGE_SIZE, MAX_FEED_ITEMS } from "@/lib/limits";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { LINKS_ORIGIN_HEADER, parseLinksOrigin } from "@/lib/realtime-constants";
 import { serializeLink } from "@/lib/serialize-link";
@@ -49,7 +49,8 @@ export async function OPTIONS(request: NextRequest) {
 
 /**
  * Session-authenticated list for the /home infinite scroll and reloads.
- * `limit` (1..MAX_SAVED_LINKS, default one page), `cursor` (ISO createdAt of
+ * `limit` (1..MAX_FEED_ITEMS, default one page: a reload asks for every
+ * loaded item, links and ideas, so it never drops any), `cursor` (ISO createdAt of
  * the last loaded link), `folderId`, and `q` (search: title, domain, URL or description,
  * case-insensitive). Returns date-grouped feed items (links, plus ideas when Ideas is on for the user) and the user's total link count.
  */
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const rawLimit = Number(params.get("limit") ?? HOME_LINKS_PAGE_SIZE);
   const limit = Number.isFinite(rawLimit)
-    ? Math.min(Math.max(Math.trunc(rawLimit), 1), MAX_SAVED_LINKS)
+    ? Math.min(Math.max(Math.trunc(rawLimit), 1), MAX_FEED_ITEMS)
     : HOME_LINKS_PAGE_SIZE;
   const cursor = params.get("cursor");
   const folderId = params.get("folderId") ?? undefined;

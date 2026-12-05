@@ -5,7 +5,7 @@ import {
   pluralizeNoun,
   type ItemNoun,
 } from "@/lib/folder-display";
-import { clearDraft, draftKey } from "@/lib/idea-draft";
+import { clearIdeaDrafts } from "@/lib/idea-draft";
 import { linksOriginHeaders } from "@/lib/links-origin";
 import { requestUsageRefresh } from "@/lib/usage-events";
 import { useSyncExternalStore } from "react";
@@ -214,7 +214,7 @@ export function deleteLinksWithUndo(
       }
       // A deleted idea's local draft goes with it, so reopening its URL
       // can't bring the text back. For a link's id there is none: a no-op.
-      for (const id of toDelete) clearDraft(draftKey(id));
+      for (const id of toDelete) clearIdeaDrafts(id);
       // An upload frees storage; only ids are known here, and a refetch is
       // cheap, so any delete refreshes Settings → Usage.
       requestUsageRefresh();
