@@ -18,6 +18,8 @@ export function isOverlayOpen(): boolean {
     document.querySelector('[data-slot="popover-content"][data-state="open"]') !==
       null ||
     // The media viewer (Base UI's dialog: its scroll lock sets no attribute).
-    document.querySelector("[data-media-viewer][data-open]") !== null
+    document.querySelector("[data-media-viewer][data-open]") !== null ||
+    // The New idea button's long-press fan.
+    document.querySelector(`[data-new-idea-fan="open"]`) !== null
   );
 }

@@ -31,3 +31,10 @@ export const OMNIBOX_IDEA_ROOM =
  */
 export const NEW_IDEA_BUTTON_SPOT =
   "fixed bottom-[calc(1rem+var(--bottom-inset))] left-[calc(50%-min(50%-1rem,21rem))] z-30 size-11 rounded-full";
+
+/**
+ * Where `NewIdeaButton`'s long-press fan opens: above the button (its 44px
+ * and a 12px gap), on its start edge.
+ */
+export const NEW_IDEA_FAN_SPOT =
+  "fixed bottom-[calc(1rem+var(--bottom-inset)+3.5rem)] left-[calc(50%-min(50%-1rem,21rem))]";
