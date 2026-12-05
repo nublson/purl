@@ -179,12 +179,14 @@ export function IdeaCard({
         <Typography
           component="span"
           size="small"
-          // Clear of the top-right corner's buttons.
-          className="line-clamp-2 pe-6 wrap-anywhere font-medium text-foreground"
-          // A right-to-left title reads (and clamps) from its own side.
-          dir="auto"
+          // Clear of the corner's buttons, which follow the page's direction,
+          // not the title's: the padding stays outside the dir="auto" span.
+          className="block pe-6 wrap-anywhere font-medium text-foreground"
         >
-          {title}
+          {/* A right-to-left title reads (and clamps) from its own side. */}
+          <span className="line-clamp-2" dir="auto">
+            {title}
+          </span>
         </Typography>
         {idea.snippet ? (
           <Typography

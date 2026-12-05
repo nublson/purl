@@ -36,6 +36,9 @@ async function shot(page: Page, name: string) {
 }
 
 test.describe("worst case", () => {
+  // One browser: the audit gives the worker's user the one LONG_USERNAME
+  // (usernames are unique) and writes fixed screenshot names.
+  test.skip(({ browserName }) => browserName !== "chromium", "Chromium only");
   // `page` first: its context resets the account, so seed after it.
   test.beforeEach(async ({ page, seed, testUser }) => {
     void page;
