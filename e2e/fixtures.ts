@@ -65,6 +65,17 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   // opts out with `test.use({ signedIn: false })`.
   context: async ({ context, testUser, signedIn, baseURL }, provide) => {
     await resetTestUserData(testUser.id);
+    // The dev server's Next.js badge sits bottom-left, over the New idea
+    // button on phones, and takes its taps.
+    await context.addInitScript(() => {
+      const hide = () => {
+        const style = document.createElement("style");
+        style.textContent = "nextjs-portal { display: none !important; }";
+        document.head.append(style);
+      };
+      if (document.head) hide();
+      else document.addEventListener("DOMContentLoaded", hide);
+    });
     if (signedIn) {
       await context.addCookies(await sessionCookies(testUser.id, baseURL!));
     }

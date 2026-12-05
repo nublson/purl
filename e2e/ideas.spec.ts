@@ -112,8 +112,28 @@ test.describe("Ideas", () => {
     await page.keyboard.type("# Title");
     await expect(editor(page).locator("h1")).toHaveText("Title");
     await page.keyboard.press("Enter");
-    await page.keyboard.type("- [ ] Call Ana");
+    await page.keyboard.type("[ ] Call Ana");
     await expect(editor(page).locator('input[type="checkbox"]')).toHaveCount(1);
+  });
+
+  test("GitHub-style - [ ] and - [x] make tasks", async ({ page }) => {
+    await openNewIdea(page);
+    await page.keyboard.type("- Groceries");
+    // Enter twice leaves the bullet list.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("- [ ] Call Ana");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("- [x] Book flights");
+    const boxes = editor(page).locator('input[type="checkbox"]');
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.nth(0)).not.toBeChecked();
+    await expect(boxes.nth(1)).toBeChecked();
+    await expect(editor(page).locator('ul[data-type="taskList"] p').first()).toHaveText("Call Ana");
+    // The bullet before them stays a bullet, without its brackets.
+    await expect(editor(page).locator("ul:not([data-type]) > li")).toHaveText(["Groceries"]);
+    await expect(editor(page)).not.toContainText("[");
   });
 
   test("@ mentions a folder and the chip follows its new name", async ({ page, seed }) => {

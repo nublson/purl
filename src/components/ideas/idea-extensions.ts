@@ -3,7 +3,7 @@ import { MentionChip, MENTION_CHIP_ATTR } from "@/components/ideas/mention-chip"
 import { pendingChipsPlugin } from "@/lib/idea-pending-chips";
 import { mentionAttrsFromHtml } from "@/lib/idea-mentions";
 import { MENTION_NODE, type MentionAttrs } from "@/lib/ideas-shared";
-import { Extension, type Extensions } from "@tiptap/core";
+import { Extension, InputRule, type Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
 import { Placeholder } from "@tiptap/extensions";
@@ -141,6 +141,47 @@ export const IdeaPaste = Extension.create<IdeaPasteOptions>({
 });
 
 /**
+ * GitHub's `- [ ] ` and `- [x] ` make a task. Typing `- ` already makes a
+ * bullet, and TaskItem's own `[ ] ` rule can't wrap a bullet's paragraph, so
+ * when `[ ] ` (or `[x] `) opens a bullet item, the item leaves its bullet
+ * list (splitting it, other bullets stay) and becomes a task.
+ */
+const BulletToTask = Extension.create({
+  name: "bulletToTask",
+
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /^\s*\[([ xX])?\]\s$/,
+        handler: ({ state, range, match, chain }) => {
+          const $from = state.doc.resolve(range.from);
+          if (
+            $from.depth < 2 ||
+            $from.node(-1).type.name !== "listItem" ||
+            $from.node(-2).type.name !== "bulletList" ||
+            $from.index(-1) !== 0
+          ) {
+            return null;
+          }
+          // Lift first: prosemirror's liftOutOfList checks the transaction's
+          // mapping, so it fails after any earlier step in it. The brackets
+          // go last, at their mapped place.
+          chain()
+            .liftListItem("listItem")
+            .wrapInList("taskList")
+            .command(({ tr }) => {
+              tr.delete(tr.mapping.map(range.from), tr.mapping.map(range.to));
+              return true;
+            })
+            .updateAttributes("taskItem", { checked: match[1]?.toLowerCase() === "x" })
+            .run();
+        },
+      }),
+    ];
+  },
+});
+
+/**
  * The idea editor's extensions: paragraphs, headings 1–3, bullet, numbered
  * and task lists, hard breaks, bold, italic, links (only for a failed
  * paste's fallback text), and mentions. Markdown typing shortcuts come from
@@ -164,6 +205,7 @@ export function ideaExtensions(opts: {
     }),
     TaskList,
     TaskItem.configure({ nested: true }),
+    BulletToTask,
     Placeholder.configure({ placeholder: IDEA_PLACEHOLDER }),
     PurlMention.configure({ suggestion: opts.suggestion }),
     IdeaPaste.configure(opts.paste),
