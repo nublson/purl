@@ -196,6 +196,14 @@ test.describe("Layout saves", () => {
       await route.continue();
     });
 
+    // Wait for the last save's own response before reloading: "networkidle"
+    // can come while it's still in flight (WebKit, under load), and the
+    // reload would abort it, leaving the account on the first save.
+    const lastSaved = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/api/user/layout") &&
+        res.request().postDataJSON()?.folderTags === false,
+    );
     await page.getByRole("button", { name: "Account menu" }).click();
     const toggle = page.getByRole("menuitemcheckbox", { name: "Folder tags" });
     await toggle.click();
@@ -203,7 +211,7 @@ test.describe("Layout saves", () => {
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     // One at a time: the second waits for the first.
     await expect.poll(() => sent).toEqual([true, false]);
-    await page.waitForLoadState("networkidle");
+    expect((await lastSaved).ok()).toBe(true);
     await page.unroute("**/api/user/layout");
 
     await page.reload();
