@@ -1,16 +1,16 @@
 import { LimitError } from "@/lib/entitlements";
 import { FolderNotFoundError } from "@/lib/folders";
-import {
-  createLink,
-  getLinksPageForCurrentUser,
-  UnauthorizedError,
-} from "@/lib/links";
-import { HOME_LINKS_PAGE_SIZE, MAX_SAVED_LINKS } from "@/lib/limits";
+import { getFeedPage } from "@/lib/feed";
+import { ideasEnabledFor } from "@/lib/ideas-access";
+import { createLink, UnauthorizedError } from "@/lib/links";
+import prisma from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
+import { HOME_LINKS_PAGE_SIZE, MAX_FEED_ITEMS } from "@/lib/limits";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { LINKS_ORIGIN_HEADER, parseLinksOrigin } from "@/lib/realtime-constants";
 import { serializeLink } from "@/lib/serialize-link";
 import { resolveRequestTimeZone } from "@/lib/time-zone";
-import { groupLinksByDate } from "@/utils/links";
+import { groupFeedByDate } from "@/utils/feed";
 import { TIME_ZONE_COOKIE } from "@/utils/time-zone";
 import { isValidUrl } from "@/utils/url";
 import { NextRequest, NextResponse } from "next/server";
@@ -49,15 +49,16 @@ export async function OPTIONS(request: NextRequest) {
 
 /**
  * Session-authenticated list for the /home infinite scroll and reloads.
- * `limit` (1..MAX_SAVED_LINKS, default one page), `cursor` (ISO createdAt of
+ * `limit` (1..MAX_FEED_ITEMS, default one page: a reload asks for every
+ * loaded item, links and ideas, so it never drops any), `cursor` (ISO createdAt of
  * the last loaded link), `folderId`, and `q` (search: title, domain, URL or description,
- * case-insensitive). Returns date-grouped links plus the user's total count.
+ * case-insensitive). Returns date-grouped feed items (links, plus ideas when Ideas is on for the user) and the user's total link count.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const rawLimit = Number(params.get("limit") ?? HOME_LINKS_PAGE_SIZE);
   const limit = Number.isFinite(rawLimit)
-    ? Math.min(Math.max(Math.trunc(rawLimit), 1), MAX_SAVED_LINKS)
+    ? Math.min(Math.max(Math.trunc(rawLimit), 1), MAX_FEED_ITEMS)
     : HOME_LINKS_PAGE_SIZE;
   const cursor = params.get("cursor");
   const folderId = params.get("folderId") ?? undefined;
@@ -69,17 +70,24 @@ export async function GET(request: NextRequest) {
   });
 
   try {
-    const page = await getLinksPageForCurrentUser(
-      limit,
-      cursor,
-      true,
-      folderId,
-      query,
-    );
+    const user = await getSessionUser();
+    if (!user) throw new UnauthorizedError();
+    // `total` is the user's overall saved-link count (the Usage meter),
+    // whatever `folderId` or `query` filter the page.
+    const [page, total] = await Promise.all([
+      getFeedPage(user.id, {
+        includeIdeas: ideasEnabledFor(user.id),
+        limit,
+        cursor,
+        folderId,
+        query,
+      }),
+      prisma.link.count({ where: { userId: user.id } }),
+    ]);
     return NextResponse.json({
-      groups: groupLinksByDate(page.links, { timeZone }),
+      groups: groupFeedByDate(page.items, { timeZone }),
       nextCursor: page.nextCursor,
-      total: page.total,
+      total,
       timeZone,
     });
   } catch (e) {

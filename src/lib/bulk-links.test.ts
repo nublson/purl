@@ -5,7 +5,7 @@ import {
   parseBulkMoveBody,
   parseLinkIds,
 } from "./bulk-links";
-import { MAX_BULK_LINK_IDS } from "./limits";
+import { MAX_BULK_FEED_IDS, MAX_BULK_LINK_IDS } from "./limits";
 
 describe("parseLinkIds", () => {
   it("accepts link ids and drops duplicates, keeping the first order", () => {
@@ -27,6 +27,16 @@ describe("parseLinkIds", () => {
     expect(parseLinkIds(ids)).toMatchObject({ ok: false, code: "TOO_MANY_IDS" });
     // Duplicates don't count toward the cap.
     expect(parseLinkIds([...ids.slice(1), "l1"])).toMatchObject({ ok: true });
+  });
+
+  it("takes a larger cap for the app's mixed links-and-ideas selection", () => {
+    const ids = Array.from({ length: MAX_BULK_FEED_IDS }, (_, i) => `l${i}`);
+    expect(parseLinkIds(ids, MAX_BULK_FEED_IDS)).toMatchObject({ ok: true });
+    expect(parseLinkIds([...ids, "one-more"], MAX_BULK_FEED_IDS)).toMatchObject({
+      ok: false,
+      code: "TOO_MANY_IDS",
+      error: `At most ${MAX_BULK_FEED_IDS} items at a time`,
+    });
   });
 });
 

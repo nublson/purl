@@ -2,47 +2,43 @@ import { describe, expect, it } from "vitest";
 import type { FolderSummary } from "./folders";
 import { toApiFolder } from "./folder-api";
 
-const folder = (over: Partial<FolderSummary> = {}): FolderSummary => ({
-  id: "f1",
-  name: "Reading",
-  slug: "reading",
-  emoji: "📚",
-  description: null,
-  isPublic: false,
-  position: 1,
-  view: "grid",
-  linkCount: 2,
-  ...over,
-});
-
 describe("toApiFolder", () => {
-  it("drops the app-only view field", () => {
-    const api = toApiFolder(folder());
-    expect(api).toMatchObject({
-      id: "f1",
-      name: "Reading",
-      slug: "reading",
-      linkCount: 2,
-    });
-    expect(api).not.toHaveProperty("view");
+  const folder = (): FolderSummary => ({
+    id: "f1",
+    name: "Reading",
+    slug: "reading",
+    emoji: "📚",
+    description: "Articles",
+    isPublic: true,
+    position: 2,
+    view: "grid",
+    sharedView: "list",
+    linkCount: 5,
+    ideaCount: 3,
   });
 
-  it("keeps every other folder field", () => {
-    const source = folder({
-      emoji: "🎨",
-      description: "Notes",
-      isPublic: true,
-      position: 3,
-    });
-    expect(toApiFolder(source)).toEqual({
+  it("omits the app-only view fields and ideaCount from the v1/MCP shape", () => {
+    const api = toApiFolder(folder());
+    expect(api).not.toHaveProperty("view");
+    expect(api).not.toHaveProperty("sharedView");
+    expect(api).not.toHaveProperty("ideaCount");
+    expect(api).toEqual({
       id: "f1",
       name: "Reading",
       slug: "reading",
-      emoji: "🎨",
-      description: "Notes",
+      emoji: "📚",
+      description: "Articles",
       isPublic: true,
-      position: 3,
-      linkCount: 2,
+      position: 2,
+      linkCount: 5,
     });
+  });
+
+  it("keeps view null out of the API shape without changing the source row", () => {
+    const source = folder();
+    source.view = null;
+    const api = toApiFolder(source);
+    expect(api).not.toHaveProperty("view");
+    expect(source.view).toBeNull();
   });
 });

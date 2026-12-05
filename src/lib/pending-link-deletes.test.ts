@@ -13,6 +13,10 @@ const dismissMock = vi.fn();
 vi.mock("sonner", () => ({
   toast: { success: successMock, error: errorMock, dismiss: dismissMock },
 }));
+const clearDraftMock = vi.fn();
+vi.mock("./idea-draft", () => ({
+  clearIdeaDrafts: clearDraftMock,
+}));
 
 const {
   cancelPendingLinkDelete,
@@ -124,11 +128,12 @@ describe("deleteLinkWithUndo", () => {
     await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    // keepalive so a reload or navigation right after can't cancel it.
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/links/link-c",
-      expect.objectContaining({ method: "DELETE", keepalive: true }),
-    );
+    // The bulk endpoint, which takes ideas too; keepalive so a reload or
+    // navigation right after can't cancel it.
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/links/bulk");
+    expect(init).toMatchObject({ method: "DELETE", keepalive: true });
+    expect(JSON.parse(init?.body as string)).toEqual({ ids: ["link-c"] });
     // Stays hidden until the list reload drops the row.
     expect(isLinkDeletePending("link-c")).toBe(true);
   });
@@ -149,6 +154,31 @@ describe("deleteLinkWithUndo", () => {
 
     expect(isLinkDeletePending("link-d")).toBe(false);
     expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("an idea's toast says 'Idea deleted', and its draft is cleared once sent", async () => {
+    clearDraftMock.mockReset();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ deleted: 1 }));
+    const onDeleted = vi.fn();
+    deleteLinkWithUndo("idea-a", { onDeleted, noun: "idea" });
+    expect(successMock).toHaveBeenCalledWith("Idea deleted", expect.anything());
+    expect(clearDraftMock).not.toHaveBeenCalled();
+
+    lastToastOptions().onAutoClose?.();
+    await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(clearDraftMock).toHaveBeenCalledWith("idea-a");
+  });
+
+  it("keeps an idea's draft when its delete fails", async () => {
+    clearDraftMock.mockReset();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 500 }));
+    deleteLinkWithUndo("idea-b", { onDeleted: vi.fn(), noun: "idea" });
+
+    lastToastOptions().onAutoClose?.();
+    await vi.waitFor(() =>
+      expect(errorMock).toHaveBeenCalledWith("Unable to delete the idea. Try again."),
+    );
+    expect(clearDraftMock).not.toHaveBeenCalled();
   });
 
   it("asks to check the connection when the request throws", async () => {
@@ -221,6 +251,22 @@ describe("deleteLinksWithUndo", () => {
     expect(JSON.parse(init?.body as string)).toEqual({ ids: ["bulk-c1", "bulk-c2"] });
   });
 
+  it("names ideas, or items for a mix, in the toast and the error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 500 }));
+    deleteLinksWithUndo(["noun-i1", "noun-i2"], { onDeleted: vi.fn(), noun: "idea" });
+    expect(successMock).toHaveBeenLastCalledWith("2 ideas deleted", expect.anything());
+
+    deleteLinksWithUndo(["noun-m1", "noun-m2"], { onDeleted: vi.fn(), noun: "item" });
+    expect(successMock).toHaveBeenLastCalledWith("2 items deleted", expect.anything());
+    lastToastOptions().onAutoClose?.();
+    await vi.waitFor(() =>
+      expect(errorMock).toHaveBeenCalledWith("Unable to delete the items. Try again."),
+    );
+
+    deleteLinkWithUndo("noun-m3", { onDeleted: vi.fn(), noun: "item" });
+    expect(successMock).toHaveBeenLastCalledWith("Item deleted", expect.anything());
+  });
+
   it("a re-saved link leaves the batch; the others are still deleted", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -234,11 +280,9 @@ describe("deleteLinksWithUndo", () => {
 
     options.onAutoClose?.();
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
-    // Only bulk-d2 is left, so it goes out as a single-link delete.
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/links/bulk-d2",
-      expect.objectContaining({ method: "DELETE" }),
-    );
+    // Only bulk-d2 is left.
+    const [, init] = fetchSpy.mock.calls[0];
+    expect(JSON.parse(init?.body as string)).toEqual({ ids: ["bulk-d2"] });
   });
 
   it("re-saving the last link in the batch closes the toast", () => {

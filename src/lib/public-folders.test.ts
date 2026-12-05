@@ -6,8 +6,10 @@ const mockUserFindUnique = vi.fn();
 const mockUsernameRedirect = vi.fn();
 const mockFolderFindFirst = vi.fn();
 const mockSlugRedirect = vi.fn();
+const mockIdeaFindMany = vi.fn();
 vi.mock("@/lib/prisma", () => ({
   default: {
+    idea: { findMany: mockIdeaFindMany, count: mockIdeaFindMany },
     user: { findUnique: mockUserFindUnique },
     usernameRedirect: { findUnique: mockUsernameRedirect },
     folder: { findFirst: mockFolderFindFirst },
@@ -106,6 +108,11 @@ describe("getPublicFolderPage", () => {
     });
   });
 
+  it("listPublicFolderLinks ignores ideas in the folder", async () => {
+    await listPublicFolderLinks({ userId: "u1", folderId: "f1" });
+    expect(mockIdeaFindMany).not.toHaveBeenCalled();
+  });
+
   it("is null for a private folder, exactly like a missing one", async () => {
     mockFolderFindFirst.mockResolvedValue({ ...FOLDER, isPublic: false });
     expect(await getPublicFolderPage("nublson", "design")).toBeNull();
@@ -176,13 +183,29 @@ describe("resolvePublicFolder", () => {
     expect(following && following.kind === "folder" && following.view).toBe("grid");
   });
 
+  it("opens in the shared view when one is set, over the owner's", async () => {
+    mockUserFindUnique.mockResolvedValue({ ...OWNER, linkView: "LIST" });
+    mockFolderFindFirst.mockResolvedValue({ ...FOLDER, linkView: "LIST", sharedView: "GRID" });
+    const shared = await resolvePublicFolder("nublson", "design");
+    expect(shared && shared.kind === "folder" && shared.view).toBe("grid");
+  });
+
+  it("uses the shared view even when the folder and account prefer grid", async () => {
+    mockUserFindUnique.mockResolvedValue({ ...OWNER, linkView: "GRID" });
+    mockFolderFindFirst.mockResolvedValue({ ...FOLDER, linkView: "GRID", sharedView: "LIST" });
+    const shared = await resolvePublicFolder("nublson", "design");
+    expect(shared && shared.kind === "folder" && shared.view).toBe("list");
+  });
+
   it("selects both views", async () => {
     await resolvePublicFolder("nublson", "design");
     expect(mockUserFindUnique).toHaveBeenCalledWith(
       expect.objectContaining({ select: expect.objectContaining({ linkView: true }) }),
     );
     expect(mockFolderFindFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ select: expect.objectContaining({ linkView: true }) }),
+      expect.objectContaining({
+        select: expect.objectContaining({ linkView: true, sharedView: true }),
+      }),
     );
   });
 

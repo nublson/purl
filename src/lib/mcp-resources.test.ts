@@ -37,8 +37,9 @@ function folder(overrides: Partial<FolderSummary> = {}): FolderSummary {
     emoji: "📚",
     description: null,
     isPublic: false,
-    position: 1, view: null,
+    position: 1, view: null, sharedView: null,
     linkCount: 1,
+    ideaCount: 0,
     ...overrides,
   };
 }

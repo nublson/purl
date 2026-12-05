@@ -143,3 +143,40 @@ const UPDATED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
 export function formatUpdatedDate(iso: string): string {
   return UPDATED_DATE_FORMAT.format(new Date(iso));
 }
+
+const EDITED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+const EDITED_DATE_YEAR_FORMAT = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+/**
+ * "Edited just now", "Edited 5m ago", "Edited 2h ago", "Edited 3d ago", then
+ * "Edited Oct 3" (with the year when it isn't this one). Times are epoch ms.
+ */
+export function formatEditedAgo(updatedAt: number, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - updatedAt) / 1000));
+  if (seconds < 60) return "Edited just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Edited ${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Edited ${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `Edited ${days}d ago`;
+  const date = new Date(updatedAt);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return `Edited ${(sameYear ? EDITED_DATE_FORMAT : EDITED_DATE_YEAR_FORMAT).format(date)}`;
+}
+
+/**
+ * An idea's second line in Home's list and grid, where a link shows its
+ * domain: "Idea · edited 2h ago". Times are epoch ms.
+ */
+export function formatIdeaMeta(updatedAt: number, now: number): string {
+  const edited = formatEditedAgo(updatedAt, now);
+  return `Idea · e${edited.slice(1)}`;
+}

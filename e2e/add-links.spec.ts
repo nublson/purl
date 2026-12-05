@@ -72,7 +72,7 @@ test.describe("Add links", () => {
 
     await openFolder(page, "reading");
     const empty = page.locator('[data-cy="link-group-empty"]');
-    await expect(empty).toContainText("No links in this folder yet");
+    await expect(empty).toContainText("Nothing in this folder yet");
     await empty.getByRole("button", { name: /Add links/ }).click();
     await expect(popover(page)).toBeVisible();
     await expect(option(page, "Filed elsewhere")).toContainText("In Work");

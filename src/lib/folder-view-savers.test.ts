@@ -47,6 +47,28 @@ describe("folderViewSaver", () => {
     expect(makeA).toHaveBeenCalledTimes(1);
     expect(makeB).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the owner's view and shared view savers apart", async () => {
+    let releaseOwner!: () => void;
+    let releaseShared!: () => void;
+    const saveOwner = vi.fn<(value: string | null) => Promise<void>>(
+      () => new Promise<void>((r) => (releaseOwner = r)),
+    );
+    const saveShared = vi.fn<(value: string | null) => Promise<void>>(
+      () => new Promise<void>((r) => (releaseShared = r)),
+    );
+    const owner = folderViewSaver("folder-split", makeSaver(saveOwner), "view");
+    owner.set("list");
+    const shared = folderViewSaver("folder-split", makeSaver(saveShared), "sharedView");
+    shared.set("grid");
+
+    expect(shared).not.toBe(owner);
+    expect(saveOwner).toHaveBeenCalledTimes(1);
+    expect(saveShared).toHaveBeenCalledTimes(1);
+    releaseOwner();
+    releaseShared();
+    await flush();
+  });
 });
 
 describe("withFolderView", () => {
@@ -58,8 +80,9 @@ describe("withFolderView", () => {
     description: null,
     isPublic: false,
     position: 1,
-    view: null,
+    view: null, sharedView: null,
     linkCount: 0,
+    ideaCount: 0,
     ...over,
   });
 
@@ -69,6 +92,12 @@ describe("withFolderView", () => {
     const next = withFolderView(current, "a", null);
     expect(next[0]).toEqual({ ...current[0], view: null });
     expect(next[1]).toBe(current[1]);
+  });
+
+  it("changes the shared view alone when asked", () => {
+    const current = [folder("a", { view: "list" })];
+    const next = withFolderView(current, "a", "grid", "sharedView");
+    expect(next[0]).toEqual({ ...current[0], sharedView: "grid" });
   });
 
   it("never adds back a folder that's gone", () => {

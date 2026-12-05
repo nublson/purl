@@ -6,6 +6,7 @@ import {
   parseViewField,
 } from "@/lib/folder-errors";
 import { deleteFolder, updateFolder } from "@/lib/folders";
+import { ideasEnabledFor } from "@/lib/ideas-access";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { LINKS_ORIGIN_HEADER, parseLinksOrigin } from "@/lib/realtime-constants";
 import { getBrowserSessionUserId } from "@/lib/require-browser-session";
@@ -26,6 +27,7 @@ export async function PATCH(
     description?: unknown;
     isPublic?: unknown;
     view?: unknown;
+    sharedView?: unknown;
   };
   try {
     body = await request.json();
@@ -49,6 +51,8 @@ export async function PATCH(
   if (isPublic instanceof NextResponse) return isPublic;
   const view = parseViewField(body?.view);
   if (view instanceof NextResponse) return view;
+  const sharedView = parseViewField(body?.sharedView, "sharedView");
+  if (sharedView instanceof NextResponse) return sharedView;
 
   try {
     const { id } = await context.params;
@@ -58,6 +62,7 @@ export async function PATCH(
       description,
       isPublic,
       view,
+      sharedView,
     });
     broadcastLinksChanged(
       userId,
@@ -84,7 +89,12 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const result = await deleteFolder(userId, id, { withLinks });
+    // "Delete folder and contents": its ideas go too, but only for users who
+    // can see them (v1 and MCP never pass `withIdeas`).
+    const result = await deleteFolder(userId, id, {
+      withLinks,
+      withIdeas: withLinks && ideasEnabledFor(userId),
+    });
     broadcastLinksChanged(
       userId,
       parseLinksOrigin(request.headers.get(LINKS_ORIGIN_HEADER)),

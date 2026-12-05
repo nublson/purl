@@ -4,8 +4,11 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { useCurrentFolder } from "@/hooks/use-folders";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { MAX_PASTED_URLS } from "@/lib/limits";
-import { parsePastedUrls, type PastedUrls } from "@/lib/pasted-urls";
+import {
+  parsePastedUrls,
+  TOO_MANY_PASTED_URLS_MESSAGE,
+  type PastedUrls,
+} from "@/lib/pasted-urls";
 import type { PendingSave } from "@/lib/pending-save";
 import { SAVE_URL_EVENT, saveLink } from "@/lib/save-link";
 import { batchSummary, saveLinks } from "@/lib/save-links";
@@ -42,7 +45,7 @@ export function PasteHandler({
   const saveMany = useCallback(
     async (pasted: PastedUrls) => {
       if (pasted.tooMany) {
-        toast.error(`Paste up to ${MAX_PASTED_URLS} links at a time.`);
+        toast.error(TOO_MANY_PASTED_URLS_MESSAGE);
         return;
       }
       if (savingMany.current) {

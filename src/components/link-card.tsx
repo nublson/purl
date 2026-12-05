@@ -11,10 +11,16 @@ import {
   useIsSelectionActive,
 } from "@/lib/link-selection";
 import { ARRIVE } from "@/lib/motion";
-import { deleteLinkKeepingFocus } from "@/lib/delete-link-focus";
+import {
+  CARD_OPENERS_SELECTOR,
+  deleteLinkKeepingFocus,
+} from "@/lib/delete-link-focus";
 import { haptic } from "@/lib/haptics";
 import { isViewerKind, linkKind } from "@/lib/link-kind";
-import { usePendingLinkDeletes } from "@/lib/pending-link-deletes";
+import {
+  usePendingLinkDeletes,
+  type PendingLinkDeletePhase,
+} from "@/lib/pending-link-deletes";
 import { cn } from "@/lib/utils";
 import type { Link as LinkType } from "@/utils/links";
 import dynamic from "next/dynamic";
@@ -44,8 +50,62 @@ const LinkMenu = dynamic(() => import("./link-menu").then((m) => m.LinkMenu), {
 });
 
 /** The card's link or media button: over the whole card, under its controls. */
-const OPENER_CLASS =
+export const CARD_OPENER_CLASS =
   "absolute inset-0 z-0 cursor-pointer rounded-lg outline-none [-webkit-touch-callout:none]";
+
+/**
+ * What every card in the owner's grid adds to its frame (a link's
+ * `LinkCard`, an idea's `IdeaCard`): the opener's focus ring, the selected
+ * ring, the arrival, and the exit / Undo motion.
+ */
+export function ownerCardClass({
+  selected,
+  deletePhase,
+  leaving,
+  arriving,
+}: {
+  selected: boolean;
+  deletePhase: PendingLinkDeletePhase | undefined;
+  leaving: boolean;
+  arriving: boolean;
+}) {
+  return cn(
+    // The opener (below, a direct child) is the focus target: its ring
+    // is the card's. Not any link inside: the audio transport's Open
+    // file and the folder button ring themselves.
+    "group/card relative select-none has-[>a:focus-visible]:ring-3 has-[>a:focus-visible]:ring-ring has-[>[data-pearl-button]:focus-visible]:ring-3 has-[>[data-pearl-button]:focus-visible]:ring-ring has-[>[data-audio-open]:focus-visible]:ring-3 has-[>[data-audio-open]:focus-visible]:ring-ring",
+    selected && "ring-2 ring-primary [@media(hover:hover)]:hover:ring-primary",
+    arriving && ARRIVE,
+    (deletePhase === "fading" || leaving) &&
+      "pointer-events-none animate-out fade-out-0 zoom-out-95 duration-200 ease-out-strong",
+    deletePhase === "restoring" &&
+      "animate-in fade-in-0 zoom-in-95 duration-200 ease-out-strong",
+  );
+}
+
+/**
+ * The card's top-right corner (the `⋯`, and on Home the folder button). It
+ * shows on hover or focus with a pointer, always on touch, and while its
+ * menu is open; hidden (and inert) while selecting: every action goes
+ * through the selection bar then.
+ */
+export function cardMenuCornerClass({
+  selecting,
+  menuOpen,
+}: {
+  selecting: boolean;
+  menuOpen: boolean;
+}) {
+  return cn(
+    "absolute top-1.5 right-1.5 z-10 flex rounded-md bg-background/80 backdrop-blur-sm",
+    "transition-opacity duration-150 ease-out-strong",
+    selecting
+      ? "invisible opacity-0"
+      : menuOpen
+        ? "opacity-100"
+        : "opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]/card:opacity-100",
+  );
+}
 
 /**
  * A link in the owner's grid: the shared folder's card (same frame and
@@ -131,24 +191,12 @@ export function LinkCard({
         deleteLinkKeepingFocus({
           linkId: link.id,
           anchor: anchorRef.current,
-          siblingsSelector:
-            '[data-cy="link-card"] > a[href], [data-cy="link-card"] > [data-pearl-button], [data-cy="link-card"] > [data-audio-open]',
+          siblingsSelector: CARD_OPENERS_SELECTOR,
           byKeyboard,
           onDeleted: notifyLinksChanged,
         })
       }
     />
-  );
-  // The menu shows on hover or focus with a pointer, always on touch, and
-  // while it's open; hidden (and inert) while selecting: every action goes
-  // through the selection bar then.
-  const menuReveal = cn(
-    "transition-opacity duration-150 ease-out-strong",
-    selecting
-      ? "invisible opacity-0"
-      : menuOpen
-        ? "opacity-100"
-        : "opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]/card:opacity-100",
   );
 
   // The checkbox (and its touch tap) in the top-left corner.
@@ -187,18 +235,8 @@ export function LinkCard({
       data-selected={selected || undefined}
       className={cn(
         audio ? AUDIO_CARD_FRAME : LINK_CARD_FRAME,
-        // The opener (below, a direct child) is the focus target: its ring
-        // is the card's. Not any link inside: the audio transport's Open
-        // file and the folder button ring themselves.
-        "group/card relative select-none has-[>a:focus-visible]:ring-3 has-[>a:focus-visible]:ring-ring has-[>[data-pearl-button]:focus-visible]:ring-3 has-[>[data-pearl-button]:focus-visible]:ring-ring has-[>[data-audio-open]:focus-visible]:ring-3 has-[>[data-audio-open]:focus-visible]:ring-ring",
-        selected &&
-          "ring-2 ring-primary [@media(hover:hover)]:hover:ring-primary",
+        ownerCardClass({ selected, deletePhase, leaving, arriving }),
         anchoredFace && "overflow-visible",
-        arriving && ARRIVE,
-        (deletePhase === "fading" || leaving) &&
-          "pointer-events-none animate-out fade-out-0 zoom-out-95 duration-200 ease-out-strong",
-        deletePhase === "restoring" &&
-          "animate-in fade-in-0 zoom-in-95 duration-200 ease-out-strong",
       )}
       {...longPress}
       onPointerDown={(event) => {
@@ -228,7 +266,7 @@ export function LinkCard({
           aria-describedby={describedBy}
           aria-hidden={selecting || undefined}
           tabIndex={selecting ? -1 : undefined}
-          className={OPENER_CLASS}
+          className={CARD_OPENER_CLASS}
           onSelect={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
       ) : media ? (
@@ -242,7 +280,7 @@ export function LinkCard({
           // control; a click anywhere on the card toggles it.
           aria-hidden={selecting || undefined}
           tabIndex={selecting ? -1 : undefined}
-          className={cn(OPENER_CLASS, kind === "embed" && EMBED_OPENER_CLASS)}
+          className={cn(CARD_OPENER_CLASS, kind === "embed" && EMBED_OPENER_CLASS)}
           onClick={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
       ) : (
@@ -255,7 +293,7 @@ export function LinkCard({
           aria-describedby={describedBy}
           aria-hidden={selecting || undefined}
           tabIndex={selecting ? -1 : undefined}
-          className={OPENER_CLASS}
+          className={CARD_OPENER_CLASS}
           onClick={(event) => {
             if (consumeLongPress()) {
               event.preventDefault();
@@ -302,10 +340,7 @@ export function LinkCard({
         <>
           <div
             inert={selecting}
-            className={cn(
-              "absolute top-1.5 right-1.5 z-10 flex rounded-md bg-background/80 backdrop-blur-sm",
-              menuReveal,
-            )}
+            className={cardMenuCornerClass({ selecting, menuOpen })}
             data-card-menu
           >
             {linkFolder ? <FolderLinkButton folder={linkFolder} /> : null}

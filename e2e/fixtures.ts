@@ -6,6 +6,7 @@ import {
   deleteTestUser,
   resetTestUserData,
   seedFolder,
+  seedIdea,
   seedLink,
   type TestUser,
 } from "./support/db";
@@ -25,6 +26,7 @@ type TestFixtures = {
   /** Seeding helpers bound to `testUser`. */
   seed: {
     link: (link: Parameters<typeof seedLink>[1]) => Promise<string>;
+    idea: (idea: Parameters<typeof seedIdea>[1]) => Promise<string>;
     folder: (folder: {
       name: string;
       slug: string;
@@ -63,6 +65,17 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   // opts out with `test.use({ signedIn: false })`.
   context: async ({ context, testUser, signedIn, baseURL }, provide) => {
     await resetTestUserData(testUser.id);
+    // The dev server's Next.js badge sits bottom-left, over the New idea
+    // button on phones, and takes its taps.
+    await context.addInitScript(() => {
+      const hide = () => {
+        const style = document.createElement("style");
+        style.textContent = "nextjs-portal { display: none !important; }";
+        document.head.append(style);
+      };
+      if (document.head) hide();
+      else document.addEventListener("DOMContentLoaded", hide);
+    });
     if (signedIn) {
       await context.addCookies(await sessionCookies(testUser.id, baseURL!));
     }
@@ -72,6 +85,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   seed: async ({ testUser }, provide) => {
     await provide({
       link: (link) => seedLink(testUser.id, link),
+      idea: (idea) => seedIdea(testUser.id, idea),
       folder: (folder) => seedFolder(testUser.id, folder),
     });
   },

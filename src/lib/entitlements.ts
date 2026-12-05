@@ -6,7 +6,7 @@ import prisma, { type Prisma } from "@/lib/prisma";
 /** A cap was reached; API/MCP answer `LIMIT_REACHED` with this error's `feature`. */
 export abstract class LimitError extends Error {
   /** Stable code returned to API/MCP clients alongside `LIMIT_REACHED`. */
-  abstract readonly feature: "SAVE_LIMIT" | "STORAGE_LIMIT";
+  abstract readonly feature: "SAVE_LIMIT" | "STORAGE_LIMIT" | "IDEAS_LIMIT";
 }
 
 export class SaveLimitError extends LimitError {

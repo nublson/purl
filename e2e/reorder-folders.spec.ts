@@ -368,9 +368,11 @@ test.describe("Folder menu reorder polish", () => {
     const menu = await openMenu(page);
     await draggableRowsReady(menu);
 
-    await page.keyboard.press("ArrowDown"); // Home
-    await page.keyboard.press("ArrowDown"); // Alpha
+    // Arrow down to Alpha: past Home, and the Ideas row when Ideas is on.
     const alpha = folderRow(menu, "Alpha");
+    for (let i = 0; i < 4 && !(await alpha.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press("ArrowDown");
+    }
     await expect(alpha).toBeFocused();
     await expect(alpha.locator("[data-folder-grip]:visible")).toHaveCount(1);
     await expect(alpha.getByText("🦪")).toBeHidden();

@@ -1,0 +1,252 @@
+import type { ContentType } from "@/generated/prisma/enums";
+import {
+  MAX_IDEA_SNIPPET_LENGTH,
+  MAX_IDEA_TITLE_LENGTH,
+} from "@/lib/limits";
+
+export type IdeaMark = { type: string; attrs?: Record<string, unknown> };
+
+export type IdeaNode = {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: IdeaNode[];
+  text?: string;
+  marks?: IdeaMark[];
+};
+
+export type IdeaDoc = { type: "doc"; content?: IdeaNode[] };
+
+export type MentionAttrs = {
+  kind: "link" | "folder";
+  id: string | null;
+  label: string;
+  url: string | null;
+};
+
+export const MENTION_NODE = "purlMention";
+
+export type IdeaSummary = {
+  id: string;
+  title: string | null;
+  snippet: string;
+  updatedAt: number;
+};
+
+export type IdeaDetail = IdeaSummary & {
+  content: IdeaDoc;
+  createdAt: number;
+  folderId: string | null;
+};
+
+export type MentionLink = {
+  id: string;
+  title: string;
+  url: string;
+  favicon: string;
+  contentType: ContentType;
+  upload: boolean;
+};
+
+const NODE_TYPES = new Set([
+  "doc",
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "listItem",
+  "taskList",
+  "taskItem",
+  "text",
+  "hardBreak",
+  MENTION_NODE,
+]);
+const MARK_TYPES = new Set(["bold", "italic", "link"]);
+const MAX_DEPTH = 20;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+export function isHttpUrl(v: unknown): v is string {
+  if (typeof v !== "string") return false;
+  try {
+    const u = new URL(v);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function validMark(m: unknown): boolean {
+  if (!isRecord(m) || typeof m.type !== "string" || !MARK_TYPES.has(m.type)) {
+    return false;
+  }
+  if (m.type === "link") {
+    return isRecord(m.attrs) && isHttpUrl(m.attrs.href);
+  }
+  return true;
+}
+
+function validNode(n: unknown, depth: number): boolean {
+  if (depth > MAX_DEPTH) return false;
+  if (!isRecord(n) || typeof n.type !== "string" || !NODE_TYPES.has(n.type)) {
+    return false;
+  }
+  const attrs = isRecord(n.attrs) ? n.attrs : undefined;
+  if (n.type === "heading") {
+    const level = attrs?.level;
+    if (level !== 1 && level !== 2 && level !== 3) return false;
+  }
+  if (n.type === "taskItem" && attrs && "checked" in attrs) {
+    if (typeof attrs.checked !== "boolean") return false;
+  }
+  if (n.type === MENTION_NODE) {
+    if (!attrs) return false;
+    if (attrs.kind !== "link" && attrs.kind !== "folder") return false;
+    if (typeof attrs.label !== "string") return false;
+    const id = attrs.id;
+    if (id !== null && typeof id !== "string") return false;
+    const url = attrs.url;
+    if (url !== null && url !== undefined && !isHttpUrl(url)) return false;
+    if (id === null && !isHttpUrl(url)) return false;
+  }
+  if (n.type === "text" && typeof n.text !== "string") return false;
+  if (n.marks !== undefined) {
+    if (!Array.isArray(n.marks) || !n.marks.every(validMark)) return false;
+  }
+  if (n.content !== undefined) {
+    if (!Array.isArray(n.content)) return false;
+    if (!n.content.every((c) => validNode(c, depth + 1))) return false;
+  }
+  return true;
+}
+
+/** Returns the doc when it only uses allowed nodes and marks, else null. */
+export function parseIdeaDoc(value: unknown): IdeaDoc | null {
+  if (!isRecord(value) || value.type !== "doc") return null;
+  return validNode(value, 0) ? (value as IdeaDoc) : null;
+}
+
+const BLOCKS = new Set(["paragraph", "heading", "listItem", "taskItem"]);
+
+function lines(doc: IdeaDoc): string[] {
+  const out: string[] = [];
+  let cur = "";
+  const flush = () => {
+    out.push(cur);
+    cur = "";
+  };
+  const walk = (n: IdeaNode) => {
+    if (n.type === "text") cur += n.text ?? "";
+    else if (n.type === "hardBreak") flush();
+    else if (n.type === MENTION_NODE) {
+      cur += String((n.attrs as Partial<MentionAttrs> | undefined)?.label ?? "");
+    } else {
+      n.content?.forEach(walk);
+      if (BLOCKS.has(n.type) && !n.content?.some((c) => BLOCKS.has(c.type) || c.type.endsWith("List"))) {
+        flush();
+      }
+    }
+  };
+  doc.content?.forEach(walk);
+  if (cur) flush();
+  return out;
+}
+
+export function ideaPlainText(doc: IdeaDoc): string {
+  return lines(doc).join("\n");
+}
+
+const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
+
+function cut(s: string, max: number): string {
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+export function ideaTitle(doc: IdeaDoc): string | null {
+  const first = lines(doc).map(collapse).find((l) => l !== "");
+  return first ? cut(first, MAX_IDEA_TITLE_LENGTH) : null;
+}
+
+function snippetOf(all: string[]): string {
+  const i = all.findIndex((l) => collapse(l) !== "");
+  if (i < 0) return "";
+  return cut(collapse(all.slice(i + 1).join(" ")), MAX_IDEA_SNIPPET_LENGTH);
+}
+
+export function ideaSnippet(doc: IdeaDoc): string {
+  return snippetOf(lines(doc));
+}
+
+/**
+ * The snippet from the stored plain text (`ideaPlainText`), for queries that
+ * don't load the document. Same as `ideaSnippet` unless a text node holds a
+ * line break of its own (the editor never writes one).
+ */
+export function ideaSnippetFromText(text: string): string {
+  return snippetOf(text.split("\n"));
+}
+
+function collectMentions(doc: IdeaDoc): MentionAttrs[] {
+  const out: MentionAttrs[] = [];
+  const walk = (n: IdeaNode) => {
+    if (n.type === MENTION_NODE && n.attrs) out.push(n.attrs as MentionAttrs);
+    n.content?.forEach(walk);
+  };
+  doc.content?.forEach(walk);
+  return out;
+}
+
+export function isEmptyIdea(doc: IdeaDoc): boolean {
+  return collapse(ideaPlainText(doc)) === "" && collectMentions(doc).length === 0;
+}
+
+export function ideaMentions(doc: IdeaDoc): MentionAttrs[] {
+  const seen = new Set<string>();
+  const out: MentionAttrs[] = [];
+  for (const m of collectMentions(doc)) {
+    if (m.id === null) continue;
+    const key = `${m.kind}:${m.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(m);
+  }
+  return out;
+}
+
+export function ideaContentBytes(doc: IdeaDoc): number {
+  return new TextEncoder().encode(JSON.stringify(doc)).length;
+}
+
+/**
+ * The document as it's saved: chips that only exist while this page waits
+ * for something are taken out. A file still uploading (no id, no url) is
+ * dropped; a pasted link still saving (no id, an http(s) url) becomes its
+ * URL as linked text, since a stored pending chip would spin forever after a
+ * reload. Mentions with an id stay as they are. The input isn't changed.
+ */
+export function ideaDocForSave(doc: IdeaDoc): IdeaDoc {
+  const strip = (nodes: IdeaNode[]): IdeaNode[] => {
+    const out: IdeaNode[] = [];
+    for (const n of nodes) {
+      if (n.type === MENTION_NODE) {
+        const attrs = (n.attrs ?? {}) as Partial<MentionAttrs>;
+        if (attrs.id === null || attrs.id === undefined) {
+          if (isHttpUrl(attrs.url)) {
+            out.push({
+              type: "text",
+              text: attrs.url,
+              marks: [{ type: "link", attrs: { href: attrs.url } }],
+            });
+          }
+          continue;
+        }
+        out.push(n);
+        continue;
+      }
+      out.push(n.content ? { ...n, content: strip(n.content) } : n);
+    }
+    return out;
+  };
+  return doc.content ? { ...doc, content: strip(doc.content) } : doc;
+}

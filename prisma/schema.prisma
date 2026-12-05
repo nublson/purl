@@ -39,6 +39,7 @@ model User {
   accounts      Account[]
   links         Link[]
   folders       Folder[]
+  ideas         Idea[]
   /// Usernames this user had before: shared /@username URLs redirect.
   usernameRedirects UsernameRedirect[]
   /// How the user's lists show links (Home, folders): rows or a grid of cards.
@@ -93,6 +94,30 @@ model Link {
   @@map("links")
 }
 
+model Idea {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// First line of the idea; null when it is empty (shown as "Untitled idea").
+  title     String?
+  /// Plain text of the document, for search and the snippet.
+  text      String   @default("")
+  /// Tiptap document JSON.
+  content   Json
+  /// Nonce the client sends with a new idea's POST: a retried or repeated
+  /// create of the same draft returns the idea it already made.
+  clientId  String?
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, clientId])
+  @@index([userId, updatedAt])
+  @@index([userId, folderId, updatedAt])
+  @@map("ideas")
+}
+
 model Folder {
   id          String   @id @default(cuid())
   name        String
@@ -104,12 +129,16 @@ model Folder {
   /// The user's manual order (ascending). Not unique or contiguous; ties
   /// break by name. New folders get max + 1.
   position    Int      @default(0)
-  /// The folder's own view (list or grid); null follows the account's
-  /// `User.linkView`. Also what visitors of its shared page first see.
+  /// The folder's own view (list or grid) for its owner; null follows the
+  /// account's `User.linkView`.
   linkView    LinkView?
+  /// What visitors of its shared page first see (the Share popover's
+  /// Default view); null follows the owner's view of the folder.
+  sharedView  LinkView?
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   links       Link[]
+  ideas       Idea[]
   /// Slugs this folder had before a rename: shared URLs redirect.
   slugRedirects FolderSlugRedirect[]
   createdAt   DateTime @default(now())

@@ -37,7 +37,7 @@ test.describe("Search field", () => {
     await expect(rows(page)).toContainText("Notes");
 
     await field(page).fill("nothing like this");
-    await expect(page.getByText("No links match “nothing like this”")).toBeVisible();
+    await expect(page.getByText("Nothing matches “nothing like this”")).toBeVisible();
 
     await field(page).press("Escape");
     await expect(field(page)).toHaveValue("");
