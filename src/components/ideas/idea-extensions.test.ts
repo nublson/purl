@@ -8,11 +8,36 @@ const schema = getSchema(
 );
 
 describe("ideaExtensions schema", () => {
+  it("round-trips media blocks the server accepts, without upload state", () => {
+    const json = {
+      type: "doc",
+      content: [
+        {
+          type: "image",
+          attrs: { src: "https://x.public.blob.vercel-storage.com/a.png", alt: "a.png", title: null, width: 4, height: 3 },
+        },
+        { type: "audio", attrs: { src: "https://x.public.blob.vercel-storage.com/a.mp3" } },
+        { type: "video", attrs: { src: "https://x.public.blob.vercel-storage.com/a.mp4" } },
+        { type: "youtube", attrs: { src: "https://youtu.be/dQw4w9WgXcQ" } },
+      ],
+    };
+    const out = schema.nodeFromJSON(json).toJSON();
+    expect(out.content.map((n: { type: string }) => n.type)).toEqual([
+      "image", "audio", "video", "youtube",
+    ]);
+    expect(out.content[1].attrs).toEqual({
+      src: "https://x.public.blob.vercel-storage.com/a.mp3",
+      uploadId: null,
+    });
+    expect(parseIdeaDoc(out)).not.toBeNull();
+  });
+
   it("has only the allowed nodes and marks", () => {
     expect(Object.keys(schema.nodes).sort()).toEqual(
       [
         "bulletList", "doc", "hardBreak", "heading", "listItem", "orderedList",
         "paragraph", "taskItem", "taskList", "text", MENTION_NODE,
+        "image", "audio", "video", "youtube",
       ].sort(),
     );
     expect(Object.keys(schema.marks).sort()).toEqual(["bold", "italic", "link"]);

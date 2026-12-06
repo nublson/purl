@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/idea-files", () => ({ syncIdeaFiles: vi.fn() }));
+
 vi.mock("@/lib/prisma", () => ({
   default: {
     idea: {
@@ -19,6 +21,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 const prisma = (await import("@/lib/prisma")).default;
+const { syncIdeaFiles } = await import("@/lib/idea-files");
 const {
   IdeaContentError,
   IdeaLimitError,
@@ -124,6 +127,8 @@ describe("createIdea", () => {
     });
     expect(out.updatedAt).toBe(date.getTime());
     expect(out.createdAt).toBe(date.getTime());
+    // Its files (none here) are synced in the same transaction.
+    expect(syncIdeaFiles).toHaveBeenCalledWith(expect.anything(), "u1", "i1", doc("Hi"));
   });
 
   it("stores the clientId with a new idea", async () => {
@@ -192,6 +197,7 @@ describe("updateIdea", () => {
     expect(arg.where).toEqual({ id: "i1", userId: "u1" });
     expect(arg.data).toMatchObject({ title: null, text: "" });
     expect(titleChanged).toBe(false);
+    expect(syncIdeaFiles).toHaveBeenCalledWith(prisma, "u1", "i1", doc(""));
   });
 
   it("reports whether the derived title changed", async () => {

@@ -7,10 +7,10 @@ import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AtSign, CheckSquare, Keyboard, Link2, List, Text } from "reicon-react";
+import { AtSign, CheckSquare, Keyboard, Link2, List, Redo, Text, Undo } from "reicon-react";
 
 type FormatAction = {
-  key: "heading" | "list" | "task" | "mention" | "link";
+  key: "heading" | "list" | "task" | "mention" | "link" | "undo" | "redo";
   label: string;
   /** Its shortcut as `[Apple, others]`. */
   shortcut: [string, string];
@@ -59,7 +59,24 @@ const ACTIONS: FormatAction[] = [
     Icon: Link2,
     run: (_e, onLink) => onLink(),
   },
+  {
+    key: "undo",
+    label: "Undo",
+    shortcut: ["⌘Z", "Ctrl+Z"],
+    Icon: Undo,
+    run: (e) => e.chain().focus().undo().run(),
+  },
+  {
+    key: "redo",
+    label: "Redo",
+    shortcut: ["⌘⇧Z", "Ctrl+Shift+Z"],
+    Icon: Redo,
+    run: (e) => e.chain().focus().redo().run(),
+  },
 ];
+
+/** Undo and Redo are actions, not states: icons only, never pressed. */
+const ACTION_KEYS = new Set<FormatAction["key"]>(["mention", "undo", "redo"]);
 
 /**
  * Keeps focus (and the phone's keyboard) in the editor when a format button
@@ -72,7 +89,8 @@ const keepEditorFocus = {
 
 /**
  * Formatting, always shown: Heading, List, To-do, Mention and Link, each
- * labelled. With a pointer that hovers, a pill floating at the
+ * labelled, then Undo and Redo (icons; dimmed when there's nothing to undo
+ * or redo). With a pointer that hovers, a pill floating at the
  * bottom centre, each button's tooltip naming its shortcut (⌘ on Apple,
  * Ctrl elsewhere). On phones (`phone:`), the same pill, compact, over the
  * keyboard (`--bottom-inset`), icons only, ending with Hide keyboard while
@@ -97,6 +115,15 @@ export function IdeaFormatBar({
       task: editor.isActive("taskList"),
       mention: false,
       link: editor.isActive("link"),
+      undo: false,
+      redo: false,
+    }),
+  });
+  const can = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      undo: editor.can().undo(),
+      redo: editor.can().redo(),
     }),
   });
   const [apple] = useState(isApplePlatform);
@@ -118,20 +145,26 @@ export function IdeaFormatBar({
           <TooltipTrigger asChild>
             <button
               type="button"
-              aria-pressed={key === "mention" ? undefined : active[key]}
+              aria-pressed={ACTION_KEYS.has(key) ? undefined : active[key]}
               aria-keyshortcuts={key === "mention" ? undefined : ariaShortcut(shortcut[0])}
+              aria-label={key === "undo" || key === "redo" ? label : undefined}
+              disabled={(key === "undo" || key === "redo") && !can[key]}
               {...keepEditorFocus}
               onClick={() => run(editor, onLink)}
               className={cn(
-                "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm transition-[scale,background-color,color] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:size-10 phone:justify-center phone:px-0",
+                "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm transition-[scale,background-color,color] duration-150 ease-out-strong active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 motion-reduce:active:scale-100 phone:size-10 phone:justify-center phone:px-0",
+                (key === "undo" || key === "redo") && "w-8 justify-center px-0",
                 active[key]
                   ? "bg-secondary text-secondary-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
               )}
             >
               <Icon className="size-4 phone:size-5" aria-hidden />
-              {/* Phones show the icon only; the name stays for screen readers. */}
-              <span className="phone:sr-only">{label}</span>
+              {/* Phones show the icon only; the name stays for screen readers.
+                  Undo and Redo are icons everywhere (named by aria-label). */}
+              {key !== "undo" && key !== "redo" && (
+                <span className="phone:sr-only">{label}</span>
+              )}
             </button>
           </TooltipTrigger>
           <TooltipContent side="top" className="phone:hidden">

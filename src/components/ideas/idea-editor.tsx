@@ -1,6 +1,7 @@
 "use client";
 
 import { ideaExtensions } from "@/components/ideas/idea-extensions";
+import { hasUploadingMedia } from "@/components/ideas/idea-media";
 import {
   createMentionPopupStore,
   MentionPopup,
@@ -16,7 +17,9 @@ import { isOverlayOpen } from "@/lib/keyboard";
 import { takeHeldKeyboard } from "@/lib/keyboard-handoff";
 import type { IdeaDoc, MentionLink } from "@/lib/ideas-shared";
 import { cn } from "@/lib/utils";
+import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { Reorder as GripIcon } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
 /** Presses that aren't the page's background: the text, and every control. */
@@ -38,7 +41,7 @@ export type IdeaEditorProps = {
 
 /** What the page may do with the editor from outside. */
 export type IdeaEditorHandle = {
-  /** Chips still waiting on a link save or an upload (tracked by the paste plugin). */
+  /** Chips still waiting on a link save, or files still uploading into the text. */
   hasPendingChips(): boolean;
   /** Replace the document without an `onChange` (the server's newer copy). */
   setContent(doc: IdeaDoc): void;
@@ -71,6 +74,15 @@ const EDITOR_CLASS = cn(
   "[&_li[data-checked=true]>div>p]:text-muted-foreground [&_li[data-checked=true]>div>p]:line-through",
   "[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:accent-foreground",
   "[&_a]:cursor-pointer [&_a]:underline [&_a]:underline-offset-2",
+  // Media blocks: an image at its own size up to the column's width, audio
+  // and video the column's width, YouTube at 16:9. A selected one (clicked,
+  // or dragged by the handle) is ringed; one still uploading is dimmed.
+  "[&_img]:my-3 [&_img]:block [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-lg",
+  "[&_video]:my-3 [&_video]:block [&_video]:max-h-[70vh] [&_video]:w-full [&_video]:rounded-lg [&_video]:bg-muted",
+  "[&_audio]:my-3 [&_audio]:block [&_audio]:w-full",
+  "[&_[data-youtube-video]]:my-3 [&_[data-youtube-video]_iframe]:aspect-video [&_[data-youtube-video]_iframe]:h-auto [&_[data-youtube-video]_iframe]:w-full [&_[data-youtube-video]_iframe]:rounded-lg",
+  "[&_.ProseMirror-selectednode:is(img,video,audio,[data-youtube-video])]:outline-2 [&_.ProseMirror-selectednode:is(img,video,audio,[data-youtube-video])]:outline-offset-2 [&_.ProseMirror-selectednode:is(img,video,audio,[data-youtube-video])]:outline-ring",
+  "[&_[data-uploading]]:opacity-60",
   "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground [&_.is-empty]:before:content-[attr(data-placeholder)]",
   // An empty line in a list says what it is (see `ideaPlaceholder`).
   "[&_li:not([data-checked])>p.is-empty]:before:content-['List_item'] [&_li[data-checked]>div>p.is-empty]:before:content-['To-do']",
@@ -154,7 +166,8 @@ export default function IdeaEditor({
     onReadyRef.current?.({
       hasPendingChips: () =>
         !editor.isDestroyed &&
-        (pendingChipsKey.getState(editor.state)?.size ?? 0) > 0,
+        ((pendingChipsKey.getState(editor.state)?.size ?? 0) > 0 ||
+          hasUploadingMedia(editor.state.doc)),
       setContent: (doc) => {
         if (editor.isDestroyed) return;
         editor.commands.setContent(editorContent(doc), { emitUpdate: false });
@@ -194,6 +207,19 @@ export default function IdeaEditor({
   return (
     <>
       <EditorContent editor={editor} />
+      {/* A grip beside the block under the pointer: drag it to move the
+          block. Pointers that hover only (touch moves text by selecting). */}
+      {editor && (
+        <DragHandle editor={editor} className="pointer-coarse:hidden">
+          <div
+            aria-hidden
+            data-cy="idea-drag-handle"
+            className="mr-1 flex h-7 w-5 cursor-grab items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+          >
+            <GripIcon className="size-4" />
+          </div>
+        </DragHandle>
+      )}
       <MentionPopup store={popup} />
       {/* Always there; `idle` while the editor isn't focused (the link
           field, which takes focus from it, doesn't count). */}

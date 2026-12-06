@@ -1,6 +1,7 @@
 import "server-only";
 
 import { del, list } from "@vercel/blob";
+import { releaseUnusedIdeaFiles } from "@/lib/idea-files";
 import { SWEEP_MIN_AGE_MS } from "@/lib/limits";
 import prisma from "@/lib/prisma";
 import { uploadsEnabled } from "@/lib/uploads";
@@ -27,6 +28,8 @@ export type SweepResult = {
 
 /**
  * Deletes uploaded blobs no upload row references (by `url` or `thumbnail`)
+ * and no idea file row (`IdeaFile`, after `releaseUnusedIdeaFiles` drops the
+ * ones no idea uses)
  * once they're older than `SWEEP_MIN_AGE_MS` (`createUploadForUser` refuses
  * blobs past half that, so none can gain a row meanwhile): a tab closed
  * between the upload and its row, a delete whose `del` failed, a retry that
@@ -46,6 +49,9 @@ export async function sweepOrphanUploads({
 
   const cutoff = now.getTime() - SWEEP_MIN_AGE_MS;
   try {
+    // Files no idea uses any more lose their rows first, so their blobs are
+    // orphans below.
+    await releaseUnusedIdeaFiles(now);
     let cursor: string | undefined;
     do {
       const page = await list({ prefix: "users/", cursor, limit: LIST_PAGE_SIZE });
@@ -75,6 +81,12 @@ export async function sweepOrphanUploads({
           referenced.add(row.url);
           if (row.thumbnail) referenced.add(row.thumbnail);
         }
+        // Files uploaded into ideas' text.
+        const ideaFiles = await prisma.ideaFile.findMany({
+          where: { userId: { in: owners }, url: { in: urls } },
+          select: { url: true },
+        });
+        for (const row of ideaFiles) referenced.add(row.url);
         const orphans = urls
           .filter((url) => !referenced.has(url))
           .slice(0, budget - result.deleted);

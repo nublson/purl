@@ -16,6 +16,7 @@ vi.mock("@/lib/prisma", () => {
       findFirst: vi.fn(),
       findMany: vi.fn(),
     },
+    ideaFile: { aggregate: vi.fn(async () => ({ _sum: { fileSize: null } })) },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(),
   };

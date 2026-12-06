@@ -17,6 +17,7 @@ import {
   type MentionLink,
 } from "@/lib/ideas-shared";
 import { jsonEqual } from "@/lib/idea-draft";
+import { syncIdeaFiles } from "@/lib/idea-files";
 import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
 import {
   mapRowToLink,
@@ -141,7 +142,9 @@ export async function createIdea(
       });
       if (existing) {
         if (jsonEqual(existing.content, doc)) return existing;
-        return tx.idea.update({ where: { id: existing.id }, data: fields });
+        const updated = await tx.idea.update({ where: { id: existing.id }, data: fields });
+        await syncIdeaFiles(tx, userId, updated.id, doc);
+        return updated;
       }
     }
     const count = await tx.idea.count({ where: { userId } });
@@ -150,7 +153,9 @@ export async function createIdea(
         `You've reached ${MAX_IDEAS} ideas. Delete some to start new ones.`,
       );
     }
-    return tx.idea.create({ data: { userId, clientId, folderId, ...fields } });
+    const created = await tx.idea.create({ data: { userId, clientId, folderId, ...fields } });
+    await syncIdeaFiles(tx, userId, created.id, doc);
+    return created;
   });
   return toDetail(row as IdeaRow);
 }
@@ -181,6 +186,7 @@ export async function updateIdea(
     },
   });
   if (count === 0) throw new IdeaNotFoundError();
+  await syncIdeaFiles(prisma, userId, id, doc);
   const row = await prisma.idea.findFirst({ where: { id, userId } });
   if (!row) throw new IdeaNotFoundError();
   return { idea: toDetail(row as IdeaRow), titleChanged: before.title !== title };
@@ -241,7 +247,10 @@ export async function moveIdeasToFolder(
   );
 }
 
-/** Deletes every idea in `ids` owned by `userId`; returns how many went. No blobs are involved. */
+/**
+ * Deletes every idea in `ids` owned by `userId`; returns how many went. Their
+ * files (`IdeaFile`) are left unattached and the sweep removes them later.
+ */
 export async function deleteIdeasForUser(
   userId: string,
   ids: string[],

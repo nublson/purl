@@ -259,3 +259,19 @@ describe("renderIdeaMarkdown", () => {
     expect(md).toContain("\n- [a\\]b](<https://x.com/a(1)>) · Web\n");
   });
 });
+
+describe("renderIdeaMarkdown media", () => {
+  it("renders images, audio, video and YouTube as their links", () => {
+    const B = "https://x.public.blob.vercel-storage.com/u";
+    const out = renderIdeaMarkdown(
+      idea([
+        { type: "image", attrs: { src: `${B}/a.png`, alt: "a [b]" } },
+        { type: "audio", attrs: { src: `${B}/a.mp3` } },
+        { type: "video", attrs: { src: `${B}/a.mp4` } },
+        { type: "youtube", attrs: { src: "https://youtu.be/dQw4w9WgXcQ" } },
+      ]),
+      NONE,
+    );
+    expect(out).toContain(`![a \\[b\\]](${B}/a.png)\n\n[Audio](${B}/a.mp3)\n\n[Video](${B}/a.mp4)\n\n[YouTube video](https://youtu.be/dQw4w9WgXcQ)`);
+  });
+});

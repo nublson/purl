@@ -46,6 +46,7 @@ model User {
   links         Link[]
   folders       Folder[]
   ideas         Idea[]
+  ideaFiles     IdeaFile[]
   /// Usernames this user had before: shared /@username URLs redirect.
   usernameRedirects UsernameRedirect[]
   /// How the user's lists show links (Home, folders): rows or a grid of cards.
@@ -118,6 +119,7 @@ model Idea {
   clientId  String?
   folderId  String?
   folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  files     IdeaFile[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -125,6 +127,35 @@ model Idea {
   @@index([userId, updatedAt])
   @@index([userId, folderId, updatedAt])
   @@map("ideas")
+}
+
+/// A file uploaded into an idea's text (an image, audio or video node), not a
+/// pearl: never in the feed, counted against the storage cap like uploads.
+/// `ideaId` is the idea that last saved it (null until one does, or once
+/// that idea is deleted); `detachedAt` is when that idea's text stopped
+/// using it. The sweep deletes a row (and so its blob) once it's been
+/// unattached or detached for a while and no idea of its owner uses its URL.
+model IdeaFile {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ideaId     String?
+  idea       Idea?     @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  url        String
+  /// The Blob pathname.
+  fileKey    String
+  fileSize   Int
+  mimeType   String
+  width      Int?
+  height     Int?
+  duration   Int?
+  detachedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, fileKey])
+  @@index([userId, url])
+  @@index([ideaId])
+  @@map("idea_files")
 }
 
 model Folder {

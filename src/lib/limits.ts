@@ -51,6 +51,13 @@ export const UPLOAD_ROW_WINDOW_MS = 30 * 60 * 1000;
  */
 export const SWEEP_MIN_AGE_MS = 2 * UPLOAD_ROW_WINDOW_MS;
 
+/**
+ * How long a file uploaded into an idea stays once no idea's text uses it
+ * (never saved into one, removed from it, or its idea deleted): long enough
+ * for an undo, a draft that syncs late or a slow autosave to bring it back.
+ */
+export const IDEA_FILE_GRACE_MS = 24 * 60 * 60 * 1000;
+
 /** Per-account cap on ideas. */
 export const MAX_IDEAS = 500;
 

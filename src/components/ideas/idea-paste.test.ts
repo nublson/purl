@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSchema, type Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { SaveLinkResult } from "@/lib/save-link";
-import type { UploadHandlers } from "@/lib/save-uploads";
 
 const toastMock = vi.hoisted(() => ({
   error: vi.fn(),
@@ -16,11 +15,7 @@ const saveLinkMock = vi.hoisted(() =>
 );
 vi.mock("@/lib/save-link", () => ({ saveLink: saveLinkMock }));
 
-const uploadMock = vi.hoisted(() => ({
-  uploadFiles: vi.fn<(files: File[], h: UploadHandlers) => Promise<void>>(),
-  forgetUpload: vi.fn(),
-}));
-vi.mock("@/lib/save-uploads", () => uploadMock);
+vi.mock("@/lib/save-uploads", () => ({ uploadIdeaFile: vi.fn() }));
 
 import { ideaExtensions } from "@/components/ideas/idea-extensions";
 import { handleIdeaDrop, handleIdeaPaste } from "@/components/ideas/idea-paste";
@@ -28,12 +23,10 @@ import { pendingChipsPlugin } from "@/lib/idea-pending-chips";
 import { MENTION_NODE, parseIdeaDoc, ideaDocForSave } from "@/lib/ideas-shared";
 import { MAX_PASTED_URLS } from "@/lib/limits";
 import { TOO_MANY_PASTED_URLS_MESSAGE } from "@/lib/pasted-urls";
-import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
 
 const schema = getSchema(
   ideaExtensions({ suggestion: {}, paste: { userId: "u1", uploadsEnabled: true } }),
 );
-const ctx = { userId: "u1", uploadsEnabled: true };
 
 /** Just enough of a Tiptap editor: its state, dispatch and view. */
 function fakeEditor(text = "", dragging: unknown = null) {
@@ -115,7 +108,7 @@ describe("pasting URLs", () => {
     const editor = fakeEditor("see ");
 
     expect(
-      handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/1\nhttps://b.test/2" }), ctx),
+      handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/1\nhttps://b.test/2" })),
     ).toBe(true);
     expect(chips(editor).map((c) => c.attrs)).toEqual([
       { kind: "link", id: null, label: "https://a.test/1", url: "https://a.test/1" },
@@ -143,8 +136,8 @@ describe("pasting URLs", () => {
       () => new Promise<SaveLinkResult>((resolve) => resolvers.push(resolve)),
     );
     const editor = fakeEditor();
-    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }), ctx);
-    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }), ctx);
+    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }));
+    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }));
     expect(chips(editor)).toHaveLength(2);
     resolvers[1]({ id: "second" });
     await flush();
@@ -164,7 +157,6 @@ describe("pasting URLs", () => {
     handleIdeaPaste(
       editor,
       paste({ "text/plain": "https://a.test/ https://b.test/ https://c.test/" }),
-      ctx,
     );
     await flush();
     const nodes = inline(editor);
@@ -185,7 +177,6 @@ describe("pasting URLs", () => {
     handleIdeaPaste(
       editor,
       paste({ "text/plain": "https://a.test/ https://b.test/ https://c.test/" }),
-      ctx,
     );
     await flush();
     expect(saveLinkMock).toHaveBeenCalledTimes(2);
@@ -198,7 +189,7 @@ describe("pasting URLs", () => {
   it("a single failed URL becomes text, with saveLink's own toast only", async () => {
     saveLinkMock.mockResolvedValueOnce({ error: "Unable" });
     const editor = fakeEditor();
-    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }), ctx);
+    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }));
     await flush();
     expect(saveLinkMock).toHaveBeenCalledWith("https://a.test/");
     expect(chips(editor)).toHaveLength(0);
@@ -212,7 +203,7 @@ describe("pasting URLs", () => {
     let resolve!: (r: SaveLinkResult) => void;
     saveLinkMock.mockImplementation(() => new Promise((r) => (resolve = r)));
     const editor = fakeEditor();
-    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }), ctx);
+    handleIdeaPaste(editor, paste({ "text/plain": "https://a.test/" }));
     editor.view.dispatch(editor.state.tr.delete(1, 2));
     const before = editor.state.doc.toJSON();
     resolve({ id: "l1" });
@@ -224,7 +215,7 @@ describe("pasting URLs", () => {
   it("leaves prose with URLs, and copied chips, to the editor", () => {
     const editor = fakeEditor();
     expect(
-      handleIdeaPaste(editor, paste({ "text/plain": "read https://a.test/ later" }), ctx),
+      handleIdeaPaste(editor, paste({ "text/plain": "read https://a.test/ later" })),
     ).toBe(false);
     expect(
       handleIdeaPaste(
@@ -233,10 +224,9 @@ describe("pasting URLs", () => {
           "text/plain": "https://a.test/",
           "text/html": `<span data-type="${MENTION_NODE}" data-id="l1">@A</span>`,
         }),
-        ctx,
       ),
     ).toBe(false);
-    expect(handleIdeaPaste(editor, paste({ "text/plain": "" }), ctx)).toBe(false);
+    expect(handleIdeaPaste(editor, paste({ "text/plain": "" }))).toBe(false);
     expect(saveLinkMock).not.toHaveBeenCalled();
     expect(chips(editor)).toHaveLength(0);
   });
@@ -244,139 +234,49 @@ describe("pasting URLs", () => {
   it("refuses more than the paste limit, inserting nothing", () => {
     const urls = Array.from({ length: MAX_PASTED_URLS + 1 }, (_, i) => `https://a.test/${i}`);
     const editor = fakeEditor();
-    expect(handleIdeaPaste(editor, paste({ "text/plain": urls.join("\n") }), ctx)).toBe(true);
+    expect(handleIdeaPaste(editor, paste({ "text/plain": urls.join("\n") }))).toBe(true);
     expect(toastMock.error).toHaveBeenCalledWith(TOO_MANY_PASTED_URLS_MESSAGE);
     expect(chips(editor)).toHaveLength(0);
     expect(saveLinkMock).not.toHaveBeenCalled();
   });
 });
 
-describe("pasting and dropping files", () => {
+describe("files and YouTube", () => {
   const png = (name: string) => new File([new Uint8Array(4)], name, { type: "image/png" });
 
-  /** `uploadFiles` that queues every file, then hands back its handlers. */
-  function captureUploads() {
-    let handlers!: UploadHandlers;
-    const ids: string[] = [];
-    uploadMock.uploadFiles.mockImplementation((files, h) => {
-      handlers = h;
-      files.forEach((file, i) => {
-        ids.push(`up${i}`);
-        h.onQueued?.(`up${i}`, file);
-      });
-      return Promise.resolve();
-    });
-    return { handlers: () => handlers, ids };
-  }
-
-  it("with uploads off, toasts and inserts nothing", () => {
+  it("leaves pasted and dropped files to FileHandler", () => {
     const editor = fakeEditor();
-    expect(
-      handleIdeaPaste(editor, paste({}, [png("a.png")]), { ...ctx, uploadsEnabled: false }),
-    ).toBe(true);
-    expect(toastMock.error).toHaveBeenCalledWith(UPLOADS_UNAVAILABLE_MESSAGE);
-    expect(uploadMock.uploadFiles).not.toHaveBeenCalled();
-    expect(chips(editor)).toHaveLength(0);
-  });
-
-  it("leaves copied text with an image rendering of it (Office) to the editor", () => {
-    captureUploads();
-    const editor = fakeEditor();
-    expect(
-      handleIdeaPaste(
-        editor,
-        paste({ "text/html": "<p>Hello</p>", "text/plain": "Hello" }, [png("image.png")]),
-        ctx,
-      ),
-    ).toBe(false);
-    expect(uploadMock.uploadFiles).not.toHaveBeenCalled();
-  });
-
-  it("uploads an image with no text, or with only its file name", () => {
-    captureUploads();
-    const editor = fakeEditor();
-    expect(handleIdeaPaste(editor, paste({}, [png("a.png")]), ctx)).toBe(true);
-    expect(
-      handleIdeaPaste(editor, paste({ "text/plain": "b.png" }, [png("b.png")]), ctx),
-    ).toBe(true);
-    expect(uploadMock.uploadFiles).toHaveBeenCalledTimes(2);
-    expect(chips(editor)).toHaveLength(2);
-  });
-
-  it("uploads a non-image file even with text beside it", () => {
-    captureUploads();
-    const editor = fakeEditor();
-    const audio = new File([new Uint8Array(4)], "a.mp3", { type: "audio/mpeg" });
-    expect(
-      handleIdeaPaste(editor, paste({ "text/html": "<p>Hello</p>" }, [audio]), ctx),
-    ).toBe(true);
-    expect(uploadMock.uploadFiles).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows a chip per file, resolving same-name files separately", async () => {
-    const up = captureUploads();
-    const editor = fakeEditor();
-    handleIdeaPaste(editor, paste({ "text/plain": "a.png" }, [png("a.png"), png("a.png")]), ctx);
-    expect(chips(editor).map((c) => c.attrs)).toEqual([
-      { kind: "link", id: null, label: "a.png", url: null },
-      { kind: "link", id: null, label: "a.png", url: null },
-    ]);
-    expect(uploadMock.uploadFiles.mock.calls[0][1].userId).toBe("u1");
-    expect(uploadMock.uploadFiles.mock.calls[0][1].folderId).toBeUndefined();
-    // Saved now: only the upload chips' transient state is left out.
-    expect(parseIdeaDoc(ideaDocForSave(editor.state.doc.toJSON()))).not.toBeNull();
-
-    const h = up.handlers();
-    await h.onDone("up1", {
-      id: "p2",
-      title: "a",
-      url: "https://blob.test/a.png",
-      favicon: "",
-      contentType: "IMAGE",
-      upload: true,
-    } as never);
-    h.onError("up0", "Couldn't upload a.png", { toasted: false });
-    h.onBatchDone({ uploaded: 1 });
-
-    expect(chips(editor).map((c) => c.attrs)).toEqual([
-      { kind: "link", id: "p2", label: "a", url: "https://blob.test/a.png" },
-    ]);
-    expect(toastMock.error).toHaveBeenCalledWith("Couldn't upload a.png");
-    expect(uploadMock.forgetUpload).toHaveBeenCalledWith("up0");
-  });
-
-  it("doesn't toast an error the batch already toasted, and drops chips never started", () => {
-    const up = captureUploads();
-    const editor = fakeEditor();
-    handleIdeaPaste(editor, paste({}, [png("a.png"), png("b.png"), png("c.png")]), ctx);
-    const h = up.handlers();
-    h.onError("up0", "Your storage is full", { toasted: true });
-    h.onBatchDone({ uploaded: 0 });
-    expect(toastMock.error).not.toHaveBeenCalled();
-    expect(chips(editor)).toHaveLength(0);
-  });
-
-  it("drops files at the drop point; an internal drag is the editor's", () => {
-    captureUploads();
-    const editor = fakeEditor("abc");
+    expect(handleIdeaPaste(editor, paste({ "text/plain": "a.png" }, [png("a.png")]))).toBe(false);
     const drop = {
-      dataTransfer: clipboard({}, [png("a.png")]),
+      dataTransfer: clipboard({ "text/plain": "https://a.test" }, [png("a.png")]),
       clientX: 0,
       clientY: 0,
       target: null,
       preventDefault: vi.fn(),
     } as unknown as DragEvent;
-    expect(handleIdeaDrop(editor, drop, ctx)).toBe(true);
-    // posAtCoords says 1: before "abc".
-    expect(inline(editor)[0].type).toBe(MENTION_NODE);
+    expect(handleIdeaDrop(editor, drop)).toBe(false);
+    expect(saveLinkMock).not.toHaveBeenCalled();
+  });
 
-    const moving = fakeEditor("abc", { slice: null, move: true });
-    expect(handleIdeaDrop(moving, drop, ctx)).toBe(false);
+  it("embeds a lone YouTube URL instead of saving it", () => {
+    const editor = fakeEditor("abc");
+    const url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    expect(handleIdeaPaste(editor, paste({ "text/plain": url }))).toBe(true);
+    expect(saveLinkMock).not.toHaveBeenCalled();
+    const json = editor.state.doc.toJSON();
+    expect(json.content.some((n: { type: string; attrs?: { src?: string } }) =>
+      n.type === "youtube" && n.attrs?.src === url,
+    )).toBe(true);
+    expect(parseIdeaDoc(ideaDocForSave(json))).not.toBeNull();
+  });
 
-    // Outside the text: ignored, nothing inserted at the selection.
-    const outside = fakeEditor("abc");
-    (outside.view as unknown as { posAtCoords: () => null }).posAtCoords = () => null;
-    expect(handleIdeaDrop(outside, drop, ctx)).toBe(false);
-    expect(chips(outside)).toHaveLength(0);
+  it("saves YouTube URLs pasted with other URLs as chips", () => {
+    saveLinkMock.mockResolvedValue(null as unknown as SaveLinkResult);
+    const editor = fakeEditor();
+    handleIdeaPaste(
+      editor,
+      paste({ "text/plain": "https://youtu.be/dQw4w9WgXcQ https://a.test" }),
+    );
+    expect(chips(editor)).toHaveLength(2);
   });
 });

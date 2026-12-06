@@ -75,7 +75,7 @@ export function tooManyRequests(reset: number) {
  * Edge rate limits for sensitive API routes. Returns a response when the limit is exceeded.
  * For `/api/auth/*`, returns `NextResponse.next()` when allowed so the rest of the proxy can skip session work.
  * Also limits POST `/api/feedback`, POST `/api/links/import` (bookmark import
- * chunks), GET `/api/links/export` (the bookmarks file), POST `/api/uploads/token` (Blob upload tokens), POST `/api/uploads`
+ * chunks), GET `/api/links/export` (the bookmarks file), POST `/api/uploads/token` (Blob upload tokens), POST `/api/uploads` and `/api/ideas/files`
  * (an upload's row), the username
  * availability check, link previews (`/api/links/preview`, which fetch the page) and shared folder
  * pages (`/@username/slug`, `/api/public/folders/...` and their preview
@@ -127,7 +127,10 @@ export async function rateLimitApiRequest(
     return null;
   }
 
-  if (pathname === "/api/uploads" && request.method === "POST") {
+  if (
+    (pathname === "/api/uploads" || pathname === "/api/ideas/files") &&
+    request.method === "POST"
+  ) {
     const limiter = getUploadsRowRateLimiter();
     if (limiter) {
       const { success, reset } = await limiter.limit(ip);

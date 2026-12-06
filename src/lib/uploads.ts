@@ -74,6 +74,17 @@ function isSizeOrNull(value: number | null, max: number): boolean {
   return value === null || (Number.isInteger(value) && value > 0 && value <= max);
 }
 
+/** Width, height and duration are each null or a positive integer in range. */
+export function validUploadDimensions(
+  input: Pick<UploadInput, "width" | "height" | "duration">,
+): boolean {
+  return (
+    isSizeOrNull(input.width, MAX_DIMENSION) &&
+    isSizeOrNull(input.height, MAX_DIMENSION) &&
+    isSizeOrNull(input.duration, MAX_DURATION)
+  );
+}
+
 /** Lowercased, without parameters (`audio/mpeg; charset=binary` → `audio/mpeg`). */
 function normalizeMime(mime: string): string {
   return mime.split(";")[0].trim().toLowerCase();
@@ -107,7 +118,7 @@ function fileNameOf(pathname: string): string {
 }
 
 /** The blob URL's pathname when it's in this user's own prefix, else null. */
-function ownPathname(url: string, userId: string): string | null {
+export function ownPathname(url: string, userId: string): string | null {
   if (!isBlobUrl(url)) return null;
   const pathname = blobPathnameOf(url);
   return pathname && isOwnBlobPathname(pathname, userId) ? pathname : null;
@@ -120,6 +131,42 @@ function isForeignKeyConstraintError(error: unknown): boolean {
     error !== null &&
     (error as { code?: unknown }).code === "P2003"
   );
+}
+
+/**
+ * A blob past the row window may already be judged orphaned by the sweep
+ * (which waits twice as long), so it can't gain a row.
+ */
+function uploadExpired(uploadedAt: Date, now: number): boolean {
+  return !(now - new Date(uploadedAt).getTime() <= UPLOAD_ROW_WINDOW_MS);
+}
+
+/**
+ * What a file's `head()` must say before it gets a row: uploaded within the
+ * row window, an allowed type that matches what the client claimed, and a
+ * size above 0. Throws `InvalidUploadError`; returns its type.
+ */
+export function checkFileBlob(
+  file: { uploadedAt: Date; contentType: string; size: number },
+  claimedMimeType: string,
+  now: number = Date.now(),
+): { mimeType: string; contentType: NonNullable<ReturnType<typeof contentTypeForMime>> } {
+  if (uploadExpired(file.uploadedAt, now)) {
+    throw new InvalidUploadError("Upload expired");
+  }
+  const mimeType = normalizeMime(file.contentType);
+  const contentType = contentTypeForMime(mimeType);
+  if (
+    !UPLOAD_MIME_TYPES.includes(mimeType) ||
+    !contentType ||
+    mimeType !== normalizeMime(claimedMimeType)
+  ) {
+    throw new InvalidUploadError("Unsupported file type");
+  }
+  if (!Number.isSafeInteger(file.size) || file.size <= 0) {
+    throw new InvalidUploadError("Invalid upload size");
+  }
+  return { mimeType, contentType };
 }
 
 /**
@@ -166,11 +213,7 @@ export async function createUploadForUser(
   input: UploadInput,
   opts?: { folderId?: string },
 ): Promise<Link> {
-  if (
-    !isSizeOrNull(input.width, MAX_DIMENSION) ||
-    !isSizeOrNull(input.height, MAX_DIMENSION) ||
-    !isSizeOrNull(input.duration, MAX_DURATION)
-  ) {
+  if (!validUploadDimensions(input)) {
     throw new InvalidUploadError("Invalid upload dimensions");
   }
 
@@ -223,23 +266,11 @@ export async function createUploadForUser(
     if (opts?.folderId !== undefined) {
       await assertFolderOwned(userId, opts.folderId);
     }
-    // A blob past the row window may already be judged orphaned by the sweep
-    // (which waits twice as long), so it can't become a pearl.
     const now = Date.now();
-    const expired = (uploadedAt: Date) =>
-      !(now - new Date(uploadedAt).getTime() <= UPLOAD_ROW_WINDOW_MS);
-    if (expired(file.uploadedAt) || (preview !== null && expired(preview.uploadedAt))) {
+    if (preview !== null && uploadExpired(preview.uploadedAt, now)) {
       throw new InvalidUploadError("Upload expired");
     }
-    const mimeType = normalizeMime(file.contentType);
-    const contentType = contentTypeForMime(mimeType);
-    if (
-      !UPLOAD_MIME_TYPES.includes(mimeType) ||
-      !contentType ||
-      mimeType !== normalizeMime(input.mimeType)
-    ) {
-      throw new InvalidUploadError("Unsupported file type");
-    }
+    const { mimeType, contentType } = checkFileBlob(file, input.mimeType, now);
     if (
       preview !== null &&
       (!isPreviewMimeType(normalizeMime(preview.contentType)) ||
@@ -247,9 +278,6 @@ export async function createUploadForUser(
         preview.size > MAX_UPLOAD_PREVIEW_BYTES)
     ) {
       throw new InvalidUploadError("Invalid upload preview");
-    }
-    if (!Number.isSafeInteger(file.size) || file.size <= 0) {
-      throw new InvalidUploadError("Invalid upload size");
     }
 
     const site = siteUrl();

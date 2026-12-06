@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/prisma", () => {
   const client = {
     link: { count: vi.fn(), aggregate: vi.fn() },
+    ideaFile: { aggregate: vi.fn(async () => ({ _sum: { fileSize: null } })) },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(),
   };
@@ -164,9 +165,24 @@ describe("storage quota", () => {
     expect(await getStorageUsedForUser("u1")).toBe(0);
   });
 
+  it("getStorageUsedForUser adds the files uploaded into ideas", async () => {
+    storageUsed(42 * MB);
+    vi.mocked(prisma.ideaFile.aggregate).mockResolvedValueOnce({
+      _sum: { fileSize: 3 * MB },
+    } as never);
+    expect(await getStorageUsedForUser("u1")).toBe(45 * MB);
+    expect(prisma.ideaFile.aggregate).toHaveBeenCalledWith({
+      where: { userId: "u1" },
+      _sum: { fileSize: true },
+    });
+  });
+
   it("getStorageUsedForUser reads through the given client", async () => {
-    const tx = { link: { aggregate: vi.fn(async () => ({ _sum: { fileSize: 7 } })) } };
-    expect(await getStorageUsedForUser("u1", tx as never)).toBe(7);
+    const tx = {
+      link: { aggregate: vi.fn(async () => ({ _sum: { fileSize: 7 } })) },
+      ideaFile: { aggregate: vi.fn(async () => ({ _sum: { fileSize: 1 } })) },
+    };
+    expect(await getStorageUsedForUser("u1", tx as never)).toBe(8);
     expect(tx.link.aggregate).toHaveBeenCalledTimes(1);
     expect(prisma.link.aggregate).not.toHaveBeenCalled();
   });
