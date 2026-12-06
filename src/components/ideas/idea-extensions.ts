@@ -18,7 +18,7 @@ import Mention from "@tiptap/extension-mention";
 import { Typography } from "@tiptap/extension-typography";
 import { Placeholder } from "@tiptap/extensions";
 import type { Node as PmNode } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, Selection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
@@ -177,10 +177,26 @@ const PasteCleanup = Extension.create({
  * (`onLinkRequest`, the editor's link field), ⌘⌥0 turns a heading back into
  * a paragraph.
  */
-const IdeaShortcuts = Extension.create<{ onLinkRequest: () => void }>({
+/**
+ * Whether the caret (an empty selection) is in the document's first
+ * textblock: at its very start (`atStart`), or anywhere on its first line.
+ */
+function inFirstTextblock(editor: Editor, atStart: boolean): boolean {
+  const { state, view } = editor;
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const first = Selection.atStart(state.doc);
+  if (selection.$from.parent !== first.$from.parent) return false;
+  return atStart ? selection.from === first.from : view.endOfTextblock("up");
+}
+
+const IdeaShortcuts = Extension.create<{
+  onLinkRequest: () => void;
+  onExitUp: () => void;
+}>({
   name: "ideaShortcuts",
   addOptions() {
-    return { onLinkRequest: () => {} };
+    return { onLinkRequest: () => {}, onExitUp: () => {} };
   },
   addKeyboardShortcuts() {
     return {
@@ -189,6 +205,26 @@ const IdeaShortcuts = Extension.create<{ onLinkRequest: () => void }>({
         return true;
       },
       "Mod-Alt-0": () => this.editor.commands.setParagraph(),
+      // Back to the title from the text's start. Only from a plain first
+      // paragraph: at a heading's or a list's start, Backspace keeps undoing
+      // it into a paragraph first.
+      Backspace: () => {
+        const { $from } = this.editor.state.selection;
+        if (
+          $from.parent.type.name !== "paragraph" ||
+          $from.depth !== 1 ||
+          !inFirstTextblock(this.editor, true)
+        ) {
+          return false;
+        }
+        this.options.onExitUp();
+        return true;
+      },
+      ArrowUp: () => {
+        if (!inFirstTextblock(this.editor, false)) return false;
+        this.options.onExitUp();
+        return true;
+      },
     };
   },
 });
@@ -249,6 +285,8 @@ export function ideaExtensions(opts: {
   suggestion: Omit<SuggestionOptions, "editor">;
   paste: IdeaPasteOptions;
   onLinkRequest?: () => void;
+  /** Backspace at the text's start, ArrowUp on its first line: to the title. */
+  onExitUp?: () => void;
 }): Extensions {
   return [
     StarterKit.configure({
@@ -278,6 +316,9 @@ export function ideaExtensions(opts: {
     IdeaYoutube,
     Typography,
     PasteCleanup,
-    IdeaShortcuts.configure({ onLinkRequest: opts.onLinkRequest ?? (() => {}) }),
+    IdeaShortcuts.configure({
+      onLinkRequest: opts.onLinkRequest ?? (() => {}),
+      onExitUp: opts.onExitUp ?? (() => {}),
+    }),
   ];
 }

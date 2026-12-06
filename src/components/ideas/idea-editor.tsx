@@ -38,6 +38,13 @@ export type IdeaEditorProps = {
   autofocus: boolean;
   /** The editor's handle once it exists, and null when it goes. */
   onReady?: (handle: IdeaEditorHandle | null) => void;
+  /**
+   * Backspace at the text's start, ArrowUp on its first line: to the title.
+   * Read once, when the editor is made: pass a stable callback.
+   */
+  onExitUp?: () => void;
+  /** The title has focus: the format bar keeps Hide keyboard. */
+  titleFocused?: boolean;
 };
 
 /** What the page may do with the editor from outside. */
@@ -46,6 +53,8 @@ export type IdeaEditorHandle = {
   hasPendingChips(): boolean;
   /** Replace the document without an `onChange` (the server's newer copy). */
   setContent(doc: IdeaDoc): void;
+  /** Put the caret at the text's start (from the title). */
+  focusStart(): void;
 };
 
 /**
@@ -120,6 +129,8 @@ export default function IdeaEditor({
   onChange,
   autofocus,
   onReady,
+  onExitUp,
+  titleFocused = false,
 }: IdeaEditorProps) {
   const { user, uploadsEnabled } = useCurrentUser();
   const [popup] = useState(createMentionPopupStore);
@@ -141,6 +152,8 @@ export default function IdeaEditor({
       suggestion: mentionSuggestion(popup),
       paste: { userId: user?.id ?? "", uploadsEnabled },
       onLinkRequest: () => setLinkOpen(true),
+      // Read once, like the other options: the page passes a stable callback.
+      onExitUp: () => onExitUp?.(),
     }),
     content: editorContent(initialContent),
     editorProps: {
@@ -187,6 +200,9 @@ export default function IdeaEditor({
       setContent: (doc) => {
         if (editor.isDestroyed) return;
         editor.commands.setContent(editorContent(doc), { emitUpdate: false });
+      },
+      focusStart: () => {
+        if (!editor.isDestroyed) editor.commands.focus("start");
       },
     });
     return () => onReadyRef.current?.(null);
@@ -244,7 +260,7 @@ export default function IdeaEditor({
           editor={editor}
           onLink={() => setLinkOpen(true)}
           onUpload={uploadsEnabled ? () => fileInputRef.current?.click() : undefined}
-          idle={!focused && !linkOpen}
+          idle={!focused && !linkOpen && !titleFocused}
         />
       )}
       {/* The format bar's Upload: picked files go in at the caret, like a
