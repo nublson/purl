@@ -12,7 +12,13 @@ const uploadMock = vi.hoisted(() => ({
 vi.mock("@/lib/save-uploads", () => uploadMock);
 
 import { ideaExtensions } from "@/components/ideas/idea-extensions";
-import { hasUploadingMedia, htmlHasText, insertIdeaFiles } from "@/components/ideas/idea-media";
+import {
+  hasUploadingMedia,
+  htmlHasText,
+  imageBoxStyle,
+  insertIdeaFiles,
+  mediaSize,
+} from "@/components/ideas/idea-media";
 import { ideaDocForSave, parseIdeaDoc } from "@/lib/ideas-shared";
 import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
 
@@ -120,5 +126,31 @@ describe("htmlHasText", () => {
     expect(htmlHasText("<p>Hello</p>")).toBe(true);
     expect(htmlHasText('<meta charset="utf-8"><img src="https://a.test/a.png">')).toBe(false);
     expect(htmlHasText("<style>p{}</style>&nbsp;")).toBe(false);
+  });
+});
+
+describe("mediaSize", () => {
+  it("reads a positive width and height, numbers or numeric strings", () => {
+    expect(mediaSize({ width: 640, height: 360 })).toEqual({ width: 640, height: 360 });
+    expect(mediaSize({ width: "640", height: "360" })).toEqual({ width: 640, height: 360 });
+  });
+
+  it("is null for a missing, zero or junk size", () => {
+    expect(mediaSize({})).toBeNull();
+    expect(mediaSize({ width: 640, height: null })).toBeNull();
+    expect(mediaSize({ width: 0, height: 360 })).toBeNull();
+    expect(mediaSize({ width: "auto", height: 360 })).toBeNull();
+  });
+});
+
+describe("imageBoxStyle", () => {
+  it("reserves the image's box at its ratio, capped by its width, the column and the screen", () => {
+    expect(imageBoxStyle({ width: 200, height: 4000 })).toBe(
+      "aspect-ratio: 200 / 4000; width: min(100%, 200px, 70vh * 0.05)",
+    );
+  });
+
+  it("reserves nothing without a size", () => {
+    expect(imageBoxStyle({ width: null, height: null })).toBe("");
   });
 });

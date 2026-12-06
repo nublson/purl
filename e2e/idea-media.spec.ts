@@ -108,4 +108,62 @@ test.describe("Idea media", () => {
     await editor(page).locator("p").first().hover();
     await expect(page.locator('[data-cy="idea-drag-handle"]')).toBeVisible();
   });
+
+  test("Upload in the format bar puts picked files in the text", async ({ page }) => {
+    await page.route("**/api/uploads/token", () => {});
+    await openNewIdea(page);
+    const chooser = page.waitForEvent("filechooser");
+    await page.locator('[data-cy="idea-format-bar"]').getByRole("button", { name: "Upload" }).click();
+    await (await chooser).setFiles(PIXEL);
+    await expect(editor(page).locator("img[data-uploading]")).toHaveCount(1);
+  });
+
+  test("an image that can't load says so; a sized one keeps its box while loading", async ({
+    page,
+    seed,
+  }) => {
+    await page.route("https://example.test/missing.png", (route) => route.fulfill({ status: 404 }));
+    // Never answered: the sized image stays loading.
+    await page.route("https://example.test/held.png", () => {});
+    const id = await seed.idea({
+      text: "Pictures",
+      content: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Pictures" }] },
+          { type: "image", attrs: { src: "https://example.test/missing.png", alt: "missing" } },
+          {
+            type: "image",
+            attrs: { src: "https://example.test/held.png", alt: "held", width: 400, height: 200 },
+          },
+        ],
+      },
+    });
+    await page.goto(`/ideas/${id}`);
+    await expect(editor(page).getByTitle("missing")).toHaveText("Couldn't load image");
+    await expect(editor(page).getByTitle("missing")).toBeVisible();
+    await expect(editor(page).getByTitle("held")).toBeHidden();
+    const held = editor(page).locator('img[alt="held"]');
+    await expect(held).toHaveJSProperty("complete", false);
+    const box = await held.boundingBox();
+    expect(Math.round(box!.width)).toBe(400);
+    expect(Math.round(box!.height)).toBe(200);
+  });
+});
+
+test.describe("Idea format bar on a narrow phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
+
+  test("the edit group scrolls; Undo, Redo and Hide keyboard stay in view", async ({ page }) => {
+    await openNewIdea(page);
+    const bar = page.locator('[data-cy="idea-format-bar"]');
+    const box = (await bar.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    const edit = page.locator('[data-cy="idea-format-edit"]');
+    expect(await edit.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    for (const name of ["Undo", "Redo", "Hide keyboard"]) {
+      await expect(bar.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    }
+  });
 });

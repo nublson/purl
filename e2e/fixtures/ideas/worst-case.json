@@ -1,0 +1,222 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Benachrichtigungseinstellungen­überarbeitungsvorschläge für Q3 Board Deck — FINAL (revised) v12"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Source: "
+        },
+        {
+          "type": "text",
+          "text": "https://example.com/workspaces/acme/projects/q3-launch/docs/9f8e7d6c5b4a?tab=comments&filter=unresolved&utm_source=newsletter",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://example.com/workspaces/acme/projects/q3-launch/docs/9f8e7d6c5b4a?tab=comments&filter=unresolved&utm_source=newsletter"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "IMG_20250914_183022_HDR_portrait_edited_edited_bartholomew.fitzgerald@northwind-industries-holdings.example.com"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "https://placehold.co/4000x200.png",
+        "alt": "Panorama 4000×200",
+        "width": 4000,
+        "height": 200
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "https://placehold.co/200x4000.png",
+        "alt": "Tall 200×4000",
+        "width": 200,
+        "height": 4000
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "https://placehold.co/24x24.png",
+        "alt": "Tiny 24×24"
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "http://localhost:3000/gone/IMG_20250914_183022_HDR.png",
+        "alt": "IMG_20250914_183022_HDR_portrait_edited_edited.HEIC"
+      }
+    },
+    {
+      "type": "video",
+      "attrs": {
+        "src": "http://localhost:3000/gone/clip.mp4",
+        "width": 1080,
+        "height": 1920
+      }
+    },
+    {
+      "type": "audio",
+      "attrs": {
+        "src": "http://localhost:3000/gone/voice-memo.m4a"
+      }
+    },
+    {
+      "type": "youtube",
+      "attrs": {
+        "src": "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
+      }
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "نور الهدى عبد الرحمن: ملاحظات الاجتماع حول خطة الإطلاق"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Đặng Thị Ngọc Hân — 👩🏽‍💻 ghi chú"
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Senior Product Design Engineer, Platform Infrastructure"
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Nested"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "bulletList",
+                      "content": [
+                        {
+                          "type": "listItem",
+                          "content": [
+                            {
+                              "type": "paragraph",
+                              "content": [
+                                {
+                                  "type": "text",
+                                  "text": "Deeper still: first.last+billing-notifications@example.com"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "taskList",
+      "content": [
+        {
+          "type": "taskItem",
+          "attrs": {
+            "checked": true
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Send ops@sub.department.region.example.test the 9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f export"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "taskItem",
+          "attrs": {
+            "checked": false
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "J"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "<script>alert(1)</script> &amp; **bold**"
+        }
+      ]
+    }
+  ]
+}

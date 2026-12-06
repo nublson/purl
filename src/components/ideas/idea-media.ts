@@ -11,7 +11,7 @@ import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
 import { contentTypeForMime } from "@/lib/uploads/mime";
 import { validateUploadFile } from "@/lib/uploads/validate";
 import { cleanPastedHtml } from "@/lib/idea-editor-input";
-import { mergeAttributes, Node, type Editor } from "@tiptap/core";
+import { getRenderedAttributes, mergeAttributes, Node, type Editor } from "@tiptap/core";
 import { Audio } from "@tiptap/extension-audio";
 import { FileHandler } from "@tiptap/extension-file-handler";
 import { Image } from "@tiptap/extension-image";
@@ -34,11 +34,87 @@ const uploadIdAttribute = {
   },
 };
 
-/** An image block: an uploaded file, or an image pasted from a page. */
+/** The tallest a media block draws, as a share of the screen's height. */
+const MEDIA_MAX_VH = 70;
+
+/**
+ * A stored size as a positive width and height, else null: pasted HTML can
+ * hand Tiptap strings (`"640"`) or junk, and the document rules don't check.
+ */
+export function mediaSize(attrs: Record<string, unknown>): { width: number; height: number } | null {
+  const width = Number(attrs.width);
+  const height = Number(attrs.height);
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+    ? { width, height }
+    : null;
+}
+
+/**
+ * An image's box before its file loads, from its stored size: its own width
+ * at most, never wider than the column, never taller than `MEDIA_MAX_VH`, at
+ * its ratio. Without a size the image takes its room as it loads.
+ */
+export function imageBoxStyle(attrs: Record<string, unknown>): string {
+  const size = mediaSize(attrs);
+  if (!size) return "";
+  const ratio = size.width / size.height;
+  return `aspect-ratio: ${size.width} / ${size.height}; width: min(100%, ${size.width}px, ${MEDIA_MAX_VH}vh * ${ratio})`;
+}
+
+/** Shown in an image's place when its file can't be loaded (deleted, offline). */
+export const IMAGE_LOAD_FAILED = "Couldn't load image";
+
+/**
+ * An image block: an uploaded file, or an image pasted from a page. Drawn
+ * in a wrapper (`data-idea-image`) so an image that fails to load shows
+ * `IMAGE_LOAD_FAILED` on a muted box (`data-broken`), not the browser's
+ * broken-image icon. The wrapper is the node view's own DOM, so neither the
+ * flag nor the fallback ever reaches the document.
+ */
 export const IdeaImage = Image.extend({
   draggable: true,
   addAttributes() {
     return { ...this.parent?.(), ...uploadIdAttribute };
+  },
+  addNodeView() {
+    return ({ node, editor }) => {
+      const dom = document.createElement("div");
+      dom.dataset.ideaImage = "";
+      const img = document.createElement("img");
+      img.draggable = false;
+      const fallback = document.createElement("div");
+      fallback.dataset.imageFallback = "";
+      fallback.textContent = IMAGE_LOAD_FAILED;
+      dom.append(img, fallback);
+      img.addEventListener("error", () => (dom.dataset.broken = ""));
+      img.addEventListener("load", () => delete dom.dataset.broken);
+
+      let shown: Record<string, unknown> = {};
+      const render = (current: PmNode) => {
+        const attrs = getRenderedAttributes(
+          current,
+          editor.extensionManager.attributes.filter((a) => a.type === current.type.name),
+        );
+        for (const key of Object.keys(shown)) if (!(key in attrs)) img.removeAttribute(key);
+        for (const [key, value] of Object.entries(attrs)) {
+          if (value == null) img.removeAttribute(key);
+          else if (img.getAttribute(key) !== String(value)) img.setAttribute(key, String(value));
+        }
+        shown = attrs;
+        img.style.cssText = imageBoxStyle(current.attrs);
+        fallback.title = typeof current.attrs.alt === "string" ? current.attrs.alt : "";
+      };
+      render(node);
+      return {
+        dom,
+        update: (updated) => {
+          if (updated.type !== node.type) return false;
+          render(updated);
+          return true;
+        },
+        ignoreMutation: () => true,
+      };
+    };
   },
 }).configure({ inline: false, allowBase64: false });
 
@@ -52,7 +128,11 @@ export const IdeaAudio = Audio.extend({
   },
 }).configure({ addPasteHandler: false, preload: "metadata", controls: true });
 
-/** A video block with the browser's controls, inline on phones (`playsinline`). */
+/**
+ * A video block with the browser's controls, inline on phones
+ * (`playsinline`). An uploaded one keeps its size, so its box is drawn at
+ * its ratio before the file's metadata arrives; one without is 16:9.
+ */
 export const IdeaVideo = Node.create({
   name: VIDEO_NODE,
   group: "block",
@@ -60,17 +140,24 @@ export const IdeaVideo = Node.create({
   draggable: true,
 
   addAttributes() {
-    return { src: { default: null }, ...uploadIdAttribute };
+    return {
+      src: { default: null },
+      width: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      height: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      ...uploadIdAttribute,
+    };
   },
 
   parseHTML() {
     return [{ tag: 'video[src]:not([src^="data:"])' }];
   },
 
-  renderHTML({ HTMLAttributes }) {
+  renderHTML({ node, HTMLAttributes }) {
+    const size = mediaSize(node.attrs);
     return [
       "video",
       mergeAttributes(HTMLAttributes, {
+        ...(size && { style: `aspect-ratio: ${size.width} / ${size.height}` }),
         controls: "",
         playsinline: "",
         preload: "metadata",
@@ -130,7 +217,7 @@ function settle(editor: Editor, key: string, file: IdeaFileInfo | null) {
   const tr = editor.state.tr.setMeta("addToHistory", false);
   if (file) {
     const attrs: Record<string, unknown> = { ...node.attrs, src: file.url, uploadId: null };
-    if (node.type.name === IMAGE_NODE) {
+    if (node.type.name === IMAGE_NODE || node.type.name === VIDEO_NODE) {
       attrs.width = file.width;
       attrs.height = file.height;
     }
