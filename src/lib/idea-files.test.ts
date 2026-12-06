@@ -218,11 +218,49 @@ describe("releaseUnusedIdeaFiles", () => {
         },
       }),
     );
-    expect(prisma.ideaFile.update).toHaveBeenCalledWith({
+    expect(prisma.ideaFile.updateMany).toHaveBeenCalledWith({
       where: { id: "b" },
       data: { ideaId: "i9", detachedAt: null },
     });
-    expect(prisma.ideaFile.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["a"] } } });
+    // Only while it's still a candidate: a save that reattached it since
+    // the check keeps it.
+    expect(prisma.ideaFile.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prisma.ideaFile.deleteMany).toHaveBeenCalledWith({
+      where: {
+        id: "a",
+        OR: [
+          { ideaId: null, createdAt: { lt: cutoff } },
+          { detachedAt: { lt: cutoff } },
+        ],
+      },
+    });
+  });
+
+  it("checks and deletes each row under its owner's idea lock, in one transaction", async () => {
+    vi.mocked(prisma.ideaFile.findMany).mockResolvedValue([
+      { id: "a", userId: "u1", url: `${HOST}/users/u1/a/a.png` },
+      { id: "c", userId: "u2", url: `${HOST}/users/u2/c/c.png` },
+    ] as never);
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([] as never);
+    vi.mocked(prisma.ideaFile.deleteMany).mockResolvedValue({ count: 1 });
+    const order: string[] = [];
+    vi.mocked(prisma.$executeRaw).mockImplementation((async (...args: unknown[]) => {
+      order.push(`lock:${(args.slice(1) as string[]).join(",")}`);
+      return 0;
+    }) as never);
+    vi.mocked(prisma.$queryRaw).mockImplementation((async () => {
+      order.push("check");
+      return [];
+    }) as never);
+    vi.mocked(prisma.ideaFile.deleteMany).mockImplementation((async () => {
+      order.push("delete");
+      return { count: 1 };
+    }) as never);
+
+    expect(await releaseUnusedIdeaFiles()).toBe(2);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(order).toEqual(["lock:u1", "check", "delete", "lock:u2", "check", "delete"]);
   });
 
   it("does nothing without candidates", async () => {

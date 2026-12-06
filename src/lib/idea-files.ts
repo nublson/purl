@@ -161,6 +161,19 @@ export async function syncIdeaFiles(
   });
 }
 
+/**
+ * The ideas' own per-user lock (its key space never meets the folder or
+ * saves locks): idea writes take it, and so does the sweep while it decides
+ * a file, so a save that shows a file again can't slip between the sweep's
+ * check and its delete.
+ */
+export async function lockIdeas(
+  tx: Pick<Prisma.TransactionClient, "$executeRaw">,
+  userId: string,
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ideas:' || ${userId}))`;
+}
+
 /** Rows looked at per sweep run. */
 const RELEASE_BATCH = 200;
 
@@ -168,38 +181,43 @@ const RELEASE_BATCH = 200;
  * For the sweep: deletes idea-file rows no idea uses any more, so their
  * blobs become orphans the same run deletes. A row is a candidate once it
  * has been unattached (never saved into an idea, or its idea deleted) or
- * detached for `IDEA_FILE_GRACE_MS`; before it goes, every idea of its
- * owner is searched for its URL, and a row still shown somewhere is adopted
- * by that idea instead. Returns how many rows went.
+ * detached for `IDEA_FILE_GRACE_MS`. Each one is decided under its owner's
+ * idea lock (`lockIdeas`), in one transaction: every idea of the owner is
+ * searched for its URL, and a row still shown somewhere is adopted by that
+ * idea instead; otherwise it goes, but only while it is still a candidate.
+ * Returns how many rows went.
  */
 export async function releaseUnusedIdeaFiles(now: Date = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - IDEA_FILE_GRACE_MS);
+  const candidate = {
+    OR: [
+      { ideaId: null, createdAt: { lt: cutoff } },
+      { detachedAt: { lt: cutoff } },
+    ],
+  };
   const candidates = await prisma.ideaFile.findMany({
-    where: {
-      OR: [
-        { ideaId: null, createdAt: { lt: cutoff } },
-        { detachedAt: { lt: cutoff } },
-      ],
-    },
+    where: candidate,
     select: { id: true, userId: true, url: true },
     take: RELEASE_BATCH,
   });
-  const gone: string[] = [];
+  let released = 0;
   for (const row of candidates) {
-    const [using] = await prisma.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "ideas"
-      WHERE "userId" = ${row.userId} AND strpos("content"::text, ${row.url}) > 0
-      LIMIT 1`;
-    if (using) {
-      await prisma.ideaFile.update({
-        where: { id: row.id },
-        data: { ideaId: using.id, detachedAt: null },
-      });
-    } else {
-      gone.push(row.id);
-    }
+    released += await prisma.$transaction(async (tx) => {
+      await lockIdeas(tx, row.userId);
+      const [using] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "ideas"
+        WHERE "userId" = ${row.userId} AND strpos("content"::text, ${row.url}) > 0
+        LIMIT 1`;
+      if (using) {
+        await tx.ideaFile.updateMany({
+          where: { id: row.id },
+          data: { ideaId: using.id, detachedAt: null },
+        });
+        return 0;
+      }
+      const { count } = await tx.ideaFile.deleteMany({ where: { id: row.id, ...candidate } });
+      return count;
+    });
   }
-  if (gone.length === 0) return 0;
-  const { count } = await prisma.ideaFile.deleteMany({ where: { id: { in: gone } } });
-  return count;
+  return released;
 }
