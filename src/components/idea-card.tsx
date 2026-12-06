@@ -131,8 +131,11 @@ export function IdeaCard({
   const folderLabelId = React.useId();
   const now = useNow();
   const title = ideaHeading(idea.title);
-  const [coverFailed, setCoverFailed] = React.useState(false);
-  const coverSrc = idea.cover && !coverFailed ? safeRemoteImgSrc(idea.cover.url) : null;
+  // The cover that failed, by URL: a replaced cover (same card, new data)
+  // gets its own try.
+  const [failedCover, setFailedCover] = React.useState<string | null>(null);
+  const coverSrc =
+    idea.cover && idea.cover.url !== failedCover ? safeRemoteImgSrc(idea.cover.url) : null;
   const describedBy =
     [dayHeadingId, folderTag && folderLabelId].filter(Boolean).join(" ") || undefined;
   const { handlers: longPress, consumeLongPress } = useLongPress(() => {
@@ -189,9 +192,10 @@ export function IdeaCard({
       {idea.cover && coverSrc ? (
         <div className="pointer-events-none">
           <IdeaCoverImage
+            key={idea.cover.url}
             cover={idea.cover}
             src={coverSrc}
-            onFailed={() => setCoverFailed(true)}
+            onFailed={() => setFailedCover(idea.cover?.url ?? null)}
           />
         </div>
       ) : idea.snippet ? (

@@ -145,7 +145,7 @@ export function IdeaItem({ idea }: { idea: IdeaItemType }) {
         onTap={tapToSelect}
       >
         {coverSrc ? (
-          <IdeaCoverIcon src={coverSrc} size="row" />
+          <IdeaCoverIcon key={coverSrc} src={coverSrc} size="row" />
         ) : (
           <Lightbulb
             aria-hidden
