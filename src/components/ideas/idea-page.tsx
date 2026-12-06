@@ -1,5 +1,6 @@
 "use client";
 
+import { IdeaSkeleton } from "@/components/skeletons/idea";
 import {
   IdeaEditorLazy,
   type IdeaEditorHandle,
@@ -278,8 +279,12 @@ function IdeaDocument({
     [schedule],
   );
 
+  // An existing idea shows `IdeaSkeleton` over the editor's room until the
+  // editor (a chunk loaded on the client) has drawn its text.
+  const [ready, setReady] = useState(false);
   const onReady = useCallback((handle: IdeaEditorHandle | null) => {
     editor.current = handle;
+    if (handle) setReady(true);
   }, []);
 
   // Back after a while: take the server's copy if another device saved a
@@ -322,12 +327,17 @@ function IdeaDocument({
   });
 
   return (
-    <IdeaEditorLazy
-      initialContent={start.content}
-      links={links}
-      onChange={onChange}
-      autofocus={ideaId === null}
-      onReady={onReady}
-    />
+    <div className="relative">
+      <IdeaEditorLazy
+        initialContent={start.content}
+        links={links}
+        onChange={onChange}
+        autofocus={ideaId === null}
+        onReady={onReady}
+      />
+      {ideaId !== null && !ready && (
+        <IdeaSkeleton className="pointer-events-none absolute inset-x-0 top-0" />
+      )}
+    </div>
   );
 }

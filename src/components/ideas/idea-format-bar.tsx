@@ -160,7 +160,7 @@ export function IdeaFormatBar({
   const editRef = useRef<HTMLDivElement>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const fade = useScrollFade(editRef);
-  const width = usePhoneBarWidth(barRef, editRef, slotRef, ACTIONS.length + (onUpload ? 1 : 0));
+  usePhoneBarWidth(barRef, editRef, slotRef, ACTIONS.length + (onUpload ? 1 : 0));
 
   const button = ({ key, label, shortcut, Icon, run }: FormatAction) => (
     <Tooltip key={key}>
@@ -201,7 +201,6 @@ export function IdeaFormatBar({
       role="toolbar"
       aria-label="Formatting"
       data-cy="idea-format-bar"
-      style={width ? { width } : undefined}
       className={cn(
         // Never wider than the screen: when the three groups don't fit, the
         // edit group scrolls sideways and the other two stay in view. On
@@ -270,7 +269,8 @@ export function IdeaFormatBar({
  * The bar's width on a phone: its natural width with Hide keyboard shown
  * (the screen caps it, `max-w`), whether the keyboard is up or not. Measured
  * once the buttons are laid out (their sizes are fixed on phones), again
- * when the number of buttons changes. Undefined off phones: the bar sizes
+ * when the number of buttons changes. Written to the bar's style (a
+ * measurement, no render needed); cleared off phones, where the bar sizes
  * to its content.
  */
 function usePhoneBarWidth(
@@ -278,15 +278,13 @@ function usePhoneBarWidth(
   edit: React.RefObject<HTMLDivElement | null>,
   slot: React.RefObject<HTMLDivElement | null>,
   buttons: number,
-): number | undefined {
+): void {
   const phone = useIsPhone();
-  const [width, setWidth] = useState<number>();
   useLayoutEffect(() => {
     const [b, e, s] = [bar.current, edit.current, slot.current];
-    if (!phone || !b || !e || !s) {
-      setWidth(undefined);
-      return;
-    }
+    if (!b) return;
+    b.style.width = "";
+    if (!phone || !e || !s) return;
     // Everything but the edit group and the slot (padding, border, the
     // history group and its divider), then both at their full widths.
     // The edit group's buttons are summed, not its scrollWidth, which
@@ -297,9 +295,8 @@ function usePhoneBarWidth(
     const content =
       items.reduce((sum, item) => sum + item.offsetWidth, 0) + gap * Math.max(0, items.length - 1);
     const inner = s.firstElementChild as HTMLElement | null;
-    setWidth(chrome + content + (inner?.scrollWidth ?? 0));
+    b.style.width = `${chrome + content + (inner?.scrollWidth ?? 0)}px`;
   }, [phone, buttons, bar, edit, slot]);
-  return width;
 }
 
 const FADE = "24px";
