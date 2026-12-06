@@ -2,6 +2,7 @@ import {
   IdeaAudio,
   ideaFileHandler,
   IdeaImage,
+  IdeaUploads,
   IdeaVideo,
   IdeaYoutube,
 } from "@/components/ideas/idea-media";
@@ -272,6 +273,7 @@ export function ideaExtensions(opts: {
     PurlMention.configure({ suggestion: opts.suggestion }),
     IdeaPaste,
     ideaFileHandler(opts.paste),
+    IdeaUploads,
     IdeaImage,
     IdeaAudio,
     IdeaVideo,
