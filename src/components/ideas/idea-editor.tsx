@@ -195,9 +195,8 @@ export default function IdeaEditor({
     <>
       <EditorContent editor={editor} />
       <MentionPopup store={popup} />
-      {/* With a pointer that hovers, the bar shows while writing (the link
-          field takes focus from the editor; the bar stays meanwhile). On
-          phones it's always there (`idle` while the editor isn't focused). */}
+      {/* Always there; `idle` while the editor isn't focused (the link
+          field, which takes focus from it, doesn't count). */}
       {editor && (
         <IdeaFormatBar
           editor={editor}

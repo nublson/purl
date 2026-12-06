@@ -71,13 +71,13 @@ const keepEditorFocus = {
 };
 
 /**
- * Formatting while the editor has focus: Heading, List, To-do, Mention and
- * Link, each labelled. With a pointer that hovers, a pill floating at the
+ * Formatting, always shown: Heading, List, To-do, Mention and Link, each
+ * labelled. With a pointer that hovers, a pill floating at the
  * bottom centre, each button's tooltip naming its shortcut (⌘ on Apple,
  * Ctrl elsewhere). On phones (`phone:`), the same pill, compact, over the
- * keyboard (`--bottom-inset`), icons only, ending with Hide keyboard; it
- * stays while the editor isn't focused (`idle`: only Hide keyboard goes),
- * and a button pressed then focuses the editor, raising the keyboard.
+ * keyboard (`--bottom-inset`), icons only, ending with Hide keyboard while
+ * the editor is focused (`idle`: not focused). A button pressed while idle
+ * focuses the editor, raising a phone's keyboard.
  */
 export function IdeaFormatBar({
   editor,
@@ -86,7 +86,7 @@ export function IdeaFormatBar({
 }: {
   editor: Editor;
   onLink: () => void;
-  /** The editor isn't focused: hidden, except on phones. */
+  /** The editor isn't focused: no Hide keyboard. */
   idle: boolean;
 }) {
   const active = useEditorState({
@@ -108,7 +108,6 @@ export function IdeaFormatBar({
       data-cy="idea-format-bar"
       className={cn(
         "fixed z-40 flex w-max gap-1",
-        idle && "hidden phone:flex",
         "bottom-6 left-1/2 -translate-x-1/2 rounded-full border bg-popover p-1 shadow-md",
         // Phones: the same pill, icons only, 12px over the keyboard.
         "phone:bottom-[calc(var(--bottom-inset,0px)+12px)] phone:gap-0.5",
