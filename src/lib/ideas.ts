@@ -17,6 +17,7 @@ import {
   type MentionLink,
 } from "@/lib/ideas-shared";
 import { jsonEqual } from "@/lib/idea-draft";
+import { lockIdeas, syncIdeaFiles } from "@/lib/idea-files";
 import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
 import {
   mapRowToLink,
@@ -132,8 +133,7 @@ export async function createIdea(
     content: doc as unknown as Prisma.InputJsonValue,
   };
   const row = await prisma.$transaction(async (tx) => {
-    // Own key namespace: ideas never contend with the folder lock.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ideas:' || ${userId}))`;
+    await lockIdeas(tx, userId);
     if (folderId) await assertFolderOwned(userId, folderId, tx);
     if (clientId) {
       const existing = await tx.idea.findUnique({
@@ -141,7 +141,9 @@ export async function createIdea(
       });
       if (existing) {
         if (jsonEqual(existing.content, doc)) return existing;
-        return tx.idea.update({ where: { id: existing.id }, data: fields });
+        const updated = await tx.idea.update({ where: { id: existing.id }, data: fields });
+        await syncIdeaFiles(tx, userId, updated.id, doc);
+        return updated;
       }
     }
     const count = await tx.idea.count({ where: { userId } });
@@ -150,7 +152,9 @@ export async function createIdea(
         `You've reached ${MAX_IDEAS} ideas. Delete some to start new ones.`,
       );
     }
-    return tx.idea.create({ data: { userId, clientId, folderId, ...fields } });
+    const created = await tx.idea.create({ data: { userId, clientId, folderId, ...fields } });
+    await syncIdeaFiles(tx, userId, created.id, doc);
+    return created;
   });
   return toDetail(row as IdeaRow);
 }
@@ -172,15 +176,21 @@ export async function updateIdea(
     select: { title: true },
   });
   if (!before) throw new IdeaNotFoundError();
-  const { count } = await prisma.idea.updateMany({
-    where: { id, userId },
-    data: {
-      title,
-      text: ideaPlainText(doc),
-      content: doc as unknown as Prisma.InputJsonValue,
-    },
+  // The text and its files change together, under the ideas' lock, so the
+  // sweep never decides a file between the two (`releaseUnusedIdeaFiles`).
+  await prisma.$transaction(async (tx) => {
+    await lockIdeas(tx, userId);
+    const { count } = await tx.idea.updateMany({
+      where: { id, userId },
+      data: {
+        title,
+        text: ideaPlainText(doc),
+        content: doc as unknown as Prisma.InputJsonValue,
+      },
+    });
+    if (count === 0) throw new IdeaNotFoundError();
+    await syncIdeaFiles(tx, userId, id, doc);
   });
-  if (count === 0) throw new IdeaNotFoundError();
   const row = await prisma.idea.findFirst({ where: { id, userId } });
   if (!row) throw new IdeaNotFoundError();
   return { idea: toDetail(row as IdeaRow), titleChanged: before.title !== title };
@@ -241,7 +251,10 @@ export async function moveIdeasToFolder(
   );
 }
 
-/** Deletes every idea in `ids` owned by `userId`; returns how many went. No blobs are involved. */
+/**
+ * Deletes every idea in `ids` owned by `userId`; returns how many went. Their
+ * files (`IdeaFile`) are left unattached and the sweep removes them later.
+ */
 export async function deleteIdeasForUser(
   userId: string,
   ids: string[],

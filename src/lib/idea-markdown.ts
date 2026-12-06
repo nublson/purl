@@ -6,8 +6,12 @@ import {
   type IdeaDetail,
   type IdeaNode,
   type MentionAttrs,
+  AUDIO_NODE,
+  IMAGE_NODE,
   ideaMentions,
   MENTION_NODE,
+  VIDEO_NODE,
+  YOUTUBE_NODE,
 } from "@/lib/ideas-shared";
 import type { ResourceLink } from "@/lib/links";
 import { escapeTitle, folderResourceUri, renderLinks } from "@/lib/mcp-resources";
@@ -138,6 +142,14 @@ function blockLines(n: IdeaNode, resolved: ResolvedMentions): string[] {
       return (n.content ?? []).flatMap((i) =>
         listItem(i, i.attrs?.checked === true ? "- [x] " : "- [ ] ", resolved),
       );
+    case IMAGE_NODE:
+      return [`![${escapeTitle(oneLine(String(n.attrs?.alt ?? "")))}](${target(String(n.attrs?.src ?? ""))})`];
+    case AUDIO_NODE:
+      return [`[Audio](${target(String(n.attrs?.src ?? ""))})`];
+    case VIDEO_NODE:
+      return [`[Video](${target(String(n.attrs?.src ?? ""))})`];
+    case YOUTUBE_NODE:
+      return [`[YouTube video](${target(String(n.attrs?.src ?? ""))})`];
     default:
       return [];
   }

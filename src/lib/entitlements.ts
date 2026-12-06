@@ -44,16 +44,19 @@ export async function getStorageCapForUser(userId: string): Promise<number> {
   return MAX_UPLOAD_BYTES_PER_ACCOUNT;
 }
 
-/** Bytes the account's uploaded files take (the sum of `Link.fileSize`; links count as 0). */
+/**
+ * Bytes the account's uploaded files take: the sum of `Link.fileSize` (page
+ * links count as 0) and of the files uploaded into ideas (`IdeaFile`).
+ */
 export async function getStorageUsedForUser(
   userId: string,
-  db: Pick<Prisma.TransactionClient, "link"> = prisma,
+  db: Pick<Prisma.TransactionClient, "link" | "ideaFile"> = prisma,
 ): Promise<number> {
-  const { _sum } = await db.link.aggregate({
-    where: { userId },
-    _sum: { fileSize: true },
-  });
-  return _sum.fileSize ?? 0;
+  const [links, ideaFiles] = await Promise.all([
+    db.link.aggregate({ where: { userId }, _sum: { fileSize: true } }),
+    db.ideaFile.aggregate({ where: { userId }, _sum: { fileSize: true } }),
+  ]);
+  return (links._sum.fileSize ?? 0) + (ideaFiles._sum.fileSize ?? 0);
 }
 
 /** Fast pre-check before an upload; not race-safe on its own — pair with `insertWithinSaveLimit`'s `bytes`. */
@@ -80,6 +83,23 @@ export async function assertCanStore(userId: string, bytes: number): Promise<voi
  * storage cap under the same lock, after the link count: `StorageLimitError`
  * when the account's files plus these bytes would exceed it.
  */
+/** The lock every save and upload takes: link count and storage under one key. */
+export async function lockSaves(tx: Prisma.TransactionClient, userId: string) {
+  // Separate key space from the folder lock in folders.ts.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`links:${userId}`}))`;
+}
+
+/** Under `lockSaves`: `StorageLimitError` when these bytes would pass the cap. */
+export async function assertCanStoreInTx(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  bytes: number,
+): Promise<void> {
+  const used = await getStorageUsedForUser(userId, tx);
+  const cap = await getStorageCapForUser(userId);
+  if (used + bytes > cap) throw storageLimitError();
+}
+
 export async function insertWithinSaveLimit<T>(
   userId: string,
   insert: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -89,16 +109,13 @@ export async function insertWithinSaveLimit<T>(
   } = {},
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
-    // Separate key space from the folder lock in folders.ts.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`links:${userId}`}))`;
+    await lockSaves(tx, userId);
     const reused = options.reuse ? await options.reuse(tx) : null;
     if (reused !== null) return reused;
     const n = await tx.link.count({ where: { userId } });
     if (n >= MAX_SAVED_LINKS) throw limitError();
     if (options.bytes !== undefined) {
-      const used = await getStorageUsedForUser(userId, tx);
-      const cap = await getStorageCapForUser(userId);
-      if (used + options.bytes > cap) throw storageLimitError();
+      await assertCanStoreInTx(tx, userId, options.bytes);
     }
     return insert(tx);
   });

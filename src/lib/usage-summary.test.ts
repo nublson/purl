@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/prisma", () => ({
   default: {
     link: { count: vi.fn(), aggregate: vi.fn() },
+    ideaFile: { aggregate: vi.fn(async () => ({ _sum: { fileSize: null } })) },
   },
 }));
 

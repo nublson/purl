@@ -110,6 +110,28 @@ describe("issueUploadToken", () => {
     expect(assertCanStore).toHaveBeenCalledWith(USER, 1234);
   });
 
+  it("checks only storage for a file for an idea's text (not a pearl)", async () => {
+    await issue(`users/${USER}/c1/photo.png`, {
+      kind: "file",
+      mimeType: "image/png",
+      size: 1234,
+      forIdea: true,
+    });
+    expect(assertCanSaveLink).not.toHaveBeenCalled();
+    expect(assertCanStore).toHaveBeenCalledWith(USER, 1234);
+  });
+
+  it("rejects a forIdea that isn't a boolean", async () => {
+    expect(
+      await rejection(`users/${USER}/c1/photo.png`, {
+        kind: "file",
+        mimeType: "image/png",
+        size: 1,
+        forIdea: "yes",
+      }),
+    ).toBe("INVALID_PAYLOAD");
+  });
+
   it("allows a file of exactly the size cap", async () => {
     const options = await issue(`users/${USER}/c1/clip.mp4`, {
       kind: "file",

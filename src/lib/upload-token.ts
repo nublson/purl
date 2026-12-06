@@ -35,6 +35,8 @@ type UploadClientPayload = {
   kind: "file" | "preview";
   mimeType: string;
   size: number;
+  /** A file for an idea's text, not a pearl: the link cap doesn't apply. */
+  forIdea: boolean;
 };
 
 function parseClientPayload(raw: string | null): UploadClientPayload {
@@ -47,16 +49,17 @@ function parseClientPayload(raw: string | null): UploadClientPayload {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new UploadRejectedError("INVALID_PAYLOAD");
   }
-  const { kind, mimeType, size } = value as Record<string, unknown>;
+  const { kind, mimeType, size, forIdea } = value as Record<string, unknown>;
   if (
     (kind !== "file" && kind !== "preview") ||
+    (forIdea !== undefined && typeof forIdea !== "boolean") ||
     typeof mimeType !== "string" ||
     typeof size !== "number" ||
     !Number.isInteger(size)
   ) {
     throw new UploadRejectedError("INVALID_PAYLOAD");
   }
-  return { kind, mimeType, size };
+  return { kind, mimeType, size, forIdea: forIdea === true };
 }
 
 /**
@@ -73,8 +76,8 @@ function uploadFileName(pathname: string, userId: string): string | null {
  * Answers the browser's `upload()` with a client token for exactly this
  * file: its path under the user's folder, its type and its size, for 10
  * minutes. A preview is capped at `MAX_UPLOAD_PREVIEW_BYTES`. A file (not its
- * preview) must also fit the link cap and the account's storage; those
- * `LimitError`s propagate.
+ * preview) must also fit the account's storage and, unless it's for an
+ * idea's text (`forIdea`), the link cap; those `LimitError`s propagate.
  *
  * No `onUploadCompleted`: Purl creates the row itself after the upload
  * (`POST /api/uploads`), and passing one makes the SDK ask Vercel Blob to call
@@ -89,7 +92,7 @@ export async function issueUploadToken(
     body,
     request,
     onBeforeGenerateToken: async (pathname, clientPayload) => {
-      const { kind, mimeType, size } = parseClientPayload(clientPayload);
+      const { kind, mimeType, size, forIdea } = parseClientPayload(clientPayload);
       const name = uploadFileName(pathname, userId);
       if (name === null) {
         throw new UploadRejectedError("INVALID_PATH");
@@ -110,7 +113,7 @@ export async function issueUploadToken(
         throw new UploadRejectedError("FILE_TOO_LARGE");
       }
       if (kind === "file") {
-        await assertCanSaveLink(userId);
+        if (!forIdea) await assertCanSaveLink(userId);
         await assertCanStore(userId, size);
       }
       return {

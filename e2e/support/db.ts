@@ -128,8 +128,11 @@ export async function seedIdea(
     title,
     folderId,
     updatedAt,
+    content: doc,
   }: {
     text: string;
+    /** The document, when it's more than one paragraph per line (media). */
+    content?: object;
     title?: string | null;
     folderId?: string;
     /** When it was last edited (default: now). */
@@ -138,7 +141,7 @@ export async function seedIdea(
 ): Promise<string> {
   const id = randomUUID();
   const lines = text.split("\n");
-  const content = {
+  const content = doc ?? {
     type: "doc",
     content: lines.map((line) => ({
       type: "paragraph",

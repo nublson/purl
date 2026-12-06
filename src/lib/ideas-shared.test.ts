@@ -9,6 +9,7 @@ import {
   ideaContentBytes,
   ideaDocForSave,
   ideaPlainText,
+  ideaFileUrls,
   type IdeaDoc,
 } from "./ideas-shared";
 
@@ -189,5 +190,61 @@ describe("ideaDocForSave", () => {
 
   it("makes a doc that holds only an upload empty", () => {
     expect(isEmptyIdea(ideaDocForSave(doc(p(file))))).toBe(true);
+  });
+});
+
+describe("media blocks", () => {
+  const B = "https://x.public.blob.vercel-storage.com/users/u1/c1";
+  const media = (type: string, attrs: Record<string, unknown>) =>
+    ({ type: "doc", content: [{ type, attrs }] }) as IdeaDoc;
+
+  it("accepts image, audio and video with an http(s) src, and YouTube's hosts", () => {
+    expect(parseIdeaDoc(media("image", { src: `${B}/a.png`, alt: "a", title: null }))).not.toBeNull();
+    expect(parseIdeaDoc(media("audio", { src: `${B}/a.mp3`, uploadId: null }))).not.toBeNull();
+    expect(parseIdeaDoc(media("video", { src: `${B}/a.mp4` }))).not.toBeNull();
+    expect(parseIdeaDoc(media("youtube", { src: "https://youtu.be/dQw4w9WgXcQ" }))).not.toBeNull();
+  });
+
+  it("refuses a missing, local or script src, a YouTube node elsewhere, and content inside", () => {
+    expect(parseIdeaDoc(media("image", {}))).toBeNull();
+    expect(parseIdeaDoc(media("image", { src: "blob:https://purl.live/x" }))).toBeNull();
+    expect(parseIdeaDoc(media("video", { src: "javascript:alert(1)" }))).toBeNull();
+    expect(parseIdeaDoc(media("youtube", { src: "https://evil.test/watch?v=x" }))).toBeNull();
+    expect(parseIdeaDoc(media("youtube", { src: "http://youtu.be/x" }))).toBeNull();
+    expect(parseIdeaDoc(media("image", { src: `${B}/a.png`, alt: 3 }))).toBeNull();
+    expect(
+      parseIdeaDoc({
+        type: "doc",
+        content: [{ type: "audio", attrs: { src: `${B}/a.mp3` }, content: [{ type: "text", text: "x" }] }],
+      } as IdeaDoc),
+    ).toBeNull();
+  });
+
+  it("lists the files a doc shows, once each, YouTube aside", () => {
+    const d = {
+      type: "doc",
+      content: [
+        { type: "image", attrs: { src: `${B}/a.png` } },
+        { type: "bulletList", content: [{ type: "listItem", content: [{ type: "video", attrs: { src: `${B}/b.mp4` } }] }] },
+        { type: "image", attrs: { src: `${B}/a.png` } },
+        { type: "youtube", attrs: { src: "https://youtu.be/dQw4w9WgXcQ" } },
+      ],
+    } as IdeaDoc;
+    expect(ideaFileUrls(d)).toEqual([`${B}/a.png`, `${B}/b.mp4`]);
+  });
+
+  it("drops a file still uploading on save, and counts media as content", () => {
+    const d = {
+      type: "doc",
+      content: [
+        { type: "image", attrs: { src: "blob:https://purl.live/1", uploadId: "k1" } },
+        { type: "audio", attrs: { src: `${B}/a.mp3`, uploadId: null } },
+      ],
+    } as IdeaDoc;
+    const saved = ideaDocForSave(d);
+    expect(saved.content?.map((n) => n.type)).toEqual(["audio"]);
+    expect(parseIdeaDoc(saved)).not.toBeNull();
+    expect(isEmptyIdea(saved)).toBe(false);
+    expect(isEmptyIdea(ideaDocForSave(media("image", { src: "blob:x", uploadId: "k" })))).toBe(true);
   });
 });

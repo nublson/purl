@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/idea-files", () => ({ syncIdeaFiles: vi.fn(), lockIdeas: vi.fn() }));
+
 vi.mock("@/lib/prisma", () => ({
   default: {
     idea: {
@@ -19,6 +21,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 const prisma = (await import("@/lib/prisma")).default;
+const { lockIdeas, syncIdeaFiles } = await import("@/lib/idea-files");
 const {
   IdeaContentError,
   IdeaLimitError,
@@ -68,6 +71,8 @@ function row(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   txExecuteRaw.mockReset().mockResolvedValue(1);
+  vi.mocked(lockIdeas).mockReset();
+  vi.mocked(syncIdeaFiles).mockReset();
   txQueryRaw.mockReset().mockResolvedValue([]);
   vi.mocked(prisma.folder.findFirst).mockReset();
   for (const m of Object.values(prisma.idea)) vi.mocked(m).mockReset();
@@ -116,7 +121,7 @@ describe("createIdea", () => {
       row({ title: "Hi", text: "Hi", content: doc("Hi") }) as never,
     );
     const out = await createIdea("u1", doc("Hi"));
-    expect(txExecuteRaw).toHaveBeenCalled();
+    expect(lockIdeas).toHaveBeenCalledWith(tx, "u1");
     expect(vi.mocked(prisma.idea.create).mock.calls[0][0].data).toMatchObject({
       userId: "u1",
       title: "Hi",
@@ -124,6 +129,8 @@ describe("createIdea", () => {
     });
     expect(out.updatedAt).toBe(date.getTime());
     expect(out.createdAt).toBe(date.getTime());
+    // Its files (none here) are synced in the same transaction.
+    expect(syncIdeaFiles).toHaveBeenCalledWith(expect.anything(), "u1", "i1", doc("Hi"));
   });
 
   it("stores the clientId with a new idea", async () => {
@@ -147,7 +154,7 @@ describe("createIdea", () => {
     vi.mocked(prisma.idea.count).mockResolvedValue(MAX_IDEAS);
     const out = await createIdea("u1", doc("Hello"), "c1");
     expect(out.id).toBe("existing");
-    expect(txExecuteRaw).toHaveBeenCalled();
+    expect(lockIdeas).toHaveBeenCalledWith(tx, "u1");
     expect(prisma.idea.count).not.toHaveBeenCalled();
     expect(prisma.idea.create).not.toHaveBeenCalled();
     // Same content: nothing is written.
@@ -192,6 +199,28 @@ describe("updateIdea", () => {
     expect(arg.where).toEqual({ id: "i1", userId: "u1" });
     expect(arg.data).toMatchObject({ title: null, text: "" });
     expect(titleChanged).toBe(false);
+    expect(syncIdeaFiles).toHaveBeenCalledWith(tx, "u1", "i1", doc(""));
+  });
+
+  it("writes the text and syncs its files in one transaction, under the ideas' lock", async () => {
+    vi.mocked(prisma.idea.findFirst)
+      .mockResolvedValueOnce({ title: "Hello" } as never)
+      .mockResolvedValueOnce(row() as never);
+    const order: string[] = [];
+    vi.mocked(lockIdeas).mockImplementation(async (t, userId) => {
+      order.push(`lock:${userId}:${(t as unknown) === tx ? "tx" : "other"}`);
+    });
+    vi.mocked(prisma.idea.updateMany).mockImplementation((async () => {
+      order.push("write");
+      return { count: 1 };
+    }) as never);
+    vi.mocked(syncIdeaFiles).mockImplementation(async (t) => {
+      order.push(`sync:${(t as unknown) === tx ? "tx" : "other"}`);
+    });
+
+    await updateIdea("u1", "i1", doc("Hello"));
+
+    expect(order).toEqual(["lock:u1:tx", "write", "sync:tx"]);
   });
 
   it("reports whether the derived title changed", async () => {

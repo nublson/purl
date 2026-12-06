@@ -16,6 +16,11 @@ vi.mock("@/lib/prisma", () => {
       findFirst: vi.fn(),
       findMany: vi.fn(),
     },
+    ideaFile: {
+      aggregate: vi.fn(async () => ({ _sum: { fileSize: null } })),
+      findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+    },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(),
   };
@@ -402,6 +407,15 @@ describe("createUploadForUser", () => {
     expect(head).not.toHaveBeenCalled();
   });
 
+  it("keeps the blobs on a refusal when an idea's file uses them", async () => {
+    mockHeads("image/png", "image/webp", { previewSize: MAX_UPLOAD_PREVIEW_BYTES + 1 });
+    vi.mocked(prisma.ideaFile.findFirst).mockResolvedValueOnce({ id: "if1" } as never);
+    await expect(createUploadForUser("u1", INPUT)).rejects.toBeInstanceOf(
+      InvalidUploadError,
+    );
+    expect(del).not.toHaveBeenCalled();
+  });
+
   it("rejects a preview over the preview cap and deletes the blobs", async () => {
     mockHeads("image/png", "image/webp", { previewSize: MAX_UPLOAD_PREVIEW_BYTES + 1 });
     await expect(createUploadForUser("u1", INPUT)).rejects.toBeInstanceOf(
@@ -695,6 +709,14 @@ describe("deleteBlobsFor", () => {
 
     expect(del).toHaveBeenCalledTimes(1);
     expect(vi.mocked(del).mock.calls[0][0]).toEqual([A_FILE, A_PREVIEW, B_FILE]);
+  });
+
+  it("keeps a URL one of the user's idea files still uses", async () => {
+    vi.mocked(prisma.ideaFile.findMany).mockResolvedValueOnce([{ url: A_FILE }] as never);
+
+    await deleteBlobsFor("u1", [upload(A_FILE, A_PREVIEW)]);
+
+    expect(vi.mocked(del).mock.calls[0][0]).toEqual([A_PREVIEW]);
   });
 
   it("keeps a URL another of the user's rows still references", async () => {

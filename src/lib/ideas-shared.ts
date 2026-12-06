@@ -25,6 +25,42 @@ export type MentionAttrs = {
 
 export const MENTION_NODE = "purlMention";
 
+/** Media blocks: an image, audio or video file (an upload or a link), or a YouTube video. */
+export const IMAGE_NODE = "image";
+export const AUDIO_NODE = "audio";
+export const VIDEO_NODE = "video";
+export const YOUTUBE_NODE = "youtube";
+/** The nodes whose `src` is a file (`ideaFileUrls`). */
+const FILE_NODES = new Set([IMAGE_NODE, AUDIO_NODE, VIDEO_NODE]);
+const MEDIA_NODES = new Set([...FILE_NODES, YOUTUBE_NODE]);
+
+/** Hosts a YouTube node may point at (what Tiptap's YouTube extension embeds). */
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+]);
+
+export function isYouTubeSrc(v: unknown): v is string {
+  if (!isHttpUrl(v)) return false;
+  const u = new URL(v);
+  return u.protocol === "https:" && YOUTUBE_HOSTS.has(u.hostname.toLowerCase());
+}
+
+/** A file uploaded into an idea's text, as `POST /api/ideas/files` answers it. */
+export type IdeaFileInfo = {
+  url: string;
+  mimeType: string;
+  width: number | null;
+  height: number | null;
+  /** Whole seconds, for audio and video. */
+  duration: number | null;
+};
+
 export type IdeaSummary = {
   id: string;
   title: string | null;
@@ -61,6 +97,7 @@ const NODE_TYPES = new Set([
   "text",
   "hardBreak",
   MENTION_NODE,
+  ...MEDIA_NODES,
 ]);
 const MARK_TYPES = new Set(["bold", "italic", "link"]);
 const MAX_DEPTH = 20;
@@ -111,6 +148,15 @@ function validNode(n: unknown, depth: number): boolean {
     const url = attrs.url;
     if (url !== null && url !== undefined && !isHttpUrl(url)) return false;
     if (id === null && !isHttpUrl(url)) return false;
+  }
+  if (MEDIA_NODES.has(n.type)) {
+    const src = attrs?.src;
+    if (n.type === YOUTUBE_NODE ? !isYouTubeSrc(src) : !isHttpUrl(src)) return false;
+    for (const key of ["alt", "title"] as const) {
+      const v = attrs?.[key];
+      if (v !== undefined && v !== null && typeof v !== "string") return false;
+    }
+    if (n.content !== undefined) return false;
   }
   if (n.type === "text" && typeof n.text !== "string") return false;
   if (n.marks !== undefined) {
@@ -199,8 +245,33 @@ function collectMentions(doc: IdeaDoc): MentionAttrs[] {
   return out;
 }
 
+function hasMedia(doc: IdeaDoc): boolean {
+  const walk = (n: IdeaNode): boolean =>
+    MEDIA_NODES.has(n.type) || (n.content ?? []).some(walk);
+  return (doc.content ?? []).some(walk);
+}
+
 export function isEmptyIdea(doc: IdeaDoc): boolean {
-  return collapse(ideaPlainText(doc)) === "" && collectMentions(doc).length === 0;
+  return (
+    collapse(ideaPlainText(doc)) === "" &&
+    collectMentions(doc).length === 0 &&
+    !hasMedia(doc)
+  );
+}
+
+/**
+ * The `src` of every image, audio and video node, deduped, in order: the
+ * files the idea shows (`IdeaFile` rows are matched to them by URL).
+ */
+export function ideaFileUrls(doc: IdeaDoc): string[] {
+  const out = new Set<string>();
+  const walk = (n: IdeaNode) => {
+    const src = n.attrs?.src;
+    if (FILE_NODES.has(n.type) && isHttpUrl(src)) out.add(src);
+    n.content?.forEach(walk);
+  };
+  doc.content?.forEach(walk);
+  return [...out];
 }
 
 export function ideaMentions(doc: IdeaDoc): MentionAttrs[] {
@@ -225,7 +296,9 @@ export function ideaContentBytes(doc: IdeaDoc): number {
  * for something are taken out. A file still uploading (no id, no url) is
  * dropped; a pasted link still saving (no id, an http(s) url) becomes its
  * URL as linked text, since a stored pending chip would spin forever after a
- * reload. Mentions with an id stay as they are. The input isn't changed.
+ * reload. Mentions with an id stay as they are. A media node whose `src`
+ * isn't http(s) (a file still uploading shows its local `blob:` URL) is
+ * dropped too. The input isn't changed.
  */
 export function ideaDocForSave(doc: IdeaDoc): IdeaDoc {
   const strip = (nodes: IdeaNode[]): IdeaNode[] => {
@@ -246,6 +319,7 @@ export function ideaDocForSave(doc: IdeaDoc): IdeaDoc {
         out.push(n);
         continue;
       }
+      if (MEDIA_NODES.has(n.type) && !isHttpUrl(n.attrs?.src)) continue;
       out.push(n.content ? { ...n, content: strip(n.content) } : n);
     }
     return out;

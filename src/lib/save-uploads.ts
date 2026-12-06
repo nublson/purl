@@ -2,6 +2,7 @@
 
 import { put } from "@vercel/blob/client";
 import { toast } from "sonner";
+import type { IdeaFileInfo } from "@/lib/ideas-shared";
 import { linksOriginHeaders } from "@/lib/links-origin";
 import { MAX_CONCURRENT_UPLOADS } from "@/lib/limits";
 import type { PendingUpload } from "@/lib/pending-upload";
@@ -143,10 +144,17 @@ export function rateLimitedMessage(retryAfter: string | null): string {
 /** A Blob client token for exactly this pathname, type and size. */
 async function requestClientToken(
   pathname: string,
-  payload: { kind: "file" | "preview"; mimeType: string; size: number },
+  payload: {
+    kind: "file" | "preview";
+    mimeType: string;
+    size: number;
+    forIdea?: boolean;
+  },
   multipart: boolean,
+  signal?: AbortSignal,
 ): Promise<string> {
   const res = await fetch(TOKEN_ROUTE, {
+    signal,
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -291,6 +299,7 @@ async function uploadBytes(
     pathname,
     { kind: "file", mimeType, size: file.size },
     true,
+    signal,
   );
   const uploaded = await put(pathname, file, {
     access: "public",
@@ -314,6 +323,7 @@ async function uploadBytes(
         previewPath,
         { kind: "preview", mimeType: previewType, size: preview.blob.size },
         false,
+        signal,
       );
       const stored = await put(previewPath, preview.blob, {
         access: "public",
@@ -459,4 +469,78 @@ export function requestUploadFiles(files: File[]): boolean {
     cancelable: true,
   });
   return !window.dispatchEvent(event);
+}
+
+/** Where a file for an idea's text, once in Blob, gets its row. */
+const IDEA_FILE_ROUTE = "/api/ideas/files";
+
+/**
+ * Uploads one file for an idea's text (not a pearl: no preview is stored,
+ * and the feed never shows it): its size and length are read, the file goes
+ * to Blob under `users/<userId>/<id>/`, then `POST /api/ideas/files` records
+ * it. Shares the upload slots with pearls' uploads. `file` has passed
+ * `validateUploadFile` (`mimeType` is its answer). Throws an `Error` whose
+ * message the caller shows (a 429's says how long to wait).
+ */
+export async function uploadIdeaFile(
+  file: File,
+  mimeType: string,
+  opts: { userId: string; signal?: AbortSignal; onProgress?(progress: number): void },
+): Promise<IdeaFileInfo> {
+  await acquireSlot();
+  try {
+    if (opts.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const preview = await makePreview(file, mimeType);
+    const pathname = `users/${opts.userId}/${newUploadId()}/${sanitizeUploadName(file.name, mimeType)}`;
+    const token = await requestClientToken(
+      pathname,
+      { kind: "file", mimeType, size: file.size, forIdea: true },
+      true,
+      opts.signal,
+    );
+    const uploaded = await put(pathname, file, {
+      access: "public",
+      token,
+      contentType: mimeType,
+      multipart: true,
+      abortSignal: opts.signal,
+      onUploadProgress: ({ percentage }) =>
+        opts.onProgress?.(Math.min(99, Math.round(percentage))),
+    });
+    const res = await fetch(IDEA_FILE_ROUTE, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        file: {
+          url: uploaded.url,
+          mimeType,
+          width: preview.width,
+          height: preview.height,
+          duration: roundDuration(preview.duration),
+        },
+      }),
+      signal: opts.signal,
+    });
+    if (!res.ok) throw await readError(res);
+    const data = (await res.json()) as { file?: IdeaFileInfo };
+    if (!data.file || typeof data.file.url !== "string") {
+      throw new UploadRequestError(res.status, "");
+    }
+    return data.file;
+  } catch (error) {
+    if (opts.signal?.aborted) throw error;
+    throw new Error(ideaFileFailure(error, file));
+  } finally {
+    releaseSlot();
+  }
+}
+
+function ideaFileFailure(error: unknown, file: File): string {
+  const fallback = `Couldn't upload ${file.name}`;
+  if (!(error instanceof UploadRequestError)) return fallback;
+  if (error.status === 503 && error.code === "UPLOADS_UNAVAILABLE") {
+    return UNAVAILABLE_MESSAGE;
+  }
+  if (error.status === 429) return rateLimitedMessage(error.retryAfter);
+  return error.message || fallback;
 }

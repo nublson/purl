@@ -1,3 +1,11 @@
+import {
+  IdeaAudio,
+  ideaFileHandler,
+  IdeaImage,
+  IdeaUploads,
+  IdeaVideo,
+  IdeaYoutube,
+} from "@/components/ideas/idea-media";
 import { handleIdeaDrop, handleIdeaPaste } from "@/components/ideas/idea-paste";
 import { MentionChip, MENTION_CHIP_ATTR } from "@/components/ideas/mention-chip";
 import { pendingChipsPlugin } from "@/lib/idea-pending-chips";
@@ -8,6 +16,7 @@ import { isApplePlatform } from "@/lib/platform";
 import { Extension, InputRule, type Editor, type Extensions } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
+import { Typography } from "@tiptap/extension-typography";
 import { Placeholder } from "@tiptap/extensions";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
@@ -126,32 +135,24 @@ export const PurlMention = Mention.extend({
 export type IdeaPasteOptions = { userId: string; uploadsEnabled: boolean };
 
 /**
- * Paste and drop: URLs and files become mention chips saved to Home
- * (`idea-paste.ts`), tracked by `pendingChipsPlugin` until they land. Ahead
- * of the link extension's own paste handling.
+ * Paste and drop of URLs: mention chips saved to Home (`idea-paste.ts`),
+ * tracked by `pendingChipsPlugin` until they land; a lone YouTube URL is
+ * embedded. Ahead of the link extension's own paste handling. Files are
+ * left to FileHandler (`ideaFileHandler`).
  */
-export const IdeaPaste = Extension.create<IdeaPasteOptions>({
+export const IdeaPaste = Extension.create({
   name: "ideaPaste",
   priority: 1100,
 
-  addOptions() {
-    return { userId: "", uploadsEnabled: false };
-  },
-
   addProseMirrorPlugins() {
     const editor = this.editor;
-    const ctx = () => ({
-      userId: this.options.userId,
-      uploadsEnabled: this.options.uploadsEnabled,
-    });
     return [
       pendingChipsPlugin(),
       new Plugin({
         key: new PluginKey("ideaPaste"),
         props: {
-          handlePaste: (_view, event) => handleIdeaPaste(editor, event, ctx()),
-          handleDrop: (_view, event) =>
-            handleIdeaDrop(editor, event as DragEvent, ctx()),
+          handlePaste: (_view, event) => handleIdeaPaste(editor, event),
+          handleDrop: (_view, event) => handleIdeaDrop(editor, event as DragEvent),
         },
       }),
     ];
@@ -237,10 +238,13 @@ const BulletToTask = Extension.create({
 /**
  * The idea editor's extensions: paragraphs, headings 1–3, bullet, numbered
  * and task lists, hard breaks, bold, italic, links (⌘K, and a failed
- * paste's fallback text), and mentions. Markdown typing shortcuts come from
- * the input rules, the rest from the keyboard shortcuts and the format bar.
- * `paste` sets who pasted files upload for, and whether uploads are on;
- * `onLinkRequest` opens the link field (⌘K).
+ * paste's fallback text), mentions, image, audio and video blocks (files
+ * dropped or pasted in, uploaded into the idea only) and YouTube embeds.
+ * Markdown typing shortcuts come from the input rules, smart punctuation
+ * from Typography, undo and redo from StarterKit, the rest from the
+ * keyboard shortcuts and the format bar. `paste` sets who dropped or pasted
+ * files upload for, and whether uploads are on; `onLinkRequest` opens the
+ * link field (⌘K).
  */
 export function ideaExtensions(opts: {
   suggestion: Omit<SuggestionOptions, "editor">;
@@ -267,7 +271,14 @@ export function ideaExtensions(opts: {
       showOnlyCurrent: true,
     }),
     PurlMention.configure({ suggestion: opts.suggestion }),
-    IdeaPaste.configure(opts.paste),
+    IdeaPaste,
+    ideaFileHandler(opts.paste),
+    IdeaUploads,
+    IdeaImage,
+    IdeaAudio,
+    IdeaVideo,
+    IdeaYoutube,
+    Typography,
     PasteCleanup,
     IdeaShortcuts.configure({ onLinkRequest: opts.onLinkRequest ?? (() => {}) }),
   ];

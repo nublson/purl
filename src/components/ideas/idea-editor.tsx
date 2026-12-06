@@ -1,6 +1,8 @@
 "use client";
 
 import { ideaExtensions } from "@/components/ideas/idea-extensions";
+import { hasUploadingMedia, insertIdeaFiles } from "@/components/ideas/idea-media";
+import { UPLOAD_MIME_TYPES } from "@/lib/uploads/mime";
 import {
   createMentionPopupStore,
   MentionPopup,
@@ -16,7 +18,9 @@ import { isOverlayOpen } from "@/lib/keyboard";
 import { takeHeldKeyboard } from "@/lib/keyboard-handoff";
 import type { IdeaDoc, MentionLink } from "@/lib/ideas-shared";
 import { cn } from "@/lib/utils";
+import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { Reorder as GripIcon } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
 /** Presses that aren't the page's background: the text, and every control. */
@@ -38,7 +42,7 @@ export type IdeaEditorProps = {
 
 /** What the page may do with the editor from outside. */
 export type IdeaEditorHandle = {
-  /** Chips still waiting on a link save or an upload (tracked by the paste plugin). */
+  /** Chips still waiting on a link save, or files still uploading into the text. */
   hasPendingChips(): boolean;
   /** Replace the document without an `onChange` (the server's newer copy). */
   setContent(doc: IdeaDoc): void;
@@ -71,10 +75,33 @@ const EDITOR_CLASS = cn(
   "[&_li[data-checked=true]>div>p]:text-muted-foreground [&_li[data-checked=true]>div>p]:line-through",
   "[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:accent-foreground",
   "[&_a]:cursor-pointer [&_a]:underline [&_a]:underline-offset-2",
+  // Media blocks: an image at its own size, within the column's width and
+  // 70% of the screen's height (a tall screenshot doesn't fill the page),
+  // audio and video the column's width, YouTube at 16:9. A selected one
+  // (clicked, or dragged by the handle) is ringed; one still uploading is
+  // dimmed. An image that can't load is a muted box saying so.
+  "[&_[data-idea-image]]:my-3",
+  // A landed upload eases from dimmed to full (the node view keeps its
+  // element, so the change transitions).
+  "[&_img]:block [&_img]:h-auto [&_img]:max-h-[70vh] [&_img]:w-auto [&_img]:max-w-full [&_img]:rounded-lg [&_img]:transition-opacity [&_img]:duration-200 [&_img]:ease-out-strong",
+  "[&_[data-image-fallback]]:hidden [&_[data-broken]_img]:hidden",
+  "[&_[data-broken]]:w-full [&_[data-broken]_[data-image-fallback]]:flex [&_[data-image-fallback]]:h-24 [&_[data-image-fallback]]:items-center [&_[data-image-fallback]]:justify-center [&_[data-image-fallback]]:rounded-lg [&_[data-image-fallback]]:bg-muted [&_[data-image-fallback]]:text-sm [&_[data-image-fallback]]:text-muted-foreground",
+  "[&_video]:my-3 [&_video]:block [&_video]:aspect-video [&_video]:max-h-[70vh] [&_video]:w-full [&_video]:rounded-lg [&_video]:bg-muted",
+  "[&_audio]:my-3 [&_audio]:block [&_audio]:w-full",
+  // With a mouse, YouTube's frame would take every pointer event, so the
+  // block couldn't be hovered (no drag handle) or selected: a first click
+  // selects it, and the selected frame plays. Touch has no drag handle, so a
+  // tap plays at once.
+  "[&_[data-youtube-video]]:my-3 pointer-fine:[&_[data-youtube-video]]:cursor-pointer pointer-fine:[&_[data-youtube-video]_iframe]:pointer-events-none pointer-fine:[&_.ProseMirror-selectednode[data-youtube-video]_iframe]:pointer-events-auto [&_[data-youtube-video]_iframe]:aspect-video [&_[data-youtube-video]_iframe]:h-auto [&_[data-youtube-video]_iframe]:w-full [&_[data-youtube-video]_iframe]:rounded-lg",
+  "[&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-2 [&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-offset-2 [&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-ring",
+  "[&_[data-uploading]]:opacity-60",
   "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground [&_.is-empty]:before:content-[attr(data-placeholder)]",
   // An empty line in a list says what it is (see `ideaPlaceholder`).
   "[&_li:not([data-checked])>p.is-empty]:before:content-['List_item'] [&_li[data-checked]>div>p.is-empty]:before:content-['To-do']",
 );
+
+/** The file picker's types: what an idea's text can hold. */
+const ACCEPT = UPLOAD_MIME_TYPES.join(",");
 
 /** Tiptap needs at least one block: an empty document is one empty paragraph. */
 function editorContent(doc: IdeaDoc): IdeaDoc {
@@ -97,6 +124,7 @@ export default function IdeaEditor({
   const { user, uploadsEnabled } = useCurrentUser();
   const [popup] = useState(createMentionPopupStore);
   const [linkOpen, setLinkOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // The idea's links are in the chips' cache before the first chip draws.
   useState(() => primeMentionLinks(links, { silent: true }));
@@ -154,7 +182,8 @@ export default function IdeaEditor({
     onReadyRef.current?.({
       hasPendingChips: () =>
         !editor.isDestroyed &&
-        (pendingChipsKey.getState(editor.state)?.size ?? 0) > 0,
+        ((pendingChipsKey.getState(editor.state)?.size ?? 0) > 0 ||
+          hasUploadingMedia(editor.state.doc)),
       setContent: (doc) => {
         if (editor.isDestroyed) return;
         editor.commands.setContent(editorContent(doc), { emitUpdate: false });
@@ -194,6 +223,19 @@ export default function IdeaEditor({
   return (
     <>
       <EditorContent editor={editor} />
+      {/* A grip beside the block under the pointer: drag it to move the
+          block. Pointers that hover only (touch moves text by selecting). */}
+      {editor && (
+        <DragHandle editor={editor} className="pointer-coarse:hidden">
+          <div
+            aria-hidden
+            data-cy="idea-drag-handle"
+            className="mr-1 flex h-7 w-5 cursor-grab items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 ease-out-strong hover:bg-accent hover:text-foreground active:cursor-grabbing"
+          >
+            <GripIcon className="size-4" />
+          </div>
+        </DragHandle>
+      )}
       <MentionPopup store={popup} />
       {/* Always there; `idle` while the editor isn't focused (the link
           field, which takes focus from it, doesn't count). */}
@@ -201,7 +243,27 @@ export default function IdeaEditor({
         <IdeaFormatBar
           editor={editor}
           onLink={() => setLinkOpen(true)}
+          onUpload={uploadsEnabled ? () => fileInputRef.current?.click() : undefined}
           idle={!focused && !linkOpen}
+        />
+      )}
+      {/* The format bar's Upload: picked files go in at the caret, like a
+          paste (`insertIdeaFiles`). */}
+      {editor && uploadsEnabled && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          hidden
+          data-cy="idea-file-input"
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = "";
+            if (files.length === 0) return;
+            editor.commands.focus();
+            insertIdeaFiles(editor, files, { userId: user?.id ?? "", uploadsEnabled });
+          }}
         />
       )}
       {editor && linkOpen && (

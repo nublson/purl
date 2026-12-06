@@ -605,3 +605,12 @@ test.describe("Writing an idea on a phone", () => {
     await expect(page.getByRole("textbox", { name: "Link" })).toBeFocused();
   });
 });
+
+test.describe("Opening an idea", () => {
+  test("the skeleton gives way to the idea's text", async ({ page, seed }) => {
+    const id = await seed.idea({ text: "Skeleton check\nSecond line" });
+    await page.goto(`/ideas/${id}`);
+    await expect(page.locator('[role="textbox"][aria-label="Idea"]')).toContainText("Second line");
+    await expect(page.locator('[data-cy="idea-skeleton"]')).toHaveCount(0);
+  });
+});
