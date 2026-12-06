@@ -140,10 +140,22 @@ export function IdeaFormatBar({
         </Tooltip>
       ))}
       {/* Phones: last, after a divider, a way to put the keyboard away
-          (the editor loses focus; the bar stays, without this button). */}
-      {!idle && (
-        <>
-          <span aria-hidden className="mx-0.5 hidden w-px self-stretch my-2 bg-border phone:block" />
+          (the editor loses focus; the bar stays, without this button). Always
+          rendered: idle, its column closes to 0fr, so the pill narrows and
+          the centred buttons glide instead of jumping (width instant and a
+          fade only under reduced motion). The pill's gap moves inside (-ml
+          here, the divider's margin), so a closed slot adds no space. */}
+      <div
+        aria-hidden={idle || undefined}
+        inert={idle}
+        data-idle={idle || undefined}
+        className={cn(
+          "group -ml-0.5 hidden transition-[grid-template-columns,opacity] duration-200 ease-out-strong motion-reduce:transition-opacity phone:grid",
+          idle ? "grid-cols-[0fr] opacity-0" : "grid-cols-[1fr] opacity-100",
+        )}
+      >
+        <div className="flex min-w-0 items-center overflow-hidden">
+          <span aria-hidden className="mr-0.5 ml-1 h-6 w-px shrink-0 bg-border" />
           <button
             type="button"
             aria-label="Hide keyboard"
@@ -152,12 +164,12 @@ export function IdeaFormatBar({
               editor.commands.blur();
               (document.activeElement as HTMLElement | null)?.blur();
             }}
-            className="hidden size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:flex"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale] duration-150 ease-out-strong active:scale-[0.96] group-data-[idle]:scale-90 motion-reduce:active:scale-100 motion-reduce:group-data-[idle]:scale-100"
           >
             <Keyboard className="size-5" aria-hidden />
           </button>
-        </>
-      )}
+        </div>
+      </div>
     </div>
   );
 }
