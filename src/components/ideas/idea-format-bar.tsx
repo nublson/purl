@@ -5,7 +5,8 @@ import { isApplePlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useIsPhone } from "@/hooks/use-is-phone";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AtSign, CheckSquare, Keyboard, Link2, List, Paperclip, Redo, Text, Undo } from "reicon-react";
 
@@ -155,8 +156,11 @@ export function IdeaFormatBar({
     }),
   });
   const [apple] = useState(isApplePlatform);
+  const barRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLDivElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
   const fade = useScrollFade(editRef);
+  const width = usePhoneBarWidth(barRef, editRef, slotRef, ACTIONS.length + (onUpload ? 1 : 0));
 
   const button = ({ key, label, shortcut, Icon, run }: FormatAction) => (
     <Tooltip key={key}>
@@ -193,12 +197,16 @@ export function IdeaFormatBar({
 
   return (
     <div
+      ref={barRef}
       role="toolbar"
       aria-label="Formatting"
       data-cy="idea-format-bar"
+      style={width ? { width } : undefined}
       className={cn(
         // Never wider than the screen: when the three groups don't fit, the
-        // edit group scrolls sideways and the other two stay in view.
+        // edit group scrolls sideways and the other two stay in view. On
+        // phones the width is fixed (`usePhoneBarWidth`), keyboard up or
+        // down: the edit group takes Hide keyboard's room while it's away.
         "fixed z-40 flex w-max max-w-[calc(100vw-16px)] items-center",
         "bottom-6 left-1/2 -translate-x-1/2 rounded-full border bg-popover p-1 shadow-md",
         // No gray flash over a tapped button: each one presses (scale) itself.
@@ -212,7 +220,7 @@ export function IdeaFormatBar({
         ref={editRef}
         data-cy="idea-format-edit"
         style={fade}
-        className="flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] phone:gap-0.5 [&::-webkit-scrollbar]:hidden"
+        className="flex min-w-0 flex-1 justify-between gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] phone:gap-0.5 [&::-webkit-scrollbar]:hidden"
       >
         {ACTIONS.filter(
           ({ key }) => GROUP[key] === "edit" && (key !== "upload" || onUpload),
@@ -224,12 +232,12 @@ export function IdeaFormatBar({
         {ACTIONS.filter(({ key }) => GROUP[key] === "history").map(button)}
       </div>
       {/* Phones: last, after a divider, a way to put the keyboard away
-          (the editor loses focus; the bar stays, without this button). Always
-          rendered: idle, its column closes to 0fr, so the pill narrows and
-          the centred buttons glide instead of jumping (width instant and a
-          fade only under reduced motion). The divider is inside, so a closed
-          slot adds no space. */}
+          (the editor loses focus; the bar stays, without this button). Idle,
+          its column closes to 0fr and the edit group grows into the room
+          (spare room spreads between its buttons), so the bar keeps its
+          width; width instant and a fade only under reduced motion. */}
       <div
+        ref={slotRef}
         aria-hidden={idle || undefined}
         inert={idle}
         data-idle={idle || undefined}
@@ -256,6 +264,42 @@ export function IdeaFormatBar({
       </div>
     </div>
   );
+}
+
+/**
+ * The bar's width on a phone: its natural width with Hide keyboard shown
+ * (the screen caps it, `max-w`), whether the keyboard is up or not. Measured
+ * once the buttons are laid out (their sizes are fixed on phones), again
+ * when the number of buttons changes. Undefined off phones: the bar sizes
+ * to its content.
+ */
+function usePhoneBarWidth(
+  bar: React.RefObject<HTMLDivElement | null>,
+  edit: React.RefObject<HTMLDivElement | null>,
+  slot: React.RefObject<HTMLDivElement | null>,
+  buttons: number,
+): number | undefined {
+  const phone = useIsPhone();
+  const [width, setWidth] = useState<number>();
+  useLayoutEffect(() => {
+    const [b, e, s] = [bar.current, edit.current, slot.current];
+    if (!phone || !b || !e || !s) {
+      setWidth(undefined);
+      return;
+    }
+    // Everything but the edit group and the slot (padding, border, the
+    // history group and its divider), then both at their full widths.
+    // The edit group's buttons are summed, not its scrollWidth, which
+    // counts the room spread between them once the width is set.
+    const chrome = b.offsetWidth - e.clientWidth - s.offsetWidth;
+    const items = Array.from(e.children) as HTMLElement[];
+    const gap = parseFloat(getComputedStyle(e).columnGap) || 0;
+    const content =
+      items.reduce((sum, item) => sum + item.offsetWidth, 0) + gap * Math.max(0, items.length - 1);
+    const inner = s.firstElementChild as HTMLElement | null;
+    setWidth(chrome + content + (inner?.scrollWidth ?? 0));
+  }, [phone, buttons, bar, edit, slot]);
+  return width;
 }
 
 const FADE = "24px";
