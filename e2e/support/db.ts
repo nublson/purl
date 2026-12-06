@@ -129,8 +129,11 @@ export async function seedIdea(
     folderId,
     updatedAt,
     content: doc,
+    cover,
   }: {
     text: string;
+    /** The cover columns, as a save of an image-first idea writes them. */
+    cover?: { url: string; width?: number; height?: number };
     /** The document, when it's more than one paragraph per line (media). */
     content?: object;
     title?: string | null;
@@ -150,8 +153,8 @@ export async function seedIdea(
   };
   const firstLine = lines.find((line) => line.trim() !== "")?.trim() ?? null;
   await pool.query(
-    `INSERT INTO "ideas" ("id", "userId", "title", "text", "content", "folderId", "createdAt", "updatedAt")
-     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), COALESCE($7, now()))`,
+    `INSERT INTO "ideas" ("id", "userId", "title", "text", "content", "folderId", "createdAt", "updatedAt", "coverUrl", "coverWidth", "coverHeight")
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), COALESCE($7, now()), $8, $9, $10)`,
     [
       id,
       userId,
@@ -160,6 +163,9 @@ export async function seedIdea(
       JSON.stringify(content),
       folderId ?? null,
       updatedAt ?? null,
+      cover?.url ?? null,
+      cover?.width ?? null,
+      cover?.height ?? null,
     ],
   );
   return id;

@@ -22,6 +22,8 @@ import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import * as React from "react";
 import { Lightbulb } from "reicon-react";
+import { IdeaCoverIcon } from "./link-icon";
+import { safeRemoteImgSrc } from "@/lib/safe-remote-img-url";
 import {
   FolderBadge,
   FolderLinkButton,
@@ -69,6 +71,8 @@ export function IdeaItem({ idea }: { idea: IdeaItemType }) {
   const folderLabelId = React.useId();
   const now = useNow();
   const title = ideaHeading(idea.title);
+  // Its cover, as an image pearl's row shows its image.
+  const coverSrc = idea.cover ? safeRemoteImgSrc(idea.cover.url) : null;
   const { handlers: longPress, consumeLongPress } = useLongPress(() => {
     linkSelection.toggle(idea.id);
     haptic("selection");
@@ -140,10 +144,14 @@ export function IdeaItem({ idea }: { idea: IdeaItemType }) {
         consumeLongPress={consumeLongPress}
         onTap={tapToSelect}
       >
-        <Lightbulb
-          aria-hidden
-          className="size-5 text-muted-foreground max-md:size-6"
-        />
+        {coverSrc ? (
+          <IdeaCoverIcon src={coverSrc} size="row" />
+        ) : (
+          <Lightbulb
+            aria-hidden
+            className="size-5 text-muted-foreground max-md:size-6"
+          />
+        )}
         {folderTag ? (
           <FolderBadge
             key={folderTag.id}

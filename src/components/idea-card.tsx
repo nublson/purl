@@ -8,6 +8,9 @@ import {
 } from "@/lib/delete-link-focus";
 import { useNow } from "@/hooks/use-now";
 import { haptic } from "@/lib/haptics";
+import type { IdeaCover } from "@/lib/ideas-shared";
+import { cardAspectRatio } from "@/lib/link-kind";
+import { safeRemoteImgSrc } from "@/lib/safe-remote-img-url";
 import { ideaHeading, ideaPath } from "@/lib/ideas-path";
 import { useLeavingLinks } from "@/lib/leaving-links";
 import {
@@ -48,10 +51,59 @@ const IdeaMenu = dynamic(() => import("./idea-menu").then((m) => m.IdeaMenu), {
 });
 
 /**
- * An idea in the owner's grid: a text card in the page card's frame, with
- * no thumbnail. The lightbulb (with the folder badge when tags are on), the
- * title (two lines) and the snippet (up to four), then "Idea · edited 2h
- * ago". The card opens the idea in this tab. It selects like a link's card
+ * An idea's cover: its first image, full-bleed at its stored ratio (16:10
+ * unknown). Drawn at once when the browser already has it, fading in when
+ * it lands later; one that fails calls `onFailed` (the card shows the text
+ * preview instead, never a broken image).
+ */
+function IdeaCoverImage({ cover, src, onFailed }: {
+  cover: IdeaCover;
+  src: string;
+  onFailed(): void;
+}) {
+  const [state, setState] = React.useState<"unknown" | "loading" | "loaded">("unknown");
+  const settle = (img: HTMLImageElement) => {
+    if (img.naturalWidth > 0) setState("loaded");
+    else onFailed();
+  };
+  // A server-rendered image can finish (or fail) before React hydrates.
+  const ref = (img: HTMLImageElement | null) => {
+    if (!img || state !== "unknown") return;
+    if (img.complete) settle(img);
+    else setState("loading");
+  };
+  return (
+    <div
+      data-idea-cover-box
+      className="relative w-full bg-muted"
+      style={{ aspectRatio: cardAspectRatio(cover) }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- remote, any host */}
+      <img
+        ref={ref}
+        data-idea-cover
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        decoding="async"
+        loading="lazy"
+        onLoad={(event) => settle(event.currentTarget)}
+        onError={onFailed}
+        className={cn(
+          "absolute inset-0 size-full object-cover transition-opacity duration-150 ease-out-strong",
+          state === "loading" && "opacity-0",
+        )}
+      />
+    </div>
+  );
+}
+
+/**
+ * An idea in the owner's grid, in the page card's frame, as Notion's
+ * gallery shows a page: on top, its cover (the first image) or a preview of
+ * its text (up to six lines); then the lightbulb (with the folder badge when
+ * tags are on), the title (two lines, "New idea" when empty) and "Idea ·
+ * edited 2h ago". The card opens the idea in this tab. It selects like a link's card
  * (`LinkCard`): a checkbox (in the lightbulb's place: a text card has no
  * thumbnail for it to sit on), a long-press on touch, a click (Shift for a
  * range) anywhere while selecting. The top-right corner is `LinkCard`'s.
@@ -79,6 +131,8 @@ export function IdeaCard({
   const folderLabelId = React.useId();
   const now = useNow();
   const title = ideaHeading(idea.title);
+  const [coverFailed, setCoverFailed] = React.useState(false);
+  const coverSrc = idea.cover && !coverFailed ? safeRemoteImgSrc(idea.cover.url) : null;
   const describedBy =
     [dayHeadingId, folderTag && folderLabelId].filter(Boolean).join(" ") || undefined;
   const { handlers: longPress, consumeLongPress } = useLongPress(() => {
@@ -131,8 +185,25 @@ export function IdeaCard({
           linkSelection.toggle(idea.id, { shiftKey: event.shiftKey });
         }}
       />
-      {/* The content is a picture of the idea: clicks go to the link. The
-          strip's grid is the page card's (`LinkCardStrip`). */}
+      {/* The content is a picture of the idea: clicks go to the link. */}
+      {idea.cover && coverSrc ? (
+        <div className="pointer-events-none">
+          <IdeaCoverImage
+            cover={idea.cover}
+            src={coverSrc}
+            onFailed={() => setCoverFailed(true)}
+          />
+        </div>
+      ) : idea.snippet ? (
+        <p
+          data-idea-preview
+          dir="auto"
+          className="pointer-events-none line-clamp-6 px-3 pt-3 text-sm leading-normal wrap-anywhere text-muted-foreground md:px-4 md:pt-4"
+        >
+          {idea.snippet}
+        </p>
+      ) : null}
+      {/* The strip's grid is the page card's (`LinkCardStrip`). */}
       <div className="pointer-events-none grid grid-cols-[16px_minmax(0,1fr)] gap-x-2 gap-y-1 p-3 md:gap-x-3 md:p-4">
         <span className="flex h-[1lh] translate-y-px items-center text-sm leading-normal">
           <span className="group/media relative size-4">
@@ -188,15 +259,6 @@ export function IdeaCard({
             {title}
           </span>
         </Typography>
-        {idea.snippet ? (
-          <Typography
-            component="span"
-            size="small"
-            className="col-start-2 line-clamp-4 wrap-anywhere text-muted-foreground"
-          >
-            {idea.snippet}
-          </Typography>
-        ) : null}
         <Typography
           component="span"
           size="small"
