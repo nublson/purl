@@ -3,9 +3,10 @@
 -- 1. The cover columns (additive).
 -- 2. A one-time move: each idea's first line becomes its title when it is
 --    plain (a paragraph or heading of text nodes only, no links), non-empty
---    and at most 120 characters; that block and the empty paragraphs before
---    it leave the document, and the plain text loses the same lines. Any
---    other idea keeps its content and its current (derived) title.
+--    and at most 120 UTF-16 code units (the server's limit); that block and
+--    the empty paragraphs before it leave the document, and the plain text
+--    loses the same lines. Any other idea keeps its content and its current
+--    (derived) title.
 -- 3. The cover backfill, from the (possibly updated) first block.
 --
 -- "updatedAt" is never written (Prisma's @updatedAt is set by the client,
@@ -81,7 +82,11 @@ SET
 FROM movable m
 WHERE i."id" = m.id
   AND m.title <> ''
-  AND char_length(m.title) <= 120;
+  -- 120 UTF-16 code units, as the server counts (`title.length`): a
+  -- character outside the BMP (most emoji) is two.
+  AND char_length(m.title)
+    + (SELECT count(*) FROM regexp_matches(m.title, '[\U00010000-\U0010FFFF]', 'g'))
+    <= 120;
 
 UPDATE "ideas" AS i
 SET
