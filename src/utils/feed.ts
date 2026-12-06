@@ -1,3 +1,4 @@
+import type { IdeaCover } from "@/lib/ideas-shared";
 import { createDateGroupLabeler } from "./formatter";
 import type { Link } from "./links";
 import { isValidTimeZone } from "./time-zone";
@@ -6,6 +7,8 @@ export type IdeaItem = {
   id: string;
   title: string | null;
   snippet: string;
+  /** The card's image: the idea's first block, when it's an image. */
+  cover: IdeaCover | null;
   folderId: string | null;
   updatedAt: Date;
 };

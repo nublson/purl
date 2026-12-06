@@ -2,6 +2,8 @@ import "server-only";
 
 import { ideasEnabledFor } from "@/lib/ideas-access";
 import { IdeaContentError, IdeaLimitError, IdeaNotFoundError } from "@/lib/ideas";
+import { normalizeIdeaTitle } from "@/lib/ideas-shared";
+import { MAX_IDEA_TITLE_LENGTH } from "@/lib/limits";
 import { getBrowserSessionUserId } from "@/lib/require-browser-session";
 import { NextResponse } from "next/server";
 
@@ -49,9 +51,15 @@ export function mapIdeaError(e: unknown): NextResponse | null {
 export async function readIdeaContent(
   request: Request,
 ): Promise<
-  { content: unknown; clientId?: unknown; folderId?: unknown } | NextResponse
+  | { content: unknown; title?: unknown; clientId?: unknown; folderId?: unknown }
+  | NextResponse
 > {
-  let body: { content?: unknown; clientId?: unknown; folderId?: unknown } | null;
+  let body: {
+    content?: unknown;
+    title?: unknown;
+    clientId?: unknown;
+    folderId?: unknown;
+  } | null;
   try {
     body = await request.json();
   } catch {
@@ -59,6 +67,8 @@ export async function readIdeaContent(
   }
   return {
     content: body?.content,
+    // Kept apart from a missing key: omitted means "leave the title alone".
+    ...(body && "title" in body ? { title: body.title } : {}),
     clientId: body?.clientId,
     folderId: body?.folderId,
   };
@@ -97,4 +107,28 @@ export function parseIdeaFolderId(
     return ideaJson({ error: "Invalid folder" }, 400);
   }
   return value;
+}
+
+/**
+ * The optional `title`: `undefined` when the body leaves it out (unchanged),
+ * `null` for `null` or blank (cleared), else the normalized title; a
+ * non-string or one over `MAX_IDEA_TITLE_LENGTH` is a 400 `INVALID_TITLE`.
+ */
+export function parseIdeaTitle(
+  value: unknown,
+  present: boolean,
+): string | null | undefined | NextResponse {
+  if (!present) return undefined;
+  if (value === null) return null;
+  const title = typeof value === "string" ? normalizeIdeaTitle(value) : undefined;
+  if (title === undefined || (title !== null && title.length > MAX_IDEA_TITLE_LENGTH)) {
+    return ideaJson(
+      {
+        error: `Titles can be up to ${MAX_IDEA_TITLE_LENGTH} characters.`,
+        code: "INVALID_TITLE",
+      },
+      400,
+    );
+  }
+  return title;
 }

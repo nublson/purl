@@ -36,7 +36,7 @@ function link(id: string, createdAt: Date): Link {
 }
 
 function idea(id: string, updatedAt: Date): IdeaItem {
-  return { id, title: id, snippet: "s", folderId: null, updatedAt };
+  return { id, title: id, snippet: "s", cover: null, folderId: null, updatedAt };
 }
 
 const L = (id: string, d: Date): FeedItem => ({ kind: "link", link: link(id, d) });
@@ -117,6 +117,7 @@ describe("feedItemNoun", () => {
       id: "i1",
       title: null,
       snippet: "",
+      cover: null,
       folderId: null,
       updatedAt: new Date(0),
     };
