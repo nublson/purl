@@ -116,14 +116,22 @@ describe("PATCH /api/ideas/[id]", () => {
     expect(await res.json()).toEqual({ error: "Invalid JSON body" });
   });
 
+  it("400 on JSON that isn't an object", async () => {
+    for (const body of ['"x"', "3", "true", "[]", "null"]) {
+      const res = await PATCH(req("PATCH", body), ctx);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Invalid JSON body" });
+    }
+  });
+
   it("200 updates", async () => {
     const idea = { id: "i1", content };
-    mockUpdateIdea.mockResolvedValue({ idea, titleChanged: false });
+    mockUpdateIdea.mockResolvedValue({ idea, listChanged: false });
     const res = await PATCH(req("PATCH", { content }), ctx);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(await res.json()).toEqual({ idea });
-    expect(mockUpdateIdea).toHaveBeenCalledWith("u1", "i1", content);
+    expect(mockUpdateIdea).toHaveBeenCalledWith("u1", "i1", { content });
   });
 
   it("404 when not found", async () => {
@@ -144,6 +152,31 @@ describe("PATCH /api/ideas/[id]", () => {
     mockUpdateIdea.mockRejectedValue(new IdeaLimitError("Full"));
     const res = await PATCH(req("PATCH", { content }), ctx);
     expect(res.status).toBe(403);
+  });
+});
+
+describe("PATCH /api/ideas/[id] title", () => {
+  it("a title alone updates only the title, normalized", async () => {
+    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, listChanged: true });
+    await PATCH(req("PATCH", { title: "  Trip \n plan " }), ctx);
+    expect(mockUpdateIdea).toHaveBeenCalledWith("u1", "i1", { title: "Trip plan" });
+    expect(mockBroadcast).toHaveBeenCalled();
+  });
+
+  it("an empty title clears it; content with an omitted title leaves it out", async () => {
+    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, listChanged: false });
+    await PATCH(req("PATCH", { content, title: "  " }), ctx);
+    expect(mockUpdateIdea).toHaveBeenLastCalledWith("u1", "i1", { content, title: null });
+    await PATCH(req("PATCH", { content }), ctx);
+    expect(mockUpdateIdea).toHaveBeenLastCalledWith("u1", "i1", { content });
+  });
+
+  it.each([["a".repeat(121)], [42]])("400 INVALID_TITLE for %s, writes nothing", async (title) => {
+    const res = await PATCH(req("PATCH", { title, folderId: "f1" }), ctx);
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("INVALID_TITLE");
+    expect(mockUpdateIdea).not.toHaveBeenCalled();
+    expect(mockMoveIdea).not.toHaveBeenCalled();
   });
 });
 
@@ -177,11 +210,11 @@ describe("PATCH /api/ideas/[id] folderId and broadcast", () => {
   it("content with folderId moves then updates", async () => {
     const idea = { id: "i1", folderId: "f1", content };
     mockMoveIdea.mockResolvedValue({ previousFolderId: null });
-    mockUpdateIdea.mockResolvedValue({ idea, titleChanged: false });
+    mockUpdateIdea.mockResolvedValue({ idea, listChanged: false });
     const res = await PATCH(req("PATCH", { content, folderId: "f1" }), ctx);
     expect(res.status).toBe(200);
     expect(mockMoveIdea).toHaveBeenCalledWith("u1", "i1", "f1");
-    expect(mockUpdateIdea).toHaveBeenCalledWith("u1", "i1", content);
+    expect(mockUpdateIdea).toHaveBeenCalledWith("u1", "i1", { content });
   });
 
   it("invalid content with folderId is 400 and writes nothing", async () => {
@@ -204,14 +237,14 @@ describe("PATCH /api/ideas/[id] folderId and broadcast", () => {
     expect(mockBroadcast).not.toHaveBeenCalled();
   });
 
-  it("a content PATCH that changes the title broadcasts", async () => {
-    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, titleChanged: true });
+  it("a PATCH that changes what the list shows broadcasts", async () => {
+    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, listChanged: true });
     await PATCH(req("PATCH", { content }), ctx);
     expect(mockBroadcast).toHaveBeenCalledWith("u1", null);
   });
 
   it("a content-only PATCH (same title, same folder) doesn't broadcast", async () => {
-    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, titleChanged: false });
+    mockUpdateIdea.mockResolvedValue({ idea: { id: "i1" }, listChanged: false });
     const res = await PATCH(req("PATCH", { content }), ctx);
     expect(res.status).toBe(200);
     expect(mockBroadcast).not.toHaveBeenCalled();

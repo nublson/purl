@@ -6,6 +6,7 @@ import {
   type IdeaEditorHandle,
 } from "@/components/ideas/idea-editor-lazy";
 import { IdeaMediaViewer } from "@/components/ideas/idea-media-viewer";
+import { IDEA_TITLE_ROOM, IdeaTitleField } from "@/components/ideas/idea-title-field";
 import { useFolders } from "@/hooks/use-folders";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useIdeaAutosave } from "@/hooks/use-idea-autosave";
@@ -34,6 +35,7 @@ import {
   ideaDocForSave,
   ideaMentions,
   isEmptyIdea,
+  normalizeIdeaTitle,
   type IdeaDetail,
   type IdeaDoc,
   type MentionLink,
@@ -47,7 +49,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-type ServerIdea = { content: IdeaDoc; updatedAt: number };
+type ServerIdea = { content: IdeaDoc; title: string | null; updatedAt: number };
 
 export type IdeaPageProps = {
   /** The idea from the route; null on `/ideas/new`. */
@@ -70,7 +72,7 @@ export type IdeaPageProps = {
 type IdeaDocumentProps = Omit<IdeaPageProps, "heading" | "folderId"> & {
   /** A new idea's folder, sent with its create. */
   newFolderId: string | null;
-  /** The idea was created: its title as stored. */
+  /** The title changed (typed, or the server's newer copy): the tab and the heading follow. */
   onTitle(title: string | null): void;
 };
 
@@ -113,8 +115,8 @@ export function IdeaPage({
     return () => setIdeaPageFolderId(null);
   }, [folderId]);
   useStrayFileDropGuard();
-  // Created in place: the URL already moved; the tab title and the heading
-  // follow, as the idea's own page would have them.
+  // The tab title and the heading follow the title, as the idea's own page
+  // would have them.
   const onTitle = useCallback((title: string | null) => {
     document.title = ideaDocumentTitle(title);
     setHeading(ideaHeading(title));
@@ -131,7 +133,10 @@ export function IdeaPage({
           onTitle={onTitle}
         />
       ) : (
-        <div className="min-h-40" aria-hidden />
+        <div aria-hidden>
+          <div className={IDEA_TITLE_ROOM} />
+          <div className="min-h-40" />
+        </div>
       )}
     </>
   );
@@ -229,13 +234,19 @@ function IdeaDocument({
   );
   const [links, setLinks] = useState(initialLinks);
   const currentId = useRef(ideaId);
-  const latest = useRef<IdeaDoc>(start.content);
+  const latest = useRef<IdeaDoc>(start.edit.content);
+  const title = useRef<string | null>(start.edit.title);
+  // What the field shows (spaces kept while typing); `title` is what's saved.
+  const [titleValue, setTitleValue] = useState(start.edit.title ?? "");
+  const [titleFocused, setTitleFocused] = useState(false);
+  const titleField = useRef<HTMLTextAreaElement | null>(null);
   const editor = useRef<IdeaEditorHandle | null>(null);
 
   const cancelUrlMove = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelUrlMove.current?.(), []);
+  // The tab title and heading already follow the typed title (`onTitleChange`).
   const onCreated = useCallback(
-    (id: string, title: string | null) => {
+    (id: string) => {
       currentId.current = id;
       // No navigation: the page stays mounted, the hook follows the id.
       // With a mentioned file open, once it has closed (`whenNoPearl`).
@@ -243,9 +254,8 @@ function IdeaDocument({
         cancelUrlMove.current = null;
         window.history.replaceState(null, "", ideaPath(id));
       });
-      onTitle(title);
     },
-    [onTitle],
+    [],
   );
 
   const { schedule, hasUnsaved, baseUpdatedAt, adopt } = useIdeaAutosave({
@@ -256,15 +266,21 @@ function IdeaDocument({
     onCreated,
   });
 
-  // This device's newer text won over the server's: save it right away.
+  // This device's newer text won over the server's: save it right away,
+  // and let the tab and heading read its title.
   useEffect(() => {
-    if (start.fromDraft) schedule(start.content);
-  }, [start, schedule]);
+    if (!start.fromDraft) return;
+    onTitle(start.edit.title);
+    schedule(start.edit);
+  }, [start, schedule, onTitle]);
 
   // Leaving "New idea" with nothing written saves nothing and leaves no draft.
   useEffect(
     () => () => {
-      if (!currentId.current && isEmptyIdea(ideaDocForSave(latest.current))) {
+      if (
+        !currentId.current &&
+        isEmptyIdea(ideaDocForSave(latest.current), title.current)
+      ) {
         clearDraft(draftKey(ownerId, "new"));
       }
     },
@@ -274,17 +290,49 @@ function IdeaDocument({
   const onChange = useCallback(
     (doc: IdeaDoc) => {
       latest.current = doc;
-      schedule(doc);
+      schedule({ title: title.current, content: doc });
     },
     [schedule],
   );
 
+  const onTitleChange = useCallback(
+    (value: string) => {
+      setTitleValue(value);
+      const next = normalizeIdeaTitle(value);
+      if (next === title.current) return;
+      title.current = next;
+      onTitle(next);
+      schedule({ title: next, content: latest.current });
+    },
+    [schedule, onTitle],
+  );
+
+  // From the text's start back to the title's end.
+  const onExitUp = useCallback(() => {
+    const el = titleField.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+
   // An existing idea shows `IdeaSkeleton` over the editor's room until the
   // editor (a chunk loaded on the client) has drawn its text.
   const [ready, setReady] = useState(false);
+  // Enter in the title before the editor's chunk has loaded: the caret
+  // goes to the text once it's there.
+  const wantsTextStart = useRef(false);
   const onReady = useCallback((handle: IdeaEditorHandle | null) => {
     editor.current = handle;
-    if (handle) setReady(true);
+    if (!handle) return;
+    setReady(true);
+    if (wantsTextStart.current) {
+      wantsTextStart.current = false;
+      handle.focusStart();
+    }
+  }, []);
+  const toTextStart = useCallback(() => {
+    if (editor.current) editor.current.focusStart();
+    else wantsTextStart.current = true;
   }, []);
 
   // Back after a while: take the server's copy if another device saved a
@@ -322,22 +370,37 @@ function IdeaDocument({
       setLinks(serverLinks);
       handle.setContent(server.content);
       latest.current = server.content;
-      adopt(server.content, server.updatedAt);
+      title.current = server.title;
+      setTitleValue(server.title ?? "");
+      onTitle(server.title);
+      adopt({ title: server.title, content: server.content }, server.updatedAt);
     })();
   });
 
   return (
-    <div className="relative">
-      <IdeaEditorLazy
-        initialContent={start.content}
-        links={links}
-        onChange={onChange}
+    <>
+      <IdeaTitleField
+        ref={titleField}
+        value={titleValue}
+        onChange={onTitleChange}
+        onExit={toTextStart}
         autofocus={ideaId === null}
-        onReady={onReady}
+        onFocusChange={setTitleFocused}
       />
-      {ideaId !== null && !ready && (
-        <IdeaSkeleton className="pointer-events-none absolute inset-x-0 top-0" />
-      )}
-    </div>
+      <div className="relative">
+        <IdeaEditorLazy
+          initialContent={start.edit.content}
+          links={links}
+          onChange={onChange}
+          autofocus={false}
+          onReady={onReady}
+          onExitUp={onExitUp}
+          titleFocused={titleFocused}
+        />
+        {ideaId !== null && !ready && (
+          <IdeaSkeleton className="pointer-events-none absolute inset-x-0 top-0" />
+        )}
+      </div>
+    </>
   );
 }

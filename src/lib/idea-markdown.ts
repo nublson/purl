@@ -195,7 +195,7 @@ function referenceLines(m: MentionAttrs, resolved: ResolvedMentions): string[] {
 
 export function renderIdeaMarkdown(idea: IdeaDetail, resolved: ResolvedMentions): string {
   const parts = [
-    `# ${idea.title === null ? "Untitled idea" : escapeText(oneLine(idea.title))}`,
+    `# ${idea.title === null ? "New idea" : escapeText(oneLine(idea.title))}`,
     `_Created ${stamp(idea.createdAt)} · Last edited ${stamp(idea.updatedAt)}_`,
   ];
   const body = blocks(idea.content.content, resolved, true).join("\n");

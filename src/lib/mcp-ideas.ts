@@ -17,7 +17,7 @@ import {
 import { z } from "zod";
 
 const MARKDOWN = "text/markdown";
-const UNTITLED = "Untitled idea";
+const UNTITLED = "New idea";
 
 function iso(ms: number): string {
   return new Date(ms).toISOString();

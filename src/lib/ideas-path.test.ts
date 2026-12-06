@@ -39,9 +39,9 @@ describe("isStaleNewIdeaShell", () => {
 describe("ideaDocumentTitle / ideaHeading", () => {
   it("matches the idea page's metadata under the root template", () => {
     expect(ideaHeading("Plan")).toBe("Plan");
-    expect(ideaHeading(null)).toBe("Untitled idea");
+    expect(ideaHeading(null)).toBe("New idea");
     expect(ideaDocumentTitle("Plan")).toBe("Plan · Purl");
-    expect(ideaDocumentTitle(null)).toBe("Untitled idea · Purl");
+    expect(ideaDocumentTitle(null)).toBe("New idea · Purl");
   });
 });
 

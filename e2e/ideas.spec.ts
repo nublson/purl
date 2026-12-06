@@ -9,6 +9,7 @@ import { expect, test, waitForHydration } from "./fixtures";
 // it's ready once it's visible. Don't use waitForHydration on it.
 const EDITOR = '[role="textbox"][aria-label="Idea"]';
 const editor = (page: Page) => page.locator(EDITOR);
+const titleField = (page: Page) => page.getByRole("textbox", { name: "Title" });
 const chips = (page: Page) => page.locator("span[data-mention-chip]");
 const rows = (page: Page) => page.locator('[data-cy="idea-row"]');
 
@@ -81,15 +82,15 @@ test.describe("Ideas", () => {
     await expect(page.getByText("Nothing here yet")).toBeVisible();
     await page.goto("/ideas/new");
     await expect(editor(page)).toBeVisible();
-    // Focused on mount: typing goes straight in.
-    await expect(editor(page)).toBeFocused();
+    // The title is focused on mount: typing goes straight in.
+    await expect(titleField(page)).toBeFocused();
     await page.keyboard.type("Plan the onboarding");
     await expect(page).toHaveURL(IDEA_URL);
     await waitForSaved(page);
     const ideaUrlPath = new URL(page.url()).pathname;
     // Created in place: the tab title and the heading leave "New idea".
-    await expect(page).toHaveTitle(/^Plan.* · Purl$/);
-    await expect(page.locator("h1.sr-only")).toHaveText(/^Plan/);
+    await expect(page).toHaveTitle(/^Plan the onboarding · Purl$/);
+    await expect(page.locator("h1.sr-only")).toHaveText("Plan the onboarding");
 
     // Home shows exactly this idea, as a row that opens it.
     await page.goto("/home");
@@ -102,7 +103,7 @@ test.describe("Ideas", () => {
     await page.goBack();
     await expect(page).toHaveURL(IDEA_URL);
     expect(new URL(page.url()).pathname).toBe(ideaUrlPath);
-    await expect(editor(page)).toContainText("Plan the onboarding");
+    await expect(titleField(page)).toHaveValue("Plan the onboarding");
     await page.goto("/home");
     await expect(rows(page)).toHaveCount(1);
   });
@@ -210,9 +211,10 @@ test.describe("Ideas", () => {
     await expect(page).toHaveURL(IDEA_URL);
     await waitForSaved(page);
 
+    // Typed into the text, not the title: the row reads "New idea".
     await page.goto("/home");
     await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page)).toContainText("Metro thought");
+    await expect(rows(page)).toContainText("New idea");
   });
 
   test("a failed save retries when the browser is back online", async ({ page }) => {
@@ -413,9 +415,9 @@ test.describe("Starting a new idea", () => {
     await waitForHydration(page, '[data-cy="new-idea-button"]');
     await page.locator('[data-cy="new-idea-button"]').click();
     await expect(page).toHaveURL(/\/ideas\/new$/);
-    await expect(editor(page)).toBeFocused();
+    await expect(titleField(page)).toBeFocused();
     await page.keyboard.type("From the lightbulb");
-    await expect(editor(page)).toContainText("From the lightbulb");
+    await expect(titleField(page)).toHaveValue("From the lightbulb");
     await expect(page).toHaveURL(IDEA_URL);
     await waitForSaved(page);
 
@@ -424,9 +426,9 @@ test.describe("Starting a new idea", () => {
     await waitForHydration(page, '[data-cy="new-idea-button"]');
     await page.keyboard.press("n");
     await expect(page).toHaveURL(/\/ideas\/new$/);
-    await expect(editor(page)).toBeFocused();
+    await expect(titleField(page)).toBeFocused();
     await page.keyboard.type("From the shortcut");
-    await expect(editor(page)).toContainText("From the shortcut");
+    await expect(titleField(page)).toHaveValue("From the shortcut");
   });
 });
 
@@ -438,7 +440,7 @@ test.describe("Starting a new idea on a phone", () => {
   // there. Playwright can't show whether a real iPhone's keyboard comes up:
   // this checks the hand-off (focus lands in the editor, the field goes,
   // nothing typed in between is lost).
-  test("a tap on New idea hands the keyboard to the editor", async ({ page }) => {
+  test("a tap on New idea hands the keyboard to the title", async ({ page }) => {
     // Notes whether the hidden field was ever focused.
     await page.addInitScript(() => {
       document.addEventListener(
@@ -457,12 +459,28 @@ test.describe("Starting a new idea on a phone", () => {
     // Typed at once, before the editor may be there.
     await page.keyboard.type("Typed right away");
     await expect(page).toHaveURL(/\/ideas\/(new|[^/?#]+)$/);
-    await expect(editor(page)).toBeFocused();
-    await expect(editor(page)).toContainText("Typed right away");
+    await expect(titleField(page)).toBeFocused();
+    await expect(titleField(page)).toHaveValue("Typed right away");
     await expect(page.locator("[data-keyboard-hold]")).toHaveCount(0);
     expect(
       await page.evaluate(() => (window as unknown as { __held?: boolean }).__held),
     ).toBe(true);
+  });
+
+  test("a title typed before the page opened is saved with no further edit", async ({
+    page,
+  }) => {
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.locator('[data-cy="new-idea-button"]').tap();
+    await page.keyboard.type("Typed early");
+    await expect(titleField(page)).toHaveValue("Typed early");
+    // Nothing typed since: the hand-off alone creates the idea.
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+    await page.goto("/home");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText("Typed early");
   });
 });
 
@@ -612,5 +630,98 @@ test.describe("Opening an idea", () => {
     await page.goto(`/ideas/${id}`);
     await expect(page.locator('[role="textbox"][aria-label="Idea"]')).toContainText("Second line");
     await expect(page.locator('[data-cy="idea-skeleton"]')).toHaveCount(0);
+  });
+});
+
+test.describe("The idea's title", () => {
+  test("a title restored from this device's draft names the tab", async ({ page }) => {
+    // Offline as far as saving goes, as in the draft test above.
+    await openNewIdea(page);
+    await page.route("**/api/ideas", (route) => route.abort("internetdisconnected"));
+    await titleField(page).click();
+    await page.keyboard.type("Offline title");
+    await page.waitForTimeout(1_500);
+    await page.unroute("**/api/ideas");
+
+    await page.goto("/ideas/new");
+    await expect(titleField(page)).toHaveValue("Offline title");
+    await expect(page).toHaveTitle(/Offline title/);
+    await expect(page.getByRole("heading", { level: 1, name: "Offline title" })).toBeAttached();
+  });
+
+  test("a new idea focuses the title; a title alone creates the idea", async ({ page }) => {
+    await page.goto("/ideas/new");
+    await expect(titleField(page)).toBeFocused();
+    await expect(titleField(page)).toHaveAttribute("placeholder", "New idea");
+    await page.keyboard.type("Trip to Lisbon");
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+    await expect(page).toHaveTitle("Trip to Lisbon · Purl");
+    // Its own row (a late save from an earlier test can land after the reset).
+    await page.goto("/home");
+    await expect(rows(page).filter({ hasText: "Trip to Lisbon" })).toHaveCount(1);
+  });
+
+  test("Enter in the title moves to the text", async ({ page }) => {
+    await page.goto("/ideas/new");
+    await expect(titleField(page)).toBeFocused();
+    await page.keyboard.type("Groceries");
+    await page.keyboard.press("Enter");
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type("Milk");
+    await expect(titleField(page)).toHaveValue("Groceries");
+    await expect(editor(page)).toContainText("Milk");
+  });
+
+  test("Backspace at the text's start goes back to the title's end", async ({ page }) => {
+    await page.goto("/ideas/new");
+    await expect(titleField(page)).toBeFocused();
+    await page.keyboard.type("Plan");
+    await page.keyboard.press("Enter");
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.press("Backspace");
+    await expect(titleField(page)).toBeFocused();
+    await page.keyboard.type("s");
+    await expect(titleField(page)).toHaveValue("Plans");
+  });
+
+  test("pasting lines into the title joins them", async ({ page }) => {
+    await page.goto("/ideas/new");
+    await expect(titleField(page)).toBeFocused();
+    await page.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "first\nsecond");
+      document.activeElement!.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    });
+    await expect(titleField(page)).toHaveValue("first second");
+    await titleField(page).fill("x".repeat(200));
+    expect((await titleField(page).inputValue()).length).toBeLessThanOrEqual(120);
+  });
+
+  test("clearing the title shows New idea", async ({ page, seed }) => {
+    const id = await seed.idea({ text: "The body", title: "Old title" });
+    await page.goto(`/ideas/${id}`);
+    await expect(titleField(page)).toHaveValue("Old title");
+    await titleField(page).fill("");
+    await waitForSaved(page);
+    await page.reload();
+    await expect(titleField(page)).toHaveValue("");
+    await expect(titleField(page)).toHaveAttribute("placeholder", "New idea");
+    await page.goto("/home");
+    await expect(rows(page).filter({ hasText: "Old title" })).toHaveCount(0);
+    await expect(rows(page).filter({ hasText: "New idea" }).first()).toBeVisible();
+  });
+
+  test("a migrated idea opens with its title in the field and the body below", async ({
+    page,
+    seed,
+  }) => {
+    const id = await seed.idea({ text: "Packing list", title: "Trip" });
+    await page.goto(`/ideas/${id}`);
+    await expect(titleField(page)).toHaveValue("Trip");
+    await expect(editor(page)).toContainText("Packing list");
+    await expect(editor(page)).not.toContainText("Trip");
   });
 });

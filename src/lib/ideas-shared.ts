@@ -1,8 +1,5 @@
 import type { ContentType } from "@/generated/prisma/enums";
-import {
-  MAX_IDEA_SNIPPET_LENGTH,
-  MAX_IDEA_TITLE_LENGTH,
-} from "@/lib/limits";
+import { MAX_IDEA_SNIPPET_LENGTH, MAX_IDEA_TITLE_LENGTH } from "@/lib/limits";
 
 export type IdeaMark = { type: string; attrs?: Record<string, unknown> };
 
@@ -65,6 +62,7 @@ export type IdeaSummary = {
   id: string;
   title: string | null;
   snippet: string;
+  cover: IdeaCover | null;
   updatedAt: number;
 };
 
@@ -211,15 +209,38 @@ function cut(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-export function ideaTitle(doc: IdeaDoc): string | null {
-  const first = lines(doc).map(collapse).find((l) => l !== "");
-  return first ? cut(first, MAX_IDEA_TITLE_LENGTH) : null;
+/**
+ * A typed title as it's stored: trimmed, whitespace collapsed to single
+ * spaces (a pasted line break becomes a space), null when nothing is left.
+ * Doesn't cut: over `MAX_IDEA_TITLE_LENGTH` is the caller's to refuse.
+ */
+export function normalizeIdeaTitle(value: string): string | null {
+  return collapse(value) || null;
 }
 
+/**
+ * A paste into the title field: its line breaks become spaces and it takes
+ * the selection `start`..`end`, cut to the room the rest leaves under
+ * `MAX_IDEA_TITLE_LENGTH`, so the text around it is never cut. `caret` is
+ * just after what went in.
+ */
+export function pasteIntoTitle(
+  value: string,
+  start: number,
+  end: number,
+  text: string,
+): { value: string; caret: number } {
+  const room = Math.max(0, MAX_IDEA_TITLE_LENGTH - (value.length - (end - start)));
+  const inserted = text.replace(/\s*[\r\n]+\s*/g, " ").slice(0, room);
+  return {
+    value: value.slice(0, start) + inserted + value.slice(end),
+    caret: start + inserted.length,
+  };
+}
+
+/** The body's text from its first line, on one line, cut for a preview. */
 function snippetOf(all: string[]): string {
-  const i = all.findIndex((l) => collapse(l) !== "");
-  if (i < 0) return "";
-  return cut(collapse(all.slice(i + 1).join(" ")), MAX_IDEA_SNIPPET_LENGTH);
+  return cut(collapse(all.join(" ")), MAX_IDEA_SNIPPET_LENGTH);
 }
 
 export function ideaSnippet(doc: IdeaDoc): string {
@@ -251,8 +272,10 @@ function hasMedia(doc: IdeaDoc): boolean {
   return (doc.content ?? []).some(walk);
 }
 
-export function isEmptyIdea(doc: IdeaDoc): boolean {
+/** Nothing to keep: no title (when given), no text, mention or media. */
+export function isEmptyIdea(doc: IdeaDoc, title: string | null = null): boolean {
   return (
+    (title === null || collapse(title) === "") &&
     collapse(ideaPlainText(doc)) === "" &&
     collectMentions(doc).length === 0 &&
     !hasMedia(doc)
@@ -273,6 +296,51 @@ export function ideaFileUrls(doc: IdeaDoc): string[] {
   doc.content?.forEach(walk);
   return [...out];
 }
+
+/** A positive finite number from a stored attribute (a number or a numeric string), else null. */
+export function positiveNumber(v: unknown): number | null {
+  if (typeof v !== "number" && typeof v !== "string") return null;
+  if (typeof v === "string" && v.trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** The image an idea's card shows: its first block's, when that is an image. */
+export type IdeaCover = { url: string; width: number | null; height: number | null };
+
+function isEmptyParagraph(n: IdeaNode): boolean {
+  return (
+    n.type === "paragraph" &&
+    (n.content ?? []).every((c) => c.type === "text" && collapse(c.text ?? "") === "")
+  );
+}
+
+/**
+ * The cover: the first block that isn't an empty paragraph, when it's an
+ * image with an http(s) `src` (a file still uploading has a `blob:` one).
+ * Videos, audio and YouTube give none.
+ */
+export function ideaCover(doc: IdeaDoc): IdeaCover | null {
+  const first = (doc.content ?? []).find((n) => !isEmptyParagraph(n));
+  if (!first || first.type !== IMAGE_NODE || !isHttpUrl(first.attrs?.src)) return null;
+  return {
+    url: first.attrs.src,
+    width: coverSize(first.attrs.width),
+    height: coverSize(first.attrs.height),
+  };
+}
+
+/** The largest size a cover column (a Postgres `integer`) holds, once rounded. */
+const MAX_COVER_SIZE = 2_147_483_647;
+
+/** A cover's size, or null (unknown) when it's not one or too large to store. */
+function coverSize(v: unknown): number | null {
+  const n = positiveNumber(v);
+  return n !== null && Math.round(n) <= MAX_COVER_SIZE ? n : null;
+}
+
+/** What the idea page saves: its title (null when empty) and its text. */
+export type IdeaEdit = { title: string | null; content: IdeaDoc };
 
 export function ideaMentions(doc: IdeaDoc): MentionAttrs[] {
   const seen = new Set<string>();

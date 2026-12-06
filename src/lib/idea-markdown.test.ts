@@ -26,6 +26,7 @@ function idea(content: IdeaNode[], title: string | null = "Title"): IdeaDetail {
     id: "i1",
     title,
     snippet: "",
+    cover: null,
     updatedAt: Date.UTC(2026, 11, 3, 18, 40),
     createdAt: Date.UTC(2026, 11, 3, 9, 12),
     folderId: null,
@@ -99,7 +100,7 @@ describe("renderIdeaMarkdown", () => {
   });
 
   it("renders an untitled idea", () => {
-    expect(renderIdeaMarkdown(idea([p(t("x"))], null), NONE)).toMatch(/^# Untitled idea\n/);
+    expect(renderIdeaMarkdown(idea([p(t("x"))], null), NONE)).toMatch(/^# New idea\n/);
   });
 
   it("shifts headings down one level", () => {

@@ -54,6 +54,15 @@ const doc = (...texts: string[]) => ({
   })),
 });
 
+
+const image = (src: string, width?: unknown, height?: unknown) => ({
+  type: "doc",
+  content: [
+    { type: "image", attrs: { src, width, height } },
+    { type: "paragraph", content: [{ type: "text", text: "Caption" }] },
+  ],
+});
+
 const date = new Date("2026-01-02T03:04:05Z");
 
 function row(over: Record<string, unknown> = {}) {
@@ -75,6 +84,7 @@ beforeEach(() => {
   vi.mocked(syncIdeaFiles).mockReset();
   txQueryRaw.mockReset().mockResolvedValue([]);
   vi.mocked(prisma.folder.findFirst).mockReset();
+  vi.mocked(syncIdeaFiles).mockClear();
   for (const m of Object.values(prisma.idea)) vi.mocked(m).mockReset();
   vi.mocked(prisma.link.findMany).mockReset().mockResolvedValue([]);
   vi.mocked(prisma.folder.findMany).mockReset().mockResolvedValue([]);
@@ -85,28 +95,28 @@ beforeEach(() => {
 
 describe("createIdea", () => {
   it("rejects an empty doc", async () => {
-    await expect(createIdea("u1", doc(""))).rejects.toMatchObject({
+    await expect(createIdea("u1", { content: doc(""), title: null })).rejects.toMatchObject({
       code: "EMPTY_IDEA",
     });
   });
 
   it("rejects a doc over the size limit", async () => {
     const big = doc("x".repeat(256 * 1024 + 10));
-    await expect(createIdea("u1", big)).rejects.toMatchObject({
+    await expect(createIdea("u1", { content: big, title: null })).rejects.toMatchObject({
       code: "TOO_LARGE",
     });
   });
 
   it("rejects disallowed nodes", async () => {
     const bad = { type: "doc", content: [{ type: "codeBlock" }] };
-    const err = await createIdea("u1", bad).catch((e) => e);
+    const err = await createIdea("u1", { content: bad, title: null }).catch((e) => e);
     expect(err).toBeInstanceOf(IdeaContentError);
     expect(err.code).toBe("INVALID_CONTENT");
   });
 
   it("throws IdeaLimitError at the cap", async () => {
     vi.mocked(prisma.idea.count).mockResolvedValue(MAX_IDEAS);
-    const err = await createIdea("u1", doc("Hi")).catch((e) => e);
+    const err = await createIdea("u1", { content: doc("Hi"), title: null }).catch((e) => e);
     expect(err).toBeInstanceOf(IdeaLimitError);
     expect(err.feature).toBe("IDEAS_LIMIT");
     expect(err.message).toBe(
@@ -120,7 +130,7 @@ describe("createIdea", () => {
     vi.mocked(prisma.idea.create).mockResolvedValue(
       row({ title: "Hi", text: "Hi", content: doc("Hi") }) as never,
     );
-    const out = await createIdea("u1", doc("Hi"));
+    const out = await createIdea("u1", { content: doc("Hi"), title: "Hi" });
     expect(lockIdeas).toHaveBeenCalledWith(tx, "u1");
     expect(vi.mocked(prisma.idea.create).mock.calls[0][0].data).toMatchObject({
       userId: "u1",
@@ -137,7 +147,7 @@ describe("createIdea", () => {
     vi.mocked(prisma.idea.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.idea.count).mockResolvedValue(0);
     vi.mocked(prisma.idea.create).mockResolvedValue(row() as never);
-    await createIdea("u1", doc("Hello"), "c1");
+    await createIdea("u1", { content: doc("Hello"), title: null }, "c1");
     expect(vi.mocked(prisma.idea.findUnique).mock.calls[0][0].where).toEqual({
       userId_clientId: { userId: "u1", clientId: "c1" },
     });
@@ -152,7 +162,7 @@ describe("createIdea", () => {
       row({ id: "existing", clientId: "c1" }) as never,
     );
     vi.mocked(prisma.idea.count).mockResolvedValue(MAX_IDEAS);
-    const out = await createIdea("u1", doc("Hello"), "c1");
+    const out = await createIdea("u1", { content: doc("Hello"), title: "Hello" }, "c1");
     expect(out.id).toBe("existing");
     expect(lockIdeas).toHaveBeenCalledWith(tx, "u1");
     expect(prisma.idea.count).not.toHaveBeenCalled();
@@ -168,7 +178,7 @@ describe("createIdea", () => {
     vi.mocked(prisma.idea.update).mockResolvedValue(
       row({ id: "existing", title: "Hello", text: "Hello\nmore", content: doc("Hello", "more") }) as never,
     );
-    const out = await createIdea("u1", doc("Hello", "more"), "c1");
+    const out = await createIdea("u1", { content: doc("Hello", "more"), title: "Hello" }, "c1");
     expect(out.id).toBe("existing");
     expect(prisma.idea.count).not.toHaveBeenCalled();
     expect(prisma.idea.create).not.toHaveBeenCalled();
@@ -180,7 +190,7 @@ describe("createIdea", () => {
   it("without a clientId never looks one up", async () => {
     vi.mocked(prisma.idea.count).mockResolvedValue(0);
     vi.mocked(prisma.idea.create).mockResolvedValue(row() as never);
-    await createIdea("u1", doc("Hello"));
+    await createIdea("u1", { content: doc("Hello"), title: null });
     expect(prisma.idea.findUnique).not.toHaveBeenCalled();
     expect(vi.mocked(prisma.idea.create).mock.calls[0][0].data).toMatchObject({
       clientId: null,
@@ -188,23 +198,63 @@ describe("createIdea", () => {
   });
 });
 
-describe("updateIdea", () => {
-  it("allows an empty doc and nulls the title", async () => {
-    vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 1 } as never);
-    vi.mocked(prisma.idea.findFirst).mockResolvedValue(
-      row({ title: null, text: "" }) as never,
+describe("createIdea, title and cover", () => {
+  it("accepts an empty doc with a title", async () => {
+    vi.mocked(prisma.idea.count).mockResolvedValue(0);
+    vi.mocked(prisma.idea.create).mockResolvedValue(row({ title: "Trip" }) as never);
+    await createIdea("u1", { content: doc(""), title: "Trip" });
+    expect(vi.mocked(prisma.idea.create).mock.calls[0][0].data).toMatchObject({
+      title: "Trip",
+      text: "",
+      coverUrl: null,
+    });
+  });
+
+  it("stores the cover of an image-first doc, sizes rounded", async () => {
+    vi.mocked(prisma.idea.count).mockResolvedValue(0);
+    vi.mocked(prisma.idea.create).mockResolvedValue(row() as never);
+    await createIdea("u1", { content: image("https://x.test/a.png", 800.4, "600"), title: null });
+    expect(vi.mocked(prisma.idea.create).mock.calls[0][0].data).toMatchObject({
+      coverUrl: "https://x.test/a.png",
+      coverWidth: 800,
+      coverHeight: 600,
+    });
+  });
+
+  it("refuses a title over 120 characters", async () => {
+    await expect(
+      createIdea("u1", { content: doc("x"), title: "a".repeat(121) }),
+    ).rejects.toMatchObject({ code: "INVALID_TITLE" });
+  });
+
+  it("reads the cover back from the row", async () => {
+    vi.mocked(prisma.idea.count).mockResolvedValue(0);
+    vi.mocked(prisma.idea.create).mockResolvedValue(
+      row({ coverUrl: "https://x.test/a.png", coverWidth: 8, coverHeight: null }) as never,
     );
-    const { titleChanged } = await updateIdea("u1", "i1", doc(""));
+    const out = await createIdea("u1", { content: doc("x"), title: null });
+    expect(out.cover).toEqual({ url: "https://x.test/a.png", width: 8, height: null });
+  });
+});
+
+describe("updateIdea", () => {
+  it("allows an empty doc; content alone leaves the title alone", async () => {
+    vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 1 } as never);
+    vi.mocked(prisma.idea.findFirst)
+      .mockResolvedValueOnce({ title: "Kept", coverUrl: null } as never)
+      .mockResolvedValueOnce(row({ title: "Kept", text: "" }) as never);
+    const { listChanged } = await updateIdea("u1", "i1", { content: doc("") });
     const arg = vi.mocked(prisma.idea.updateMany).mock.calls[0][0];
     expect(arg.where).toEqual({ id: "i1", userId: "u1" });
-    expect(arg.data).toMatchObject({ title: null, text: "" });
-    expect(titleChanged).toBe(false);
+    expect(arg.data).toMatchObject({ text: "", coverUrl: null });
+    expect(arg.data).not.toHaveProperty("title");
+    expect(listChanged).toBe(false);
     expect(syncIdeaFiles).toHaveBeenCalledWith(tx, "u1", "i1", doc(""));
   });
 
   it("writes the text and syncs its files in one transaction, under the ideas' lock", async () => {
     vi.mocked(prisma.idea.findFirst)
-      .mockResolvedValueOnce({ title: "Hello" } as never)
+      .mockResolvedValueOnce({ title: "Hello", coverUrl: null } as never)
       .mockResolvedValueOnce(row() as never);
     const order: string[] = [];
     vi.mocked(lockIdeas).mockImplementation(async (t, userId) => {
@@ -218,25 +268,41 @@ describe("updateIdea", () => {
       order.push(`sync:${(t as unknown) === tx ? "tx" : "other"}`);
     });
 
-    await updateIdea("u1", "i1", doc("Hello"));
+    await updateIdea("u1", "i1", { content: doc("Hello") });
 
     expect(order).toEqual(["lock:u1:tx", "write", "sync:tx"]);
   });
 
-  it("reports whether the derived title changed", async () => {
+  it("a title alone writes only the title", async () => {
     vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.idea.findFirst)
-      .mockResolvedValueOnce({ title: "Hello" } as never)
-      .mockResolvedValueOnce(row({ title: "Hello" }) as never)
-      .mockResolvedValueOnce({ title: "Hello" } as never)
-      .mockResolvedValueOnce(row({ title: "Bye" }) as never);
-    expect((await updateIdea("u1", "i1", doc("Hello", "more"))).titleChanged).toBe(false);
-    expect((await updateIdea("u1", "i1", doc("Bye"))).titleChanged).toBe(true);
+      .mockResolvedValueOnce({ title: "Old", coverUrl: null } as never)
+      .mockResolvedValueOnce(row({ title: null }) as never);
+    const { listChanged } = await updateIdea("u1", "i1", { title: null });
+    expect(vi.mocked(prisma.idea.updateMany).mock.calls[0][0].data).toEqual({ title: null });
+    expect(syncIdeaFiles).not.toHaveBeenCalled();
+    expect(listChanged).toBe(true);
+  });
+
+  it("reports a list change for a new title or cover, not a body edit", async () => {
+    vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 1 } as never);
+    const before = { title: "Hello", coverUrl: "https://x.test/a.png" };
+    vi.mocked(prisma.idea.findFirst)
+      .mockResolvedValueOnce(before as never)
+      .mockResolvedValueOnce(row() as never)
+      .mockResolvedValueOnce(before as never)
+      .mockResolvedValueOnce(row() as never)
+      .mockResolvedValueOnce(before as never)
+      .mockResolvedValueOnce(row() as never);
+    const same = image("https://x.test/a.png");
+    expect((await updateIdea("u1", "i1", { content: same, title: "Hello" })).listChanged).toBe(false);
+    expect((await updateIdea("u1", "i1", { content: image("https://x.test/b.png") })).listChanged).toBe(true);
+    expect((await updateIdea("u1", "i1", { content: same, title: "Bye" })).listChanged).toBe(true);
   });
 
   it("throws IdeaNotFoundError for another user's idea", async () => {
-    vi.mocked(prisma.idea.updateMany).mockResolvedValue({ count: 0 } as never);
-    await expect(updateIdea("u2", "i1", doc("x"))).rejects.toBeInstanceOf(
+    vi.mocked(prisma.idea.findFirst).mockResolvedValue(null);
+    await expect(updateIdea("u2", "i1", { content: doc("x") })).rejects.toBeInstanceOf(
       IdeaNotFoundError,
     );
   });
@@ -271,7 +337,7 @@ describe("getIdea / listIdeas", () => {
     expect(arg?.where).toEqual({ userId: "u1" });
     expect(arg?.orderBy).toEqual({ updatedAt: "desc" });
     expect(arg?.take).toBe(MAX_IDEAS);
-    expect(out[0]).toMatchObject({ id: "i1", snippet: "Body here" });
+    expect(out[0]).toMatchObject({ id: "i1", snippet: "Title Body here" });
   });
 });
 
@@ -398,12 +464,16 @@ describe("findIdeas", () => {
       id: true,
       title: true,
       text: true,
+      coverUrl: true,
+      coverWidth: true,
+      coverHeight: true,
       updatedAt: true,
     });
     expect(out[3].idea).toEqual({
       id: "body",
       title: "Misc",
-      snippet: "thinking about onboarding",
+      snippet: "Misc thinking about onboarding",
+      cover: null,
       updatedAt: 3000,
     });
     expect(out.map((r) => [r.idea.id, r.score])).toEqual([

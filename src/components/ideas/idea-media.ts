@@ -5,6 +5,7 @@ import {
   IMAGE_NODE,
   VIDEO_NODE,
   type IdeaFileInfo,
+  positiveNumber,
 } from "@/lib/ideas-shared";
 import { uploadIdeaFile } from "@/lib/save-uploads";
 import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
@@ -49,11 +50,9 @@ const MEDIA_MAX_VH = 70;
  * hand Tiptap strings (`"640"`) or junk, and the document rules don't check.
  */
 export function mediaSize(attrs: Record<string, unknown>): { width: number; height: number } | null {
-  const width = Number(attrs.width);
-  const height = Number(attrs.height);
-  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
-    ? { width, height }
-    : null;
+  const width = positiveNumber(attrs.width);
+  const height = positiveNumber(attrs.height);
+  return width !== null && height !== null ? { width, height } : null;
 }
 
 /**

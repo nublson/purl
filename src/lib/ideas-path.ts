@@ -45,7 +45,7 @@ export function ideaDocumentTitle(title: string | null): string {
   return `${ideaHeading(title)} · Purl`;
 }
 
-/** The idea's heading: its title, or "Untitled idea". */
+/** The idea's heading: its title, or "New idea". */
 export function ideaHeading(title: string | null): string {
-  return title ?? "Untitled idea";
+  return title ?? "New idea";
 }

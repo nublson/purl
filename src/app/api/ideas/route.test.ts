@@ -90,21 +90,21 @@ describe("POST /api/ideas", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(await res.json()).toEqual({ idea });
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, null, null);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", { content: content, title: null }, null, null);
   });
 
   it("passes a valid clientId to createIdea", async () => {
     mockCreateIdea.mockResolvedValue({ id: "a", content });
     const res = await POST(postRequest({ content, clientId: "c-1" }));
     expect(res.status).toBe(201);
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, "c-1", null);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", { content: content, title: null }, "c-1", null);
   });
 
   it("accepts a 64-character clientId", async () => {
     mockCreateIdea.mockResolvedValue({ id: "a", content });
     const clientId = "x".repeat(64);
     expect((await POST(postRequest({ content, clientId }))).status).toBe(201);
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", content, clientId, null);
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", { content: content, title: null }, clientId, null);
   });
 
   it.each([
@@ -145,7 +145,7 @@ describe("POST /api/ideas folders and broadcast", () => {
     mockCreateIdea.mockResolvedValue({ id: "i1", folderId: "f1" });
     const res = await POST(postRequest({ content: doc, folderId: "f1" }));
     expect(res.status).toBe(201);
-    expect(mockCreateIdea).toHaveBeenCalledWith("u1", doc, null, "f1");
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", { content: doc, title: null }, null, "f1");
   });
 
   it("another user's folder is 404 Folder not found", async () => {
@@ -167,5 +167,21 @@ describe("POST /api/ideas folders and broadcast", () => {
     mockCreateIdea.mockResolvedValue({ id: "i1" });
     await POST(postRequest({ content: doc }));
     expect(mockBroadcast).toHaveBeenCalledWith("u1", null);
+  });
+});
+
+describe("POST /api/ideas title", () => {
+  const content = { type: "doc", content: [{ type: "paragraph" }] };
+  it("passes the trimmed title to createIdea", async () => {
+    mockCreateIdea.mockResolvedValue({ id: "a" });
+    await POST(postRequest({ content, title: "  Big  idea " }));
+    expect(mockCreateIdea).toHaveBeenCalledWith("u1", { content, title: "Big idea" }, null, null);
+  });
+
+  it("400 INVALID_TITLE over 120 characters, nothing created", async () => {
+    const res = await POST(postRequest({ content, title: "a".repeat(121) }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("INVALID_TITLE");
+    expect(mockCreateIdea).not.toHaveBeenCalled();
   });
 });
