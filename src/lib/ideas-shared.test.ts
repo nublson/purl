@@ -260,6 +260,14 @@ describe("ideaCover", () => {
       ideaCover(doc(p(), img({ src: "https://x.test/a.png", width: 800, height: "600" }), p(t("x")))),
     ).toEqual({ url: "https://x.test/a.png", width: 800, height: 600 });
   });
+  it("treats a size too large to store as unknown", () => {
+    expect(
+      ideaCover(doc(img({ src: "https://x.test/a.png", width: 3_000_000_000, height: 600 }))),
+    ).toEqual({ url: "https://x.test/a.png", width: null, height: 600 });
+    expect(
+      ideaCover(doc(img({ src: "https://x.test/a.png", width: 2_147_483_647.4, height: 1 }))),
+    ).toMatchObject({ width: 2_147_483_647.4 });
+  });
   it("is null when the first block isn't an image", () => {
     expect(ideaCover(doc(p(t("Hi")), img({ src: "https://x.test/a.png" })))).toBeNull();
     expect(ideaCover(doc({ type: "youtube", attrs: { src: "https://www.youtube.com/watch?v=abc" } }))).toBeNull();

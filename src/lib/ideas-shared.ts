@@ -305,9 +305,18 @@ export function ideaCover(doc: IdeaDoc): IdeaCover | null {
   if (!first || first.type !== IMAGE_NODE || !isHttpUrl(first.attrs?.src)) return null;
   return {
     url: first.attrs.src,
-    width: positiveNumber(first.attrs.width),
-    height: positiveNumber(first.attrs.height),
+    width: coverSize(first.attrs.width),
+    height: coverSize(first.attrs.height),
   };
+}
+
+/** The largest size a cover column (a Postgres `integer`) holds, once rounded. */
+const MAX_COVER_SIZE = 2_147_483_647;
+
+/** A cover's size, or null (unknown) when it's not one or too large to store. */
+function coverSize(v: unknown): number | null {
+  const n = positiveNumber(v);
+  return n !== null && Math.round(n) <= MAX_COVER_SIZE ? n : null;
 }
 
 /** What the idea page saves: its title (null when empty) and its text. */
