@@ -172,7 +172,8 @@ export function checkFileBlob(
 /**
  * Best effort: deletes the blobs of an upload that won't become a pearl.
  * Skipped when a saved link already uses one of them (a retried save of a
- * file that was saved the first time); the sweep removes anything left.
+ * file that was saved the first time) or an idea's file does; the sweep
+ * removes anything left.
  */
 async function discardBlobs(
   userId: string,
@@ -180,14 +181,20 @@ async function discardBlobs(
   urls: string[],
 ): Promise<void> {
   try {
-    const inUse = await prisma.link.findFirst({
-      where: {
-        userId,
-        OR: [{ fileKey }, { url: { in: urls } }, { thumbnail: { in: urls } }],
-      },
-      select: { id: true },
-    });
-    if (inUse) return;
+    const [inUse, ideaFile] = await Promise.all([
+      prisma.link.findFirst({
+        where: {
+          userId,
+          OR: [{ fileKey }, { url: { in: urls } }, { thumbnail: { in: urls } }],
+        },
+        select: { id: true },
+      }),
+      prisma.ideaFile.findFirst({
+        where: { userId, OR: [{ fileKey }, { url: { in: urls } }] },
+        select: { id: true },
+      }),
+    ]);
+    if (inUse || ideaFile) return;
     await del(urls);
   } catch (error) {
     console.error("[createUploadForUser] couldn't delete the uploaded blobs", error);
@@ -328,8 +335,8 @@ export type BlobOwningRow = {
 /**
  * Best effort, after the rows' delete has committed: removes the blobs of
  * the uploads among `rows` (each file and its preview) in one `del`. A URL
- * that one of the user's remaining rows still uses by `url` or `thumbnail`
- * is kept; other accounts' rows don't count (a public Blob URL saved as
+ * that one of the user's remaining rows still uses by `url` or `thumbnail`,
+ * or one of their idea files uses, is kept; other accounts' rows don't count (a public Blob URL saved as
  * someone else's page link can't keep the owner's file alive). Page links (no `fileKey`) are skipped, and so is anything not on
  * the Blob host. Never throws: a failure is logged and the blobs stay.
  */
@@ -359,6 +366,12 @@ export async function deleteBlobsFor(
       urls.delete(row.url);
       if (row.thumbnail) urls.delete(row.thumbnail);
     }
+    // An idea's text can show the same blob (its row is an `IdeaFile`).
+    const ideaFiles = await prisma.ideaFile.findMany({
+      where: { userId, url: { in: candidates } },
+      select: { url: true },
+    });
+    for (const row of ideaFiles) urls.delete(row.url);
     if (urls.size === 0) return;
     await del([...urls]);
   } catch (error) {

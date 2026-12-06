@@ -20,6 +20,7 @@ import {
   rateLimitedMessage,
   retryUpload,
   uploadFiles,
+  uploadIdeaFile,
 } from "./save-uploads";
 
 const USER = "user1";
@@ -560,6 +561,30 @@ describe("uploadFiles, leaving and throwing", () => {
     expect(h.onError).toHaveBeenCalledTimes(1);
     expect(h.onDone).toHaveBeenCalledTimes(1);
     expect(h.onBatchDone).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("uploadIdeaFile, leaving", () => {
+  it("stops a token request in flight when the page leaves, freeing its slot", async () => {
+    // The token route never answers unless the request is aborted.
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const abort = new AbortController();
+    const upload = uploadIdeaFile(png("a.png"), "image/png", {
+      userId: USER,
+      signal: abort.signal,
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    abort.abort();
+
+    await expect(upload).rejects.toMatchObject({ name: "AbortError" });
   });
 });
 

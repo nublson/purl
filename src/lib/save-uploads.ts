@@ -151,8 +151,10 @@ async function requestClientToken(
     forIdea?: boolean;
   },
   multipart: boolean,
+  signal?: AbortSignal,
 ): Promise<string> {
   const res = await fetch(TOKEN_ROUTE, {
+    signal,
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -297,6 +299,7 @@ async function uploadBytes(
     pathname,
     { kind: "file", mimeType, size: file.size },
     true,
+    signal,
   );
   const uploaded = await put(pathname, file, {
     access: "public",
@@ -320,6 +323,7 @@ async function uploadBytes(
         previewPath,
         { kind: "preview", mimeType: previewType, size: preview.blob.size },
         false,
+        signal,
       );
       const stored = await put(previewPath, preview.blob, {
         access: "public",
@@ -492,6 +496,7 @@ export async function uploadIdeaFile(
       pathname,
       { kind: "file", mimeType, size: file.size, forIdea: true },
       true,
+      opts.signal,
     );
     const uploaded = await put(pathname, file, {
       access: "public",

@@ -18,7 +18,7 @@ import {
   type MentionLink,
 } from "@/lib/ideas-shared";
 import { jsonEqual } from "@/lib/idea-draft";
-import { syncIdeaFiles } from "@/lib/idea-files";
+import { lockIdeas, syncIdeaFiles } from "@/lib/idea-files";
 import { MAX_IDEA_CONTENT_BYTES, MAX_IDEA_TITLE_LENGTH, MAX_IDEAS } from "@/lib/limits";
 import {
   mapRowToLink,
@@ -184,8 +184,7 @@ export async function createIdea(
   }
   const fields = { title, ...contentFields(doc) };
   const row = await prisma.$transaction(async (tx) => {
-    // Own key namespace: ideas never contend with the folder lock.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ideas:' || ${userId}))`;
+    await lockIdeas(tx, userId);
     if (folderId) await assertFolderOwned(userId, folderId, tx);
     if (clientId) {
       const existing = await tx.idea.findUnique({
@@ -234,11 +233,16 @@ export async function updateIdea(
     ...(doc && contentFields(doc)),
     ...(title !== undefined && { title }),
   };
+  // The text and its files change together, under the ideas' lock, so the
+  // sweep never decides a file between the two (`releaseUnusedIdeaFiles`).
   if (Object.keys(data).length > 0) {
-    const { count } = await prisma.idea.updateMany({ where: { id, userId }, data });
-    if (count === 0) throw new IdeaNotFoundError();
+    await prisma.$transaction(async (tx) => {
+      await lockIdeas(tx, userId);
+      const { count } = await tx.idea.updateMany({ where: { id, userId }, data });
+      if (count === 0) throw new IdeaNotFoundError();
+      if (doc) await syncIdeaFiles(tx, userId, id, doc);
+    });
   }
-  if (doc) await syncIdeaFiles(prisma, userId, id, doc);
   const row = await prisma.idea.findFirst({ where: { id, userId } });
   if (!row) throw new IdeaNotFoundError();
   const listChanged =

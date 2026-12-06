@@ -12,12 +12,19 @@ import { UPLOADS_UNAVAILABLE_MESSAGE } from "@/lib/upload-picker";
 import { contentTypeForMime } from "@/lib/uploads/mime";
 import { validateUploadFile } from "@/lib/uploads/validate";
 import { cleanPastedHtml } from "@/lib/idea-editor-input";
-import { getRenderedAttributes, mergeAttributes, Node, type Editor } from "@tiptap/core";
+import {
+  Extension,
+  getRenderedAttributes,
+  mergeAttributes,
+  Node,
+  type Editor,
+} from "@tiptap/core";
 import { Audio } from "@tiptap/extension-audio";
 import { FileHandler } from "@tiptap/extension-file-handler";
 import { Image } from "@tiptap/extension-image";
 import { Youtube } from "@tiptap/extension-youtube";
 import { Fragment, Slice, type Node as PmNode } from "@tiptap/pm/model";
+import { Plugin, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { toast } from "sonner";
 
 /**
@@ -192,40 +199,75 @@ export function hasUploadingMedia(doc: PmNode): boolean {
   return found;
 }
 
-/** The position of the node uploading under `key`, else null (deleted meanwhile). */
-function findUploading(doc: PmNode, key: string): number | null {
-  let at: number | null = null;
-  doc.descendants((node, pos) => {
-    if (at !== null) return false;
-    if (node.attrs?.uploadId === key) at = pos;
-    return at === null;
+/**
+ * Where each upload landed, by its key (`null`: it failed). Kept for the
+ * page's life: the undo history holds the inserted node as it was, local
+ * `blob:` URL and key included, so a redo (after an undo, whether the
+ * upload had landed yet or not) brings that node back, and
+ * `ideaUploadsPlugin` settles it again from here.
+ */
+const uploadResults = new Map<string, IdeaFileInfo | null>();
+
+/**
+ * Settles every node in `state` whose upload has an answer: a landed file
+ * takes its node's place, a failed one removes it. Outside the undo history,
+ * so an undo past it removes the node whole. Null when there's nothing to do.
+ */
+function settleTransaction(state: EditorState): Transaction | null {
+  if (uploadResults.size === 0) return null;
+  const found: { pos: number; node: PmNode; file: IdeaFileInfo | null }[] = [];
+  state.doc.descendants((node, pos) => {
+    const key = node.attrs?.uploadId;
+    if (typeof key === "string" && uploadResults.has(key)) {
+      found.push({ pos, node, file: uploadResults.get(key) ?? null });
+    }
   });
-  return at;
+  if (found.length === 0) return null;
+  const tr = state.tr.setMeta("addToHistory", false);
+  // Last first, so a deletion never moves the positions still to come.
+  for (const { pos, node, file } of found.reverse()) {
+    if (file) {
+      const attrs: Record<string, unknown> = { ...node.attrs, src: file.url, uploadId: null };
+      if (node.type.name === IMAGE_NODE || node.type.name === VIDEO_NODE) {
+        attrs.width = file.width;
+        attrs.height = file.height;
+      }
+      tr.setNodeMarkup(pos, undefined, attrs);
+    } else {
+      tr.delete(pos, pos + node.nodeSize);
+    }
+  }
+  return tr;
+}
+
+/** Records an upload's answer and settles its node, if it's in the text. */
+function settle(editor: Editor, key: string, file: IdeaFileInfo | null) {
+  uploadResults.set(key, file);
+  if (editor.isDestroyed) return;
+  const tr = settleTransaction(editor.state);
+  if (tr) editor.view.dispatch(tr);
 }
 
 /**
- * The landed file takes its node's place (a failed one removes it), outside
- * the undo history: an undo past it removes the node whole.
+ * Settles a node an upload already answered for whenever a change brings
+ * it back (a redo), so it never stays on its revoked local copy.
  */
-function settle(editor: Editor, key: string, file: IdeaFileInfo | null) {
-  if (editor.isDestroyed) return;
-  const pos = findUploading(editor.state.doc, key);
-  if (pos === null) return;
-  const node = editor.state.doc.nodeAt(pos);
-  if (!node) return;
-  const tr = editor.state.tr.setMeta("addToHistory", false);
-  if (file) {
-    const attrs: Record<string, unknown> = { ...node.attrs, src: file.url, uploadId: null };
-    if (node.type.name === IMAGE_NODE || node.type.name === VIDEO_NODE) {
-      attrs.width = file.width;
-      attrs.height = file.height;
-    }
-    tr.setNodeMarkup(pos, undefined, attrs);
-  } else {
-    tr.delete(pos, pos + node.nodeSize);
-  }
-  editor.view.dispatch(tr);
+export function ideaUploadsPlugin(): Plugin {
+  return new Plugin({
+    appendTransaction(transactions, _old, state) {
+      if (!transactions.some((tr) => tr.docChanged)) return null;
+      return settleTransaction(state);
+    },
+  });
 }
+
+/** `ideaUploadsPlugin` as an editor extension. */
+export const IdeaUploads = Extension.create({
+  name: "ideaUploads",
+  addProseMirrorPlugins() {
+    return [ideaUploadsPlugin()];
+  },
+});
 
 let nextKey = 0;
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSchema, type Editor } from "@tiptap/core";
-import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { history, redo, undo } from "@tiptap/pm/history";
+import { EditorState, TextSelection, type Plugin, type Transaction } from "@tiptap/pm/state";
 import type { IdeaFileInfo } from "@/lib/ideas-shared";
 
 const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
@@ -15,6 +16,7 @@ import { ideaExtensions } from "@/components/ideas/idea-extensions";
 import {
   hasUploadingMedia,
   htmlHasText,
+  ideaUploadsPlugin,
   imageBoxStyle,
   insertIdeaFiles,
   mediaSize,
@@ -27,12 +29,12 @@ const schema = getSchema(
 );
 const ctx = { userId: "u1", uploadsEnabled: true };
 
-function fakeEditor(text = "abc") {
+function fakeEditor(text = "abc", plugins: Plugin[] = []) {
   const doc = schema.nodeFromJSON({
     type: "doc",
     content: [{ type: "paragraph", content: [{ type: "text", text }] }],
   });
-  let state = EditorState.create({ schema, doc });
+  let state = EditorState.create({ schema, doc, plugins });
   state = state.apply(state.tr.setSelection(TextSelection.atEnd(state.doc)));
   const listeners = new Map<string, () => void>();
   return {
@@ -81,6 +83,64 @@ describe("insertIdeaFiles", () => {
     expect(image.attrs).toMatchObject({ src: `${B}/a.png`, alt: "a.png", width: 4, height: 3, uploadId: null });
     expect(hasUploadingMedia(editor.state.doc)).toBe(false);
     expect(uploadMock.uploadIdeaFile.mock.calls[0][2].userId).toBe("u1");
+  });
+
+  it("a file undone while it uploads and redone afterwards points at its stored file", async () => {
+    let finish!: (info: IdeaFileInfo) => void;
+    uploadMock.uploadIdeaFile.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const editor = fakeEditor("abc", [history(), ideaUploadsPlugin()]);
+    const run = (command: typeof undo) =>
+      command(editor.state, (tr) => editor.view.dispatch(tr));
+    insertIdeaFiles(editor, [file("a.png", "image/png")], ctx);
+    expect(run(undo)).toBe(true);
+    expect(types(editor)).toEqual(["paragraph"]);
+
+    finish({ url: `${B}/a.png`, mimeType: "image/png", width: 4, height: 3, duration: null });
+    await flush();
+    expect(run(redo)).toBe(true);
+
+    expect(editor.state.doc.toJSON().content[1].attrs).toMatchObject({
+      src: `${B}/a.png`,
+      uploadId: null,
+      width: 4,
+      height: 3,
+    });
+    expect(hasUploadingMedia(editor.state.doc)).toBe(false);
+  });
+
+  it("a landed file undone and redone keeps its stored file", async () => {
+    uploadMock.uploadIdeaFile.mockResolvedValueOnce({
+      url: `${B}/a.png`, mimeType: "image/png", width: 4, height: 3, duration: null,
+    });
+    const editor = fakeEditor("abc", [history(), ideaUploadsPlugin()]);
+    const run = (command: typeof undo) =>
+      command(editor.state, (tr) => editor.view.dispatch(tr));
+    insertIdeaFiles(editor, [file("a.png", "image/png")], ctx);
+    await flush();
+    run(undo);
+    run(redo);
+    expect(editor.state.doc.toJSON().content[1].attrs).toMatchObject({
+      src: `${B}/a.png`,
+      uploadId: null,
+    });
+  });
+
+  it("a failed file undone and redone goes away again", async () => {
+    let fail!: (error: Error) => void;
+    uploadMock.uploadIdeaFile.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = reject)),
+    );
+    const editor = fakeEditor("abc", [history(), ideaUploadsPlugin()]);
+    const run = (command: typeof undo) =>
+      command(editor.state, (tr) => editor.view.dispatch(tr));
+    insertIdeaFiles(editor, [file("a.png", "image/png")], ctx);
+    run(undo);
+    fail(new Error("Your storage is full"));
+    await flush();
+    run(redo);
+    expect(types(editor)).toEqual(["paragraph"]);
   });
 
   it("removes a failed file's block and toasts why", async () => {
