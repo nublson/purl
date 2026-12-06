@@ -44,6 +44,12 @@ export function useIdeaAutosave({
   const [status, setStatus] = useState<AutosaveStatus>("idle");
   const ownerId = useCurrentUser().user?.id ?? "";
   const saverRef = useRef<IdeaSaver | null>(null);
+  // An edit made before the saver exists (a child's mount effect runs
+  // first: the title taking what was typed into the held keyboard field),
+  // replayed by each saver created until the next edit. Not dropped on
+  // replay: StrictMode disposes the first saver at once, and a new idea's
+  // repeated create is the same idea (`clientId`).
+  const early = useRef<IdeaEdit | null>(null);
   const onCreatedRef = useRef(onCreated);
   const initial = useRef({ ideaId, clientId, folderId, initialUpdatedAt, ownerId });
 
@@ -71,6 +77,7 @@ export function useIdeaAutosave({
       storage: localStorage,
     });
     saverRef.current = saver;
+    if (early.current) saver.schedule(early.current);
     const onVisibility = () => {
       if (document.visibilityState === "hidden") saver.flushOnHide();
     };
@@ -90,7 +97,10 @@ export function useIdeaAutosave({
   }, []);
 
   const schedule = useCallback((edit: IdeaEdit) => {
-    saverRef.current?.schedule(edit);
+    if (saverRef.current) {
+      early.current = null;
+      saverRef.current.schedule(edit);
+    } else early.current = edit;
   }, []);
   const flush = useCallback(async () => {
     await saverRef.current?.flush();

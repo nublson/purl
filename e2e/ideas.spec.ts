@@ -466,6 +466,22 @@ test.describe("Starting a new idea on a phone", () => {
       await page.evaluate(() => (window as unknown as { __held?: boolean }).__held),
     ).toBe(true);
   });
+
+  test("a title typed before the page opened is saved with no further edit", async ({
+    page,
+  }) => {
+    await page.goto("/home");
+    await waitForHydration(page, '[data-cy="new-idea-button"]');
+    await page.locator('[data-cy="new-idea-button"]').tap();
+    await page.keyboard.type("Typed early");
+    await expect(titleField(page)).toHaveValue("Typed early");
+    // Nothing typed since: the hand-off alone creates the idea.
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+    await page.goto("/home");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText("Typed early");
+  });
 });
 
 /** Dispatches a paste of `html` (with `text` as its plain version) on the editor. */
