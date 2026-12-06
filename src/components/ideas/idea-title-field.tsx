@@ -1,5 +1,6 @@
 "use client";
 
+import { pasteIntoTitle } from "@/lib/ideas-shared";
 import { takeHeldKeyboard } from "@/lib/keyboard-handoff";
 import { MAX_IDEA_TITLE_LENGTH } from "@/lib/limits";
 import { cn } from "@/lib/utils";
@@ -75,10 +76,12 @@ export const IdeaTitleField = forwardRef<HTMLTextAreaElement, IdeaTitleFieldProp
           if (!text) return;
           event.preventDefault();
           const el = event.currentTarget;
-          const next = oneLine(
-            el.value.slice(0, el.selectionStart) + oneLine(text) + el.value.slice(el.selectionEnd),
+          const { value: next, caret } = pasteIntoTitle(
+            el.value,
+            el.selectionStart,
+            el.selectionEnd,
+            text,
           );
-          const caret = Math.min(el.selectionStart + oneLine(text).length, next.length);
           onChange(next);
           requestAnimationFrame(() => el.setSelectionRange(caret, caret));
         }}

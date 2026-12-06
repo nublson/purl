@@ -1,5 +1,5 @@
 import type { ContentType } from "@/generated/prisma/enums";
-import { MAX_IDEA_SNIPPET_LENGTH } from "@/lib/limits";
+import { MAX_IDEA_SNIPPET_LENGTH, MAX_IDEA_TITLE_LENGTH } from "@/lib/limits";
 
 export type IdeaMark = { type: string; attrs?: Record<string, unknown> };
 
@@ -216,6 +216,26 @@ function cut(s: string, max: number): string {
  */
 export function normalizeIdeaTitle(value: string): string | null {
   return collapse(value) || null;
+}
+
+/**
+ * A paste into the title field: its line breaks become spaces and it takes
+ * the selection `start`..`end`, cut to the room the rest leaves under
+ * `MAX_IDEA_TITLE_LENGTH`, so the text around it is never cut. `caret` is
+ * just after what went in.
+ */
+export function pasteIntoTitle(
+  value: string,
+  start: number,
+  end: number,
+  text: string,
+): { value: string; caret: number } {
+  const room = Math.max(0, MAX_IDEA_TITLE_LENGTH - (value.length - (end - start)));
+  const inserted = text.replace(/\s*[\r\n]+\s*/g, " ").slice(0, room);
+  return {
+    value: value.slice(0, start) + inserted + value.slice(end),
+    caret: start + inserted.length,
+  };
 }
 
 /** The body's text from its first line, on one line, cut for a preview. */

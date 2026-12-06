@@ -5,6 +5,7 @@ import {
   ideaSnippetFromText,
   ideaCover,
   normalizeIdeaTitle,
+  pasteIntoTitle,
   isEmptyIdea,
   parseIdeaDoc,
   ideaContentBytes,
@@ -230,6 +231,33 @@ describe("media blocks", () => {
     expect(parseIdeaDoc(saved)).not.toBeNull();
     expect(isEmptyIdea(saved)).toBe(false);
     expect(isEmptyIdea(ideaDocForSave(media("image", { src: "blob:x", uploadId: "k" })))).toBe(true);
+  });
+});
+
+describe("pasteIntoTitle", () => {
+  it("puts the paste at the caret on one line, the caret after it", () => {
+    expect(pasteIntoTitle("Hello world", 6, 6, "big\nwide ")).toEqual({
+      value: "Hello big wide world",
+      caret: 15,
+    });
+  });
+  it("replaces the selection", () => {
+    expect(pasteIntoTitle("Hello world", 6, 11, "there")).toEqual({
+      value: "Hello there",
+      caret: 11,
+    });
+  });
+  it("cuts only the paste to the room left, never the text around it", () => {
+    const before = "a".repeat(50);
+    const after = "z".repeat(60);
+    const out = pasteIntoTitle(before + after, 50, 50, "x".repeat(100));
+    expect(out.value).toBe(before + "x".repeat(10) + after);
+    expect(out.value).toHaveLength(120);
+    expect(out.caret).toBe(60);
+  });
+  it("adds nothing when the title is already full", () => {
+    const full = "a".repeat(120);
+    expect(pasteIntoTitle(full, 120, 120, "more")).toEqual({ value: full, caret: 120 });
   });
 });
 
