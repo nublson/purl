@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
 import { chooseView, expect, test, waitForHydration } from "./fixtures";
 
 // Home's list is a feed: links by when they were saved, ideas by when they
@@ -341,8 +343,9 @@ test.describe("Ideas in the feed, on a phone", () => {
       reading,
     );
 
+    // Typed into the text, not the title: the row reads "New idea".
     await page.goto("/folders/reading");
-    await expect(page.locator('[data-cy="idea-row"]')).toContainText("Started in Reading");
+    await expect(page.locator('[data-cy="idea-row"]')).toContainText("New idea");
   });
 
   test("a ?folder= that isn't one of yours starts the idea unfiled", async ({ page }) => {
@@ -356,5 +359,79 @@ test.describe("Ideas in the feed, on a phone", () => {
     const id = new URL(page.url()).pathname.split("/").pop()!;
     const res = await page.request.get(`/api/ideas/${id}`);
     expect(((await res.json()) as { idea: { folderId: string | null } }).idea.folderId).toBeNull();
+  });
+});
+
+const PIXEL = fs.readFileSync(path.join(__dirname, "fixtures", "uploads", "pixel.png"));
+const COVER = "https://example.test/cover.png";
+
+/** Serves the cover image (or a 404 with `broken`). */
+async function serveCover(page: Page, { broken = false } = {}) {
+  await page.route(COVER, (route) =>
+    broken
+      ? route.fulfill({ status: 404 })
+      : route.fulfill({ status: 200, contentType: "image/png", body: PIXEL }),
+  );
+}
+
+test.describe("Idea covers", () => {
+  test("an image-first idea shows its image as the card cover", async ({ page, seed }) => {
+    await serveCover(page);
+    await seed.idea({ text: "Caption", title: "Holiday", cover: { url: COVER, width: 800, height: 600 } });
+    await openHome(page);
+    await chooseView(page, "Grid");
+    const card = page.locator('[data-cy="idea-card"]');
+    const cover = card.locator("img[data-idea-cover]");
+    await expect(cover).toHaveAttribute("src", COVER);
+    await expect(cover).toBeVisible();
+    const ratio = await card
+      .locator("[data-idea-cover-box]")
+      .evaluate((el) => getComputedStyle(el).aspectRatio);
+    expect(ratio).toBe("800 / 600");
+    await expect(card).toContainText("Holiday");
+    await expect(card.locator("[data-idea-preview]")).toHaveCount(0);
+  });
+
+  test("a text idea's card shows its text, then its title", async ({ page, seed }) => {
+    await seed.idea({ text: "The body of the note", title: "Groceries" });
+    await openHome(page);
+    await chooseView(page, "Grid");
+    const card = page.locator('[data-cy="idea-card"]');
+    const preview = card.locator("[data-idea-preview]");
+    await expect(preview).toHaveText("The body of the note");
+    const previewFirst = await card.evaluate((el) => {
+      const p = el.querySelector("[data-idea-preview]");
+      const title = [...el.querySelectorAll("span")].find((s) => s.textContent === "Groceries");
+      return !!p && !!title && !!(p.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(previewFirst).toBe(true);
+  });
+
+  test("a broken cover falls back to the text preview", async ({ page, seed }) => {
+    await serveCover(page, { broken: true });
+    await seed.idea({ text: "Still readable", title: "Lost photo", cover: { url: COVER } });
+    await openHome(page);
+    await chooseView(page, "Grid");
+    const card = page.locator('[data-cy="idea-card"]');
+    await expect(card.locator("[data-idea-preview]")).toHaveText("Still readable");
+    await expect(card.locator("img[data-idea-cover]")).toHaveCount(0);
+  });
+
+  test("an untitled idea reads New idea", async ({ page, seed }) => {
+    await seed.idea({ text: "Only a body", title: null });
+    await openHome(page);
+    await expect(rows(page).first()).toContainText("New idea");
+    await chooseView(page, "Grid");
+    await expect(page.locator('[data-cy="idea-card"]')).toContainText("New idea");
+  });
+
+  test("a row shows the cover in the icon slot", async ({ page, seed }) => {
+    await serveCover(page);
+    await seed.idea({ text: "Caption", title: "Holiday", cover: { url: COVER, width: 800, height: 600 } });
+    await openHome(page);
+    const row = rows(page).first();
+    const icon = row.locator(`img[src="${COVER}"]`);
+    await expect(icon).toBeVisible();
+    expect(await icon.evaluate((el) => getComputedStyle(el).objectFit)).toBe("cover");
   });
 });

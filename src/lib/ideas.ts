@@ -8,9 +8,10 @@ import {
   ideaPlainText,
   ideaSnippet,
   ideaSnippetFromText,
-  ideaTitle,
+  ideaCover,
   isEmptyIdea,
   parseIdeaDoc,
+  type IdeaCover,
   type IdeaDetail,
   type IdeaDoc,
   type IdeaSummary,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/ideas-shared";
 import { jsonEqual } from "@/lib/idea-draft";
 import { lockIdeas, syncIdeaFiles } from "@/lib/idea-files";
-import { MAX_IDEA_CONTENT_BYTES, MAX_IDEAS } from "@/lib/limits";
+import { MAX_IDEA_CONTENT_BYTES, MAX_IDEA_TITLE_LENGTH, MAX_IDEAS } from "@/lib/limits";
 import {
   mapRowToLink,
   MAX_LINK_SEARCH_QUERY_LENGTH,
@@ -31,7 +32,7 @@ import type { Link } from "@/utils/links";
 export class IdeaContentError extends Error {
   readonly name = "IdeaContentError";
   constructor(
-    readonly code: "INVALID_CONTENT" | "TOO_LARGE" | "EMPTY_IDEA",
+    readonly code: "INVALID_CONTENT" | "TOO_LARGE" | "EMPTY_IDEA" | "INVALID_TITLE",
     message: string,
   ) {
     super(message);
@@ -55,10 +56,58 @@ type IdeaRow = {
   title: string | null;
   text: string;
   content: unknown;
+  coverUrl?: string | null;
+  coverWidth?: number | null;
+  coverHeight?: number | null;
   folderId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
+
+/** The cover as the row stores it (`coverFields` writes it). */
+function rowCover(row: {
+  coverUrl?: string | null;
+  coverWidth?: number | null;
+  coverHeight?: number | null;
+}): IdeaCover | null {
+  return row.coverUrl
+    ? { url: row.coverUrl, width: row.coverWidth ?? null, height: row.coverHeight ?? null }
+    : null;
+}
+
+/** The cover columns for a document: its first image, sizes as whole pixels. */
+function coverFields(doc: IdeaDoc) {
+  const cover = ideaCover(doc);
+  const px = (n: number | null) => (n === null ? null : Math.max(1, Math.round(n)));
+  return {
+    coverUrl: cover?.url ?? null,
+    coverWidth: px(cover?.width ?? null),
+    coverHeight: px(cover?.height ?? null),
+  };
+}
+
+/** The idea's text as stored: its plain text, its cover and the document. */
+function contentFields(doc: IdeaDoc) {
+  return {
+    text: ideaPlainText(doc),
+    content: doc as unknown as Prisma.InputJsonValue,
+    ...coverFields(doc),
+  };
+}
+
+/**
+ * A title as the routes already normalized it (`normalizeIdeaTitle`); one
+ * over `MAX_IDEA_TITLE_LENGTH` is refused here too, whoever calls.
+ */
+function checkTitle(title: string | null): string | null {
+  if (title !== null && title.length > MAX_IDEA_TITLE_LENGTH) {
+    throw new IdeaContentError(
+      "INVALID_TITLE",
+      `Titles can be up to ${MAX_IDEA_TITLE_LENGTH} characters.`,
+    );
+  }
+  return title;
+}
 
 function toSummary(row: IdeaRow): IdeaSummary {
   const doc = parseIdeaDoc(row.content);
@@ -66,6 +115,7 @@ function toSummary(row: IdeaRow): IdeaSummary {
     id: row.id,
     title: row.title,
     snippet: doc ? ideaSnippet(doc) : "",
+    cover: rowCover(row),
     updatedAt: row.updatedAt.getTime(),
   };
 }
@@ -122,16 +172,17 @@ export async function getIdea(
  */
 export async function createIdea(
   userId: string,
-  content: unknown,
+  edit: { content: unknown; title: string | null },
   clientId: string | null = null,
   folderId: string | null = null,
 ): Promise<IdeaDetail> {
-  const doc = validate(content, false);
-  const fields = {
-    title: ideaTitle(doc),
-    text: ideaPlainText(doc),
-    content: doc as unknown as Prisma.InputJsonValue,
-  };
+  const title = checkTitle(edit.title);
+  const doc = validate(edit.content, true);
+  // A title alone is an idea; nothing at all isn't.
+  if (isEmptyIdea(doc, title)) {
+    throw new IdeaContentError("EMPTY_IDEA", "An idea can't be empty.");
+  }
+  const fields = { title, ...contentFields(doc) };
   const row = await prisma.$transaction(async (tx) => {
     await lockIdeas(tx, userId);
     if (folderId) await assertFolderOwned(userId, folderId, tx);
@@ -140,7 +191,7 @@ export async function createIdea(
         where: { userId_clientId: { userId, clientId } },
       });
       if (existing) {
-        if (jsonEqual(existing.content, doc)) return existing;
+        if (jsonEqual(existing.content, doc) && existing.title === title) return existing;
         const updated = await tx.idea.update({ where: { id: existing.id }, data: fields });
         await syncIdeaFiles(tx, userId, updated.id, doc);
         return updated;
@@ -160,40 +211,44 @@ export async function createIdea(
 }
 
 /**
- * Last write wins: no version check. An empty document is allowed (title
- * becomes null). `titleChanged` says whether the derived title moved, so the
- * route broadcasts only when the idea's row would read differently in a list.
+ * Last write wins: no version check. Only what's sent changes: `content`
+ * alone leaves the title as it is, `title` alone leaves the text (an empty
+ * document is allowed). `listChanged` says whether the idea's row would read
+ * differently in a list (its title or its cover), so the route broadcasts
+ * only then.
  */
 export async function updateIdea(
   userId: string,
   id: string,
-  content: unknown,
-): Promise<{ idea: IdeaDetail; titleChanged: boolean }> {
-  const doc = validate(content, true);
-  const title = ideaTitle(doc);
+  patch: { content?: unknown; title?: string | null },
+): Promise<{ idea: IdeaDetail; listChanged: boolean }> {
+  const title = patch.title === undefined ? undefined : checkTitle(patch.title);
+  const doc = patch.content === undefined ? undefined : validate(patch.content, true);
   const before = await prisma.idea.findFirst({
     where: { id, userId },
-    select: { title: true },
+    select: { title: true, coverUrl: true },
   });
   if (!before) throw new IdeaNotFoundError();
+  const data = {
+    ...(doc && contentFields(doc)),
+    ...(title !== undefined && { title }),
+  };
   // The text and its files change together, under the ideas' lock, so the
   // sweep never decides a file between the two (`releaseUnusedIdeaFiles`).
-  await prisma.$transaction(async (tx) => {
-    await lockIdeas(tx, userId);
-    const { count } = await tx.idea.updateMany({
-      where: { id, userId },
-      data: {
-        title,
-        text: ideaPlainText(doc),
-        content: doc as unknown as Prisma.InputJsonValue,
-      },
+  if (Object.keys(data).length > 0) {
+    await prisma.$transaction(async (tx) => {
+      await lockIdeas(tx, userId);
+      const { count } = await tx.idea.updateMany({ where: { id, userId }, data });
+      if (count === 0) throw new IdeaNotFoundError();
+      if (doc) await syncIdeaFiles(tx, userId, id, doc);
     });
-    if (count === 0) throw new IdeaNotFoundError();
-    await syncIdeaFiles(tx, userId, id, doc);
-  });
+  }
   const row = await prisma.idea.findFirst({ where: { id, userId } });
   if (!row) throw new IdeaNotFoundError();
-  return { idea: toDetail(row as IdeaRow), titleChanged: before.title !== title };
+  const listChanged =
+    (title !== undefined && before.title !== title) ||
+    (doc !== undefined && before.coverUrl !== data.coverUrl);
+  return { idea: toDetail(row as IdeaRow), listChanged };
 }
 
 export async function deleteIdea(userId: string, id: string): Promise<void> {
@@ -326,7 +381,15 @@ export async function findIdeas(
     where: { userId },
     orderBy: { updatedAt: "desc" },
     take: MAX_IDEAS,
-    select: { id: true, title: true, text: true, updatedAt: true },
+    select: {
+      id: true,
+      title: true,
+      text: true,
+      coverUrl: true,
+      coverWidth: true,
+      coverHeight: true,
+      updatedAt: true,
+    },
   });
   for (const row of rows) {
     const title = (row.title ?? "").toLowerCase();
@@ -341,6 +404,7 @@ export async function findIdeas(
           id: row.id,
           title: row.title,
           snippet: ideaSnippetFromText(row.text),
+          cover: rowCover(row),
           updatedAt: row.updatedAt.getTime(),
         },
         score,
@@ -406,12 +470,23 @@ export async function listIdeasPage(
     },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     take: limit,
-    select: { id: true, title: true, text: true, folderId: true, updatedAt: true },
+    // Never `content` (up to 256 KB each): the cover has its own columns.
+    select: {
+      id: true,
+      title: true,
+      text: true,
+      coverUrl: true,
+      coverWidth: true,
+      coverHeight: true,
+      folderId: true,
+      updatedAt: true,
+    },
   });
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
     snippet: ideaSnippetFromText(row.text),
+    cover: rowCover(row),
     folderId: row.folderId,
     updatedAt: row.updatedAt,
   }));

@@ -108,12 +108,17 @@ model Idea {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// First line of the idea; null when it is empty (shown as "Untitled idea").
+  /// The title the user typed; null when empty (shown as "New idea").
   title     String?
   /// Plain text of the document, for search and the snippet.
   text      String   @default("")
   /// Tiptap document JSON.
   content   Json
+  /// The card's cover: the document's first block when it's an image (its
+  /// src and stored size), written on every save; null otherwise.
+  coverUrl    String?
+  coverWidth  Int?
+  coverHeight Int?
   /// Nonce the client sends with a new idea's POST: a retried or repeated
   /// create of the same draft returns the idea it already made.
   clientId  String?

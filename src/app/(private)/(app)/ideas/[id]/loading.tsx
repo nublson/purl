@@ -14,7 +14,7 @@ import { IdeaSkeleton } from "@/components/skeletons/idea";
 export default function IdeaLoading() {
   return (
     <div className="wrapper-private flex flex-1 flex-col pt-24 pb-36">
-      <IdeaSkeleton preload />
+      <IdeaSkeleton preload title />
     </div>
   );
 }

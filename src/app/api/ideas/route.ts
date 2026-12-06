@@ -4,6 +4,7 @@ import {
   mapIdeaError,
   parseIdeaClientId,
   parseIdeaFolderId,
+  parseIdeaTitle,
   readIdeaContent,
   requireIdeasUser,
 } from "@/lib/ideas-route";
@@ -29,10 +30,17 @@ export async function POST(request: NextRequest) {
 
   const folderId = parseIdeaFolderId(parsed.folderId);
   if (folderId instanceof NextResponse) return folderId;
+  const title = parseIdeaTitle(parsed.title, "title" in parsed);
+  if (title instanceof NextResponse) return title;
 
   try {
     // A repeated clientId answers the idea it already made, in the same shape.
-    const idea = await createIdea(userId, parsed.content, clientId, folderId ?? null);
+    const idea = await createIdea(
+      userId,
+      { content: parsed.content, title: title ?? null },
+      clientId,
+      folderId ?? null,
+    );
     broadcastLinksChanged(
       userId,
       parseLinksOrigin(request.headers.get(LINKS_ORIGIN_HEADER)),

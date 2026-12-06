@@ -8,6 +8,7 @@ import {
   jsonEqual,
   newIdeaClientId,
   pickInitialContent,
+  type IdeaDraft,
   readDraft,
   shouldAdoptServer,
   writeDraft,
@@ -31,58 +32,87 @@ function stubStorage() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("pickInitialContent", () => {
+  const server = (text: string, updatedAt: number, title: string | null = "T") => ({
+    content: doc(text),
+    title,
+    updatedAt,
+  });
+  const draft = (over: Partial<IdeaDraft> = {}): IdeaDraft => ({
+    content: doc("d"),
+    title: "D",
+    editedAt: 1,
+    baseUpdatedAt: 100,
+    inFlight: null,
+    ...over,
+  });
   it("uses the server copy when there is no draft", () => {
-    expect(pickInitialContent({ content: doc("s"), updatedAt: 10 }, null)).toEqual({
-      content: doc("s"),
+    expect(pickInitialContent(server("s", 10), null)).toEqual({
+      edit: { content: doc("s"), title: "T" },
       fromDraft: false,
     });
   });
   it("uses the draft for a new idea (no server copy)", () => {
-    expect(pickInitialContent(null, { content: doc("d"), editedAt: 5, baseUpdatedAt: null, inFlight: null })).toEqual({
-      content: doc("d"),
+    expect(pickInitialContent(null, draft({ baseUpdatedAt: null }))).toEqual({
+      edit: { content: doc("d"), title: "D" },
       fromDraft: true,
     });
   });
   it("prefers a same-base draft even when its editedAt is older than the server's updatedAt", () => {
-    const r = pickInitialContent(
-      { content: doc("s"), updatedAt: 1000 },
-      { content: doc("d"), editedAt: 500, baseUpdatedAt: 1000, inFlight: null },
-    );
-    expect(r).toEqual({ content: doc("d"), fromDraft: true });
+    const r = pickInitialContent(server("s", 1000), draft({ editedAt: 500, baseUpdatedAt: 1000 }));
+    expect(r).toEqual({ edit: { content: doc("d"), title: "D" }, fromDraft: true });
   });
   it("ignores a draft when the server moved past its base", () => {
-    const r = pickInitialContent(
-      { content: doc("s"), updatedAt: 1001 },
-      { content: doc("d"), editedAt: 9999, baseUpdatedAt: 1000, inFlight: null },
-    );
-    expect(r).toEqual({ content: doc("s"), fromDraft: false });
+    const r = pickInitialContent(server("s", 1001), draft({ editedAt: 9999, baseUpdatedAt: 1000 }));
+    expect(r).toEqual({ edit: { content: doc("s"), title: "T" }, fromDraft: false });
   });
   it("keeps the draft when the server moved only by this device's own in-flight write", () => {
     const r = pickInitialContent(
-      { content: doc("A"), updatedAt: 200 },
-      { content: doc("B"), editedAt: 1, baseUpdatedAt: 100, inFlight: doc("A") },
+      server("A", 200, "T"),
+      draft({ content: doc("B"), inFlight: { content: doc("A"), title: "T" } }),
     );
-    expect(r).toEqual({ content: doc("B"), fromDraft: true });
+    expect(r).toEqual({ edit: { content: doc("B"), title: "D" }, fromDraft: true });
+  });
+  it("ignores the draft when the server moved with a different title", () => {
+    const r = pickInitialContent(
+      server("A", 200, "Other"),
+      draft({ content: doc("B"), inFlight: { content: doc("A"), title: "T" } }),
+    );
+    expect(r.fromDraft).toBe(false);
   });
   it("ignores the draft when the server moved with different content", () => {
     const r = pickInitialContent(
-      { content: doc("other"), updatedAt: 200 },
-      { content: doc("B"), editedAt: 1, baseUpdatedAt: 100, inFlight: doc("A") },
+      server("other", 200),
+      draft({ content: doc("B"), inFlight: { content: doc("A"), title: "T" } }),
     );
-    expect(r).toEqual({ content: doc("other"), fromDraft: false });
+    expect(r).toEqual({ edit: { content: doc("other"), title: "T" }, fromDraft: false });
   });
   it("ignores a never-saved draft against an existing server copy", () => {
-    const r = pickInitialContent(
-      { content: doc("s"), updatedAt: 10 },
-      { content: doc("d"), editedAt: 99, baseUpdatedAt: null, inFlight: null },
-    );
-    expect(r).toEqual({ content: doc("s"), fromDraft: false });
+    const r = pickInitialContent(server("s", 10), draft({ baseUpdatedAt: null, editedAt: 99 }));
+    expect(r).toEqual({ edit: { content: doc("s"), title: "T" }, fromDraft: false });
+  });
+  it("a draft written before titles keeps its text and takes the server's title", () => {
+    const r = pickInitialContent(server("s", 100, "Trip"), draft({ title: undefined }));
+    expect(r).toEqual({ edit: { content: doc("d"), title: "Trip" }, fromDraft: true });
   });
   it("falls back to an empty doc with neither", () => {
     expect(pickInitialContent(null, null)).toEqual({
-      content: { type: "doc", content: [] },
+      edit: { content: { type: "doc", content: [] }, title: null },
       fromDraft: false,
     });
+  });
+});
+
+describe("readDraft keeps a draft written before titles", () => {
+  it("reads no title and a bare in-flight document as the in-flight text", () => {
+    const map = stubStorage();
+    map.set(
+      "k",
+      JSON.stringify({ content: doc("x"), editedAt: 1, baseUpdatedAt: 5, inFlight: doc("y") }),
+    );
+    const d = readDraft("k");
+    expect(d?.title).toBeUndefined();
+    expect(d?.content).toEqual(doc("x"));
+    expect(d?.inFlight).toEqual({ content: doc("y") });
   });
 });
 

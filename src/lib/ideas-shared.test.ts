@@ -3,7 +3,9 @@ import {
   ideaMentions,
   ideaSnippet,
   ideaSnippetFromText,
-  ideaTitle,
+  ideaCover,
+  normalizeIdeaTitle,
+  pasteIntoTitle,
   isEmptyIdea,
   parseIdeaDoc,
   ideaContentBytes,
@@ -82,34 +84,17 @@ describe("parseIdeaDoc", () => {
 });
 
 describe("text helpers", () => {
-  it("titles with mention labels", () => {
-    const d = doc(p(t("Let's look at "), mention({ label: "Design engineering" })));
-    expect(ideaTitle(d)).toBe("Let's look at Design engineering");
-  });
-  it("hardBreak ends the title line", () => {
+  it("hardBreak splits lines in the snippet", () => {
     const d = doc(p(t("Line one"), { type: "hardBreak" }, t("Line two")));
-    expect(ideaTitle(d)).toBe("Line one");
-    expect(ideaSnippet(d)).toBe("Line two");
+    expect(ideaSnippet(d)).toBe("Line one Line two");
   });
-  it("title from a task item", () => {
-    const d = doc({
-      type: "taskList",
-      content: [{ type: "taskItem", attrs: { checked: false }, content: [p(t("Buy pearls"))] }],
-    });
-    expect(ideaTitle(d)).toBe("Buy pearls");
+  it("the snippet starts at the body's first line", () => {
+    const d = doc(p(), p(t("First")), p(t("second  line")), p(t("third")));
+    expect(ideaSnippet(d)).toBe("First second line third");
+    expect(ideaPlainText(d)).toBe("\nFirst\nsecond  line\nthird");
   });
-  it("title null when empty", () => {
-    expect(ideaTitle(doc(p()))).toBeNull();
-  });
-  it("cuts long titles", () => {
-    const title = ideaTitle(doc(p(t("a".repeat(200)))));
-    expect(title).toHaveLength(120);
-    expect(title!.endsWith("…")).toBe(true);
-  });
-  it("snippet skips title line", () => {
-    const d = doc(p(t("Title")), p(t("second  line")), p(t("third")));
-    expect(ideaSnippet(d)).toBe("second line third");
-    expect(ideaPlainText(d)).toBe("Title\nsecond  line\nthird");
+  it("snippet empty for an empty idea", () => {
+    expect(ideaSnippet(doc(p()))).toBe("");
   });
   it("ideaSnippetFromText matches ideaSnippet over the stored plain text", () => {
     const docs = [
@@ -246,5 +231,88 @@ describe("media blocks", () => {
     expect(parseIdeaDoc(saved)).not.toBeNull();
     expect(isEmptyIdea(saved)).toBe(false);
     expect(isEmptyIdea(ideaDocForSave(media("image", { src: "blob:x", uploadId: "k" })))).toBe(true);
+  });
+});
+
+describe("pasteIntoTitle", () => {
+  it("puts the paste at the caret on one line, the caret after it", () => {
+    expect(pasteIntoTitle("Hello world", 6, 6, "big\nwide ")).toEqual({
+      value: "Hello big wide world",
+      caret: 15,
+    });
+  });
+  it("replaces the selection", () => {
+    expect(pasteIntoTitle("Hello world", 6, 11, "there")).toEqual({
+      value: "Hello there",
+      caret: 11,
+    });
+  });
+  it("cuts only the paste to the room left, never the text around it", () => {
+    const before = "a".repeat(50);
+    const after = "z".repeat(60);
+    const out = pasteIntoTitle(before + after, 50, 50, "x".repeat(100));
+    expect(out.value).toBe(before + "x".repeat(10) + after);
+    expect(out.value).toHaveLength(120);
+    expect(out.caret).toBe(60);
+  });
+  it("adds nothing when the title is already full", () => {
+    const full = "a".repeat(120);
+    expect(pasteIntoTitle(full, 120, 120, "more")).toEqual({ value: full, caret: 120 });
+  });
+});
+
+describe("normalizeIdeaTitle", () => {
+  it("trims and collapses whitespace", () => {
+    expect(normalizeIdeaTitle("  Big \n idea  ")).toBe("Big idea");
+  });
+  it("is null for only spaces", () => {
+    expect(normalizeIdeaTitle("   ")).toBeNull();
+    expect(normalizeIdeaTitle("")).toBeNull();
+  });
+});
+
+describe("isEmptyIdea with a title", () => {
+  it("a title alone makes an idea non-empty", () => {
+    expect(isEmptyIdea(doc(p()), "Hi")).toBe(false);
+  });
+  it("no title and no text is empty", () => {
+    expect(isEmptyIdea(doc(p()), null)).toBe(true);
+    expect(isEmptyIdea(doc(p()))).toBe(true);
+  });
+});
+
+describe("ideaCover", () => {
+  const img = (attrs: Record<string, unknown>) => ({ type: "image", attrs });
+  it("takes the first image after empty paragraphs", () => {
+    expect(
+      ideaCover(doc(p(), img({ src: "https://x.test/a.png", width: 800, height: "600" }), p(t("x")))),
+    ).toEqual({ url: "https://x.test/a.png", width: 800, height: 600 });
+  });
+  it("treats a size too large to store as unknown", () => {
+    expect(
+      ideaCover(doc(img({ src: "https://x.test/a.png", width: 3_000_000_000, height: 600 }))),
+    ).toEqual({ url: "https://x.test/a.png", width: null, height: 600 });
+    expect(
+      ideaCover(doc(img({ src: "https://x.test/a.png", width: 2_147_483_647.4, height: 1 }))),
+    ).toMatchObject({ width: 2_147_483_647.4 });
+  });
+  it("is null when the first block isn't an image", () => {
+    expect(ideaCover(doc(p(t("Hi")), img({ src: "https://x.test/a.png" })))).toBeNull();
+    expect(ideaCover(doc({ type: "youtube", attrs: { src: "https://www.youtube.com/watch?v=abc" } }))).toBeNull();
+    expect(ideaCover(doc({ type: "video", attrs: { src: "https://x.test/v.mp4" } }))).toBeNull();
+    expect(ideaCover(doc(img({ src: "blob:https://x.test/1" })))).toBeNull();
+    expect(ideaCover(doc(p()))).toBeNull();
+  });
+  it("drops sizes that aren't positive numbers", () => {
+    expect(ideaCover(doc(img({ src: "https://x.test/a.png", width: 0, height: "abc" })))).toEqual({
+      url: "https://x.test/a.png",
+      width: null,
+      height: null,
+    });
+    expect(ideaCover(doc(img({ src: "https://x.test/a.png", width: -1, height: 5 })))).toEqual({
+      url: "https://x.test/a.png",
+      width: null,
+      height: 5,
+    });
   });
 });

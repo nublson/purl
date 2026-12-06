@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { setIdeaPageFolderId } from "@/lib/idea-page-folder";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { createIdeaSaver, type AutosaveStatus, type IdeaSaver } from "@/lib/idea-saver";
-import type { IdeaDoc } from "@/lib/ideas-shared";
+import type { IdeaEdit } from "@/lib/ideas-shared";
 
 export type { AutosaveStatus };
 
@@ -31,14 +31,14 @@ export function useIdeaAutosave({
   initialUpdatedAt,
   onCreated,
 }: Options): {
-  schedule(content: IdeaDoc): void;
+  schedule(edit: IdeaEdit): void;
   flush(): Promise<void>;
   /** Unsaved text on this device (debouncing, in flight or failed). */
   hasUnsaved(): boolean;
   /** The server `updatedAt` this device last saw. */
   baseUpdatedAt(): number | null;
   /** Take the server's newer copy as the base (refresh on return). */
-  adopt(content: IdeaDoc, updatedAt: number): void;
+  adopt(edit: IdeaEdit, updatedAt: number): void;
   status: AutosaveStatus;
 } {
   const [status, setStatus] = useState<AutosaveStatus>("idle");
@@ -89,8 +89,8 @@ export function useIdeaAutosave({
     };
   }, []);
 
-  const schedule = useCallback((content: IdeaDoc) => {
-    saverRef.current?.schedule(content);
+  const schedule = useCallback((edit: IdeaEdit) => {
+    saverRef.current?.schedule(edit);
   }, []);
   const flush = useCallback(async () => {
     await saverRef.current?.flush();
@@ -104,8 +104,8 @@ export function useIdeaAutosave({
     () => saverRef.current?.baseUpdatedAt() ?? initial.current.initialUpdatedAt,
     [],
   );
-  const adopt = useCallback((content: IdeaDoc, updatedAt: number) => {
-    saverRef.current?.adopt(content, updatedAt);
+  const adopt = useCallback((edit: IdeaEdit, updatedAt: number) => {
+    saverRef.current?.adopt(edit, updatedAt);
   }, []);
 
   return { schedule, flush, hasUnsaved, baseUpdatedAt, adopt, status };

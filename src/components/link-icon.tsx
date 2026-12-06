@@ -100,6 +100,15 @@ function Favicon({
 }
 
 /**
+ * An idea's cover in a row's icon slot: the image as a rounded square, like
+ * an image pearl's (`cover`); one that fails shows the image icon.
+ */
+export function IdeaCoverIcon({ src, size }: { src: string; size: "row" }) {
+  const { icon, box, px } = SIZES[size];
+  return <RemoteFavicon src={src} px={px} box={box} icon={icon} eager={false} cover />;
+}
+
+/**
  * A favicon (or an image pearl's preview, `cover`) from another site, which
  * can take a moment: a muted square holds its place, then it fades in
  * (150ms, opacity only) instead of popping into an empty gap. One that
