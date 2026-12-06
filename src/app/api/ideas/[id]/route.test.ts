@@ -116,6 +116,14 @@ describe("PATCH /api/ideas/[id]", () => {
     expect(await res.json()).toEqual({ error: "Invalid JSON body" });
   });
 
+  it("400 on JSON that isn't an object", async () => {
+    for (const body of ['"x"', "3", "true", "[]", "null"]) {
+      const res = await PATCH(req("PATCH", body), ctx);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Invalid JSON body" });
+    }
+  });
+
   it("200 updates", async () => {
     const idea = { id: "i1", content };
     mockUpdateIdea.mockResolvedValue({ idea, listChanged: false });

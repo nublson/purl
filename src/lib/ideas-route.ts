@@ -47,30 +47,35 @@ export function mapIdeaError(e: unknown): NextResponse | null {
   return null;
 }
 
-/** `content` from a JSON body, or a 400 response for unparsable JSON. */
+/** The fields of a JSON object body, or a 400 response for anything else. */
 export async function readIdeaContent(
   request: Request,
 ): Promise<
   | { content: unknown; title?: unknown; clientId?: unknown; folderId?: unknown }
   | NextResponse
 > {
-  let body: {
-    content?: unknown;
-    title?: unknown;
-    clientId?: unknown;
-    folderId?: unknown;
-  } | null;
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return ideaJson({ error: "Invalid JSON body" }, 400);
   }
+  // A string, number, boolean, array or null is valid JSON but no body.
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return ideaJson({ error: "Invalid JSON body" }, 400);
+  }
+  const fields = body as {
+    content?: unknown;
+    title?: unknown;
+    clientId?: unknown;
+    folderId?: unknown;
+  };
   return {
-    content: body?.content,
+    content: fields.content,
     // Kept apart from a missing key: omitted means "leave the title alone".
-    ...(body && "title" in body ? { title: body.title } : {}),
-    clientId: body?.clientId,
-    folderId: body?.folderId,
+    ...("title" in fields ? { title: fields.title } : {}),
+    clientId: fields.clientId,
+    folderId: fields.folderId,
   };
 }
 
