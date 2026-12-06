@@ -73,10 +73,25 @@ SET
       WHERE e.o > m.idx + 1
     )
   ),
-  -- One plain-text line per removed block (an empty paragraph is an empty
-  -- line, the moved block one line of text).
+  -- The plain text loses the removed blocks' lines: one per block, plus
+  -- each line break inside their text nodes (a text node can hold one).
   "text" = COALESCE(
-    array_to_string((string_to_array(i."text", E'\n'))[m.idx + 2:], E'\n'),
+    array_to_string(
+      (string_to_array(i."text", E'\n'))[
+        m.idx + 2 + (
+          SELECT COALESCE(sum(
+            length(c->>'text') - length(replace(c->>'text', E'\n', ''))
+          ), 0)::integer
+          FROM jsonb_array_elements(i."content"->'content') WITH ORDINALITY AS e(v, o),
+            jsonb_array_elements(
+              CASE WHEN jsonb_typeof(e.v->'content') = 'array'
+                THEN e.v->'content' ELSE '[]'::jsonb END
+            ) AS c
+          WHERE e.o <= m.idx + 1
+        ):
+      ],
+      E'\n'
+    ),
     ''
   )
 FROM movable m
