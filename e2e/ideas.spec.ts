@@ -591,5 +591,17 @@ test.describe("Writing an idea on a phone", () => {
     await expect(editor(page)).toBeFocused();
     await page.keyboard.type("today");
     await expect(editor(page).locator(":scope > p").last()).toHaveText("today");
+    // From idle, a format button focuses the editor and formats where the
+    // caret was.
+    await bar.getByRole("button", { name: "Hide keyboard" }).tap();
+    await expect(editor(page)).not.toBeFocused();
+    await bar.getByRole("button", { name: "Heading" }).tap();
+    await expect(editor(page)).toBeFocused();
+    await expect(editor(page).locator("h2")).toHaveText("today");
+    // And Link, from idle, opens the link field with focus in it.
+    await bar.getByRole("button", { name: "Hide keyboard" }).tap();
+    await expect(editor(page)).not.toBeFocused();
+    await bar.getByRole("button", { name: "Link" }).tap();
+    await expect(page.getByRole("textbox", { name: "Link" })).toBeFocused();
   });
 });
