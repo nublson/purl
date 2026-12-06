@@ -12,11 +12,16 @@ import { pendingChipsKey } from "@/lib/idea-pending-chips";
 import { IdeaFormatBar } from "@/components/ideas/idea-format-bar";
 import { IdeaLinkField } from "@/components/ideas/idea-link-field";
 import { IDEA_SCROLL_MARGIN } from "@/lib/idea-editor-input";
+import { isOverlayOpen } from "@/lib/keyboard";
 import { takeHeldKeyboard } from "@/lib/keyboard-handoff";
 import type { IdeaDoc, MentionLink } from "@/lib/ideas-shared";
 import { cn } from "@/lib/utils";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
+
+/** Presses that aren't the page's background: the text, and every control. */
+const PRESS_IGNORES =
+  'a, button, input, textarea, select, label, summary, [role], [contenteditable], [tabindex], [data-radix-popper-content-wrapper]';
 
 export type IdeaEditorProps = {
   /** The document to start from (the saved idea, or this device's draft). */
@@ -163,13 +168,42 @@ export default function IdeaEditor({
     selector: ({ editor }) => editor?.isFocused ?? false,
   });
 
+  // A press anywhere on the page outside the text and its controls puts the
+  // caret at the end, so the whole screen is the writing surface. Synchronous
+  // in the click, so a phone's keyboard comes up.
+  useEffect(() => {
+    if (!editor || linkOpen) return;
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      if (
+        event.defaultPrevented ||
+        editor.isDestroyed ||
+        editor.isFocused ||
+        !target ||
+        target.closest(PRESS_IGNORES) ||
+        isOverlayOpen()
+      ) {
+        return;
+      }
+      editor.commands.focus("end");
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [editor, linkOpen]);
+
   return (
     <>
       <EditorContent editor={editor} />
       <MentionPopup store={popup} />
-      {/* The link field takes focus from the editor; the bar stays meanwhile. */}
-      {editor && (focused || linkOpen) && (
-        <IdeaFormatBar editor={editor} onLink={() => setLinkOpen(true)} />
+      {/* With a pointer that hovers, the bar shows while writing (the link
+          field takes focus from the editor; the bar stays meanwhile). On
+          phones it's always there (`idle` while the editor isn't focused). */}
+      {editor && (
+        <IdeaFormatBar
+          editor={editor}
+          onLink={() => setLinkOpen(true)}
+          idle={!focused && !linkOpen}
+        />
       )}
       {editor && linkOpen && (
         <IdeaLinkField editor={editor} onClose={() => setLinkOpen(false)} />

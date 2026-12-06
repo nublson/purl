@@ -578,9 +578,18 @@ test.describe("Writing an idea on a phone", () => {
     await bar.getByRole("button", { name: "To-do" }).tap();
     await expect(editor(page).locator('ul[data-type="taskList"] li > div')).toHaveText("Buy milk");
     await expect(editor(page)).toBeFocused();
-    // Hide keyboard leaves the editor, and the bar goes with it.
+    // Hide keyboard leaves the editor; the bar stays, without that button.
     await bar.getByRole("button", { name: "Hide keyboard" }).tap();
     await expect(editor(page)).not.toBeFocused();
-    await expect(bar).toHaveCount(0);
+    await expect(bar).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Hide keyboard" })).toHaveCount(0);
+    // A tap anywhere on the page, below the text, brings the caret back, at
+    // the end (the empty line after the list).
+    const box = await editor(page).boundingBox();
+    expect(box!.y + box!.height).toBeLessThan(640);
+    await page.touchscreen.tap(195, 680);
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type("today");
+    await expect(editor(page).locator(":scope > p").last()).toHaveText("today");
   });
 });

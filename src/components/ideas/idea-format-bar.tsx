@@ -75,9 +75,20 @@ const keepEditorFocus = {
  * Link, each labelled. With a pointer that hovers, a pill floating at the
  * bottom centre, each button's tooltip naming its shortcut (⌘ on Apple,
  * Ctrl elsewhere). On phones (`phone:`), the same pill, compact, over the
- * keyboard (`--bottom-inset`), icons only, ending with Hide keyboard.
+ * keyboard (`--bottom-inset`), icons only, ending with Hide keyboard; it
+ * stays while the editor isn't focused (`idle`: only Hide keyboard goes),
+ * and a button pressed then focuses the editor, raising the keyboard.
  */
-export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () => void }) {
+export function IdeaFormatBar({
+  editor,
+  onLink,
+  idle,
+}: {
+  editor: Editor;
+  onLink: () => void;
+  /** The editor isn't focused: hidden, except on phones. */
+  idle: boolean;
+}) {
   const active = useEditorState({
     editor,
     selector: ({ editor }) => ({
@@ -97,6 +108,7 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
       data-cy="idea-format-bar"
       className={cn(
         "fixed z-40 flex w-max gap-1",
+        idle && "hidden phone:flex",
         "bottom-6 left-1/2 -translate-x-1/2 rounded-full border bg-popover p-1 shadow-md",
         // Phones: the same pill, icons only, 12px over the keyboard.
         "phone:bottom-[calc(var(--bottom-inset,0px)+12px)] phone:gap-0.5",
@@ -129,20 +141,24 @@ export function IdeaFormatBar({ editor, onLink }: { editor: Editor; onLink: () =
         </Tooltip>
       ))}
       {/* Phones: last, after a divider, a way to put the keyboard away
-          (the editor loses focus, so the bar goes with it). */}
-      <span aria-hidden className="mx-0.5 hidden w-px self-stretch my-2 bg-border phone:block" />
-      <button
-        type="button"
-        aria-label="Hide keyboard"
-        data-cy="idea-hide-keyboard"
-        onClick={() => {
-          editor.commands.blur();
-          (document.activeElement as HTMLElement | null)?.blur();
-        }}
-        className="hidden size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:flex"
-      >
-        <Keyboard className="size-5" aria-hidden />
-      </button>
+          (the editor loses focus; the bar stays, without this button). */}
+      {!idle && (
+        <>
+          <span aria-hidden className="mx-0.5 hidden w-px self-stretch my-2 bg-border phone:block" />
+          <button
+            type="button"
+            aria-label="Hide keyboard"
+            data-cy="idea-hide-keyboard"
+            onClick={() => {
+              editor.commands.blur();
+              (document.activeElement as HTMLElement | null)?.blur();
+            }}
+            className="hidden size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[scale] duration-150 ease-out-strong active:scale-[0.96] motion-reduce:active:scale-100 phone:flex"
+          >
+            <Keyboard className="size-5" aria-hidden />
+          </button>
+        </>
+      )}
     </div>
   );
 }
