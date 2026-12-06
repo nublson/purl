@@ -12,6 +12,15 @@ describe("htmlToMarkdown", () => {
     expect(md).toMatch(/-\s+One/);
     expect(md).not.toMatch(/Nope|alert|Click/);
   });
+
+  it("leaves out what the page marks data-markdown=skip", () => {
+    const md = htmlToMarkdown(
+      `<main><h1>Purl</h1><div data-markdown="skip" class="contents"><h2>November</h2><p>Someone's link</p></div><p>After</p></main>`,
+    );
+    expect(md).toContain("# Purl");
+    expect(md).toContain("After");
+    expect(md).not.toMatch(/November|Someone/);
+  });
 });
 
 describe("wantsMarkdown", () => {

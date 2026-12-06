@@ -9,6 +9,7 @@ import { ProductPreview } from "@/components/landing/product-preview";
 import { SignInErrorToast } from "@/components/sign-in-error-toast";
 import { getSignInButtonProviders } from "@/lib/auth-providers";
 import { getDemoFolders } from "@/lib/demo-folders";
+import { PRODUCT_FACTS, PRODUCT_SUMMARY } from "@/lib/product-facts";
 
 // Static (also set by the (public) layout; stated here so the page keeps it).
 // The demo reads the `purl` account's public folders; refresh hourly.
@@ -39,9 +40,14 @@ export default async function Home() {
     url: process.env.BASE_URL,
     applicationCategory: "BrowserApplication",
     operatingSystem: "Web, Chrome",
-    description:
-      "A calm place to save and share your links and files. Keep articles, PDFs and videos, upload your images, video and audio, and share any folder with a link.",
+    description: PRODUCT_SUMMARY,
+    featureList: PRODUCT_FACTS,
+    isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    sameAs: [
+      "https://github.com/nublson/purl",
+      process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL,
+    ].filter((url) => url?.startsWith("https://")),
     author: {
       "@type": "Person",
       name: "Nubelson Fernandes",
@@ -61,17 +67,21 @@ export default async function Home() {
       </Suspense>
       <main className="flex w-full flex-1 flex-col items-center">
         <LandingHero providers={providers} />
-        {data ? (
-          <DemoProvider data={data}>
-            <LandingDemo
-              data={data}
-              now={now}
-              className="mt-12 sm:mt-16"
-            />
-          </DemoProvider>
-        ) : (
-          <ProductPreview className="mt-12 sm:mt-16" />
-        )}
+        {/* The demo is someone's links, not what Purl is: the Markdown
+            version for agents leaves it out (html-to-markdown). */}
+        <div data-markdown="skip" className="contents">
+          {data ? (
+            <DemoProvider data={data}>
+              <LandingDemo
+                data={data}
+                now={now}
+                className="mt-12 sm:mt-16"
+              />
+            </DemoProvider>
+          ) : (
+            <ProductPreview className="mt-12 sm:mt-16" />
+          )}
+        </div>
       </main>
       <LandingFooter />
     </div>

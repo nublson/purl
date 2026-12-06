@@ -1,8 +1,8 @@
 import TurndownService from "turndown";
 
 /**
- * The page's `<main>` as Markdown: no scripts, styles, SVG or buttons, and
- * links kept. Falls back to the whole body when there's no `<main>`.
+ * The page's `<main>` as Markdown: no scripts, styles, SVG or buttons, nothing
+ * marked `data-markdown="skip"`, and links kept. Falls back to the whole body when there's no `<main>`.
  */
 export function htmlToMarkdown(html: string, origin = ""): string {
   const main = /<main[\s>][\s\S]*<\/main>/i.exec(html)?.[0] ?? html;
@@ -20,6 +20,13 @@ export function htmlToMarkdown(html: string, origin = ""): string {
   // Links with no text of their own (a stretched row link) say nothing.
   td.addRule("drop-empty-links", {
     filter: (node) => node.nodeName === "A" && !(node.textContent ?? "").trim(),
+    replacement: () => "",
+  });
+  // Parts a page marks as not its content (the landing demo's links).
+  td.addRule("drop-skipped", {
+    filter: (node) =>
+      node.nodeType === 1 &&
+      (node as HTMLElement).getAttribute("data-markdown") === "skip",
     replacement: () => "",
   });
   td.remove(["script", "style", "button", "noscript", "template"]);
