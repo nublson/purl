@@ -47,7 +47,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-type ServerIdea = { content: IdeaDoc; updatedAt: number };
+type ServerIdea = { content: IdeaDoc; title: string | null; updatedAt: number };
 
 export type IdeaPageProps = {
   /** The idea from the route; null on `/ideas/new`. */
@@ -229,7 +229,8 @@ function IdeaDocument({
   );
   const [links, setLinks] = useState(initialLinks);
   const currentId = useRef(ideaId);
-  const latest = useRef<IdeaDoc>(start.content);
+  const latest = useRef<IdeaDoc>(start.edit.content);
+  const title = useRef<string | null>(start.edit.title);
   const editor = useRef<IdeaEditorHandle | null>(null);
 
   const cancelUrlMove = useRef<(() => void) | null>(null);
@@ -258,13 +259,16 @@ function IdeaDocument({
 
   // This device's newer text won over the server's: save it right away.
   useEffect(() => {
-    if (start.fromDraft) schedule(start.content);
+    if (start.fromDraft) schedule(start.edit);
   }, [start, schedule]);
 
   // Leaving "New idea" with nothing written saves nothing and leaves no draft.
   useEffect(
     () => () => {
-      if (!currentId.current && isEmptyIdea(ideaDocForSave(latest.current))) {
+      if (
+        !currentId.current &&
+        isEmptyIdea(ideaDocForSave(latest.current), title.current)
+      ) {
         clearDraft(draftKey(ownerId, "new"));
       }
     },
@@ -274,7 +278,7 @@ function IdeaDocument({
   const onChange = useCallback(
     (doc: IdeaDoc) => {
       latest.current = doc;
-      schedule(doc);
+      schedule({ title: title.current, content: doc });
     },
     [schedule],
   );
@@ -322,14 +326,15 @@ function IdeaDocument({
       setLinks(serverLinks);
       handle.setContent(server.content);
       latest.current = server.content;
-      adopt(server.content, server.updatedAt);
+      title.current = server.title;
+      adopt({ title: server.title, content: server.content }, server.updatedAt);
     })();
   });
 
   return (
     <div className="relative">
       <IdeaEditorLazy
-        initialContent={start.content}
+        initialContent={start.edit.content}
         links={links}
         onChange={onChange}
         autofocus={ideaId === null}

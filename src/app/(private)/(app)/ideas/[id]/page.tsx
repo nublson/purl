@@ -43,7 +43,7 @@ export default async function IdeaByIdPage({
       <IdeaPage
         key={idea.id}
         ideaId={idea.id}
-        idea={{ content: idea.content, updatedAt: idea.updatedAt }}
+        idea={{ content: idea.content, title: idea.title, updatedAt: idea.updatedAt }}
         links={links}
         heading={ideaHeading(idea.title)}
         folderId={idea.folderId}

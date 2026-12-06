@@ -1,12 +1,18 @@
-import { parseIdeaDoc, type IdeaDoc } from "@/lib/ideas-shared";
+import { parseIdeaDoc, type IdeaDoc, type IdeaEdit } from "@/lib/ideas-shared";
+
+/**
+ * A title and text as a draft holds them. `title` is undefined only in a
+ * draft written before ideas had titles: its text stands, the title is the
+ * server's.
+ */
+export type DraftEdit = { content: IdeaDoc; title?: string | null };
 
 /** `baseUpdatedAt`: the server `updatedAt` the editor had last seen (null for a never-saved idea). */
-export type IdeaDraft = {
-  content: IdeaDoc;
+export type IdeaDraft = DraftEdit & {
   editedAt: number;
   baseUpdatedAt: number | null;
-  /** Content of the request in flight when the draft was written (null when none). */
-  inFlight: IdeaDoc | null;
+  /** The title and text of the request in flight when the draft was written (null when none). */
+  inFlight: DraftEdit | null;
   /**
    * Only on the `new` draft: the nonce every POST of this draft carries, so
    * the server makes one idea from it however many times it is sent.
@@ -74,17 +80,33 @@ export function clearUnownedDrafts(storage: Storage = localStorage): void {
 }
 
 /**
- * Clears `key` only if the draft there is one of `contents` (text this saver
+ * Whether a draft's (or in-flight) title and text are `edit`'s. A draft
+ * from before titles (no `title`) is compared by its text alone.
+ */
+export function draftMatches(draft: DraftEdit, edit: IdeaEdit): boolean {
+  return (
+    jsonEqual(draft.content, edit.content) &&
+    (draft.title === undefined || draft.title === edit.title)
+  );
+}
+
+/**
+ * Clears `key` only if the draft there is one of `edits` (what this saver
  * wrote): a draft another page wrote since (the idea reopened) is kept.
  */
 export function clearDraftIfContent(
   key: string,
-  contents: IdeaDoc[],
+  edits: IdeaEdit[],
   storage?: DraftStorage,
 ): void {
   const stored = readDraft(key, storage ?? defaultStorage());
-  if (stored && !contents.some((c) => jsonEqual(stored.content, c))) return;
+  if (stored && !edits.some((e) => draftMatches(stored, e))) return;
   clearDraft(key, storage);
+}
+
+/** A stored title: a string or null; anything else (an older draft) is undefined. */
+function storedTitle(v: unknown): string | null | undefined {
+  return typeof v === "string" || v === null ? v : undefined;
 }
 
 export function readDraft(
@@ -104,13 +126,19 @@ export function readDraft(
     ) {
       return null;
     }
-    let inFlight: IdeaDoc | null = null;
+    let inFlight: DraftEdit | null = null;
     if (v.inFlight !== null && v.inFlight !== undefined) {
-      inFlight = parseIdeaDoc(v.inFlight);
-      if (!inFlight) return null;
+      const f = v.inFlight as Record<string, unknown>;
+      // A draft from before titles stored the document itself.
+      const doc = parseIdeaDoc(f.type === "doc" ? f : f.content);
+      if (!doc) return null;
+      const title = f.type === "doc" ? undefined : storedTitle(f.title);
+      inFlight = title === undefined ? { content: doc } : { content: doc, title };
     }
+    const title = storedTitle(v.title);
     const draft: IdeaDraft = {
       content,
+      ...(title !== undefined && { title }),
       editedAt: v.editedAt,
       baseUpdatedAt: v.baseUpdatedAt,
       inFlight,
@@ -186,9 +214,9 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
 }
 
 export function pickInitialContent(
-  server: { content: IdeaDoc; updatedAt: number } | null,
+  server: (IdeaEdit & { updatedAt: number }) | null,
   draft: IdeaDraft | null,
-): { content: IdeaDoc; fromDraft: boolean } {
+): { edit: IdeaEdit; fromDraft: boolean } {
   // Never compare device time with server time: the draft wins only while the
   // server copy is still the version it was based on.
   if (
@@ -197,13 +225,18 @@ export function pickInitialContent(
       (draft.baseUpdatedAt !== null &&
         (server.updatedAt <= draft.baseUpdatedAt ||
           // The server moved only by this device's own pending write.
-          (draft.inFlight !== null &&
-            jsonEqual(server.content, draft.inFlight)))))
+          (draft.inFlight !== null && draftMatches(draft.inFlight, server)))))
   ) {
-    return { content: draft.content, fromDraft: true };
+    return {
+      edit: {
+        content: draft.content,
+        title: draft.title === undefined ? (server?.title ?? null) : draft.title,
+      },
+      fromDraft: true,
+    };
   }
-  if (server) return { content: server.content, fromDraft: false };
-  return { content: { type: "doc", content: [] }, fromDraft: false };
+  if (server) return { edit: { content: server.content, title: server.title }, fromDraft: false };
+  return { edit: { content: { type: "doc", content: [] }, title: null }, fromDraft: false };
 }
 
 /** On tab return: adopt the server copy only if it's newer and nothing local is unsaved. */

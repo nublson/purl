@@ -6,7 +6,7 @@ import {
   writeDraft,
   type DraftStorage,
 } from "@/lib/idea-draft";
-import { ideaDocForSave, isEmptyIdea, type IdeaDoc } from "@/lib/ideas-shared";
+import { ideaDocForSave, isEmptyIdea, type IdeaEdit } from "@/lib/ideas-shared";
 import { linksOriginHeaders } from "@/lib/links-origin";
 
 export const AUTOSAVE_DEBOUNCE_MS = 800;
@@ -50,7 +50,8 @@ export type IdeaSaverOptions = {
 };
 
 export type IdeaSaver = {
-  schedule(content: IdeaDoc): void;
+  /** The page's title and text changed (either one). */
+  schedule(edit: IdeaEdit): void;
   flush(): Promise<void>;
   flushOnHide(): void;
   dispose(): void;
@@ -66,7 +67,7 @@ export type IdeaSaver = {
    * nothing is unsaved; the copy becomes the base, and a later edit is
    * compared against it.
    */
-  adopt(content: IdeaDoc, updatedAt: number): void;
+  adopt(edit: IdeaEdit, updatedAt: number): void;
 };
 
 export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
@@ -75,21 +76,22 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
   const clientId = opts.clientId ?? null;
   let folderId = opts.folderId ?? null;
   let base = opts.baseUpdatedAt;
-  let latest: IdeaDoc | null = null;
+  let latest: IdeaEdit | null = null;
   let version = 0;
   let saved = 0;
   let timer: unknown = null;
   let inFlight: Promise<void> | null = null;
   let failed = false;
   let disposed = false;
-  let inFlightContent: IdeaDoc | null = null;
+  let inFlightContent: IdeaEdit | null = null;
 
   const keyFor = (ideaId: string | "new") => draftKey(opts.ownerId, ideaId);
-  const write = (key: string, content: IdeaDoc) =>
+  const write = (key: string, edit: IdeaEdit) =>
     writeDraft(
       key,
       {
-        content,
+        content: edit.content,
+        title: edit.title,
         editedAt: now(),
         baseUpdatedAt: base,
         inFlight: inFlightContent,
@@ -102,14 +104,15 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
 
   function send(
     targetId: string | null,
-    content: IdeaDoc,
+    { content, title }: IdeaEdit,
     keepalive: boolean,
   ): Promise<Response> {
     const body = JSON.stringify(
       targetId
-        ? { content }
+        ? { content, title }
         : {
             content,
+            title,
             ...(clientId ? { clientId } : {}),
             ...(folderId ? { folderId } : {}),
           },
@@ -148,7 +151,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       const content = latest;
       if (!content) return;
       // The server refuses an empty new idea: never POST one.
-      if (!id && isEmptyIdea(content)) {
+      if (!id && isEmptyIdea(content.content, content.title)) {
         saved = v;
         continue;
       }
@@ -258,7 +261,10 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     schedule(edited) {
       // Transient chips (a file uploading, a link saving) never leave the
       // page: the draft, the in-flight copy and every request see this.
-      const content = ideaDocForSave(edited);
+      const content: IdeaEdit = {
+        title: edited.title,
+        content: ideaDocForSave(edited.content),
+      };
       // Nothing that would be saved changed (a chip appeared or settled
       // into the same text): no new version, no request. After a failure
       // it still goes on, as the retry.
@@ -267,7 +273,7 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
       version += 1;
       const key = keyFor(id ?? "new");
       // A never-saved idea with no text leaves no draft behind.
-      if (!id && isEmptyIdea(content)) clear(key);
+      if (!id && isEmptyIdea(content.content, content.title)) clear(key);
       else write(key, content);
       cancelTimer();
       timer = opts.setTimeout(() => {
@@ -288,10 +294,10 @@ export function createIdeaSaver(opts: IdeaSaverOptions): IdeaSaver {
     baseUpdatedAt() {
       return base;
     },
-    adopt(content, updatedAt) {
+    adopt(edit, updatedAt) {
       if (hasUnsaved()) return;
       base = updatedAt;
-      latest = ideaDocForSave(content);
+      latest = { title: edit.title, content: ideaDocForSave(edit.content) };
       if (id) clear(keyFor(id));
     },
   };
