@@ -19,7 +19,7 @@ vi.mock("@/lib/prisma", () => {
       deleteMany: vi.fn(),
       aggregate: vi.fn(),
     },
-    link: { aggregate: vi.fn() },
+    link: { aggregate: vi.fn(), findFirst: vi.fn() },
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
@@ -69,6 +69,7 @@ beforeEach(() => {
   vi.mocked(del).mockResolvedValue(undefined);
   vi.mocked(prisma.ideaFile.findUnique).mockResolvedValue(null);
   vi.mocked(prisma.ideaFile.findFirst).mockResolvedValue(null);
+  vi.mocked(prisma.link.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.ideaFile.create).mockImplementation(
     (({ data }: { data: object }) => Promise.resolve({ id: "f1", ...data })) as never,
   );
@@ -144,6 +145,22 @@ describe("createIdeaFileForUser", () => {
     vi.mocked(head).mockResolvedValue(stored({ contentType: "text/html" }) as never);
     await expect(createIdeaFileForUser("u1", input)).rejects.toThrow("Unsupported file type");
     expect(del).toHaveBeenCalledWith(URL_);
+  });
+});
+
+describe("createIdeaFileForUser, a blob a pearl uses", () => {
+  it("keeps the blob on a refusal when one of the user's links uses it", async () => {
+    vi.mocked(head).mockResolvedValue(stored({ contentType: "text/html" }) as never);
+    vi.mocked(prisma.link.findFirst).mockResolvedValue({ id: "l1" } as never);
+    await expect(createIdeaFileForUser("u1", input)).rejects.toThrow("Unsupported file type");
+    expect(del).not.toHaveBeenCalled();
+    expect(prisma.link.findFirst).toHaveBeenCalledWith({
+      where: {
+        userId: "u1",
+        OR: [{ fileKey: PATH }, { url: URL_ }, { thumbnail: URL_ }],
+      },
+      select: { id: true },
+    });
   });
 });
 

@@ -57,7 +57,7 @@ function toInfo(row: {
  * saves lock; the link cap doesn't apply (it's not a pearl). The row starts
  * unattached (`ideaId` null) until an idea saves with it (`syncIdeaFiles`).
  * A repeat of one blob returns its row. Any refusal after the head deletes
- * the blob.
+ * the blob, unless an idea file or one of the user's pearls already uses it.
  */
 export async function createIdeaFileForUser(
   userId: string,
@@ -107,11 +107,22 @@ export async function createIdeaFileForUser(
     return toInfo(row);
   } catch (error) {
     try {
-      const kept = await prisma.ideaFile.findFirst({
-        where: { userId, fileKey: file.pathname },
-        select: { id: true },
-      });
-      if (!kept) await del(file.url);
+      // Either kind of row can hold the blob: an idea file saved by an
+      // earlier request, or a pearl whose upload URL was sent here.
+      const [kept, pearl] = await Promise.all([
+        prisma.ideaFile.findFirst({
+          where: { userId, fileKey: file.pathname },
+          select: { id: true },
+        }),
+        prisma.link.findFirst({
+          where: {
+            userId,
+            OR: [{ fileKey: file.pathname }, { url: file.url }, { thumbnail: file.url }],
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (!kept && !pearl) await del(file.url);
     } catch (cleanup) {
       console.error("[idea-files] couldn't delete the uploaded blob", cleanup);
     }
