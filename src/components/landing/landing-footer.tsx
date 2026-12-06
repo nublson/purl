@@ -8,7 +8,7 @@ const LINK =
   "inline-flex min-h-8 items-center rounded-sm transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
 
 const NAV = [
-  ...STATIC_PAGES.map(({ label, path }) => ({
+  ...STATIC_PAGES.filter((page) => page.footer).map(({ label, path }) => ({
     label,
     href: path,
     external: false,

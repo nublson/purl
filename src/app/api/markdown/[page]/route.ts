@@ -1,5 +1,6 @@
 import { htmlToMarkdown, htmlTitle } from "@/lib/html-to-markdown";
 import { pathForMarkdownKey } from "@/lib/markdown-negotiation";
+import { productFactsMarkdown } from "@/lib/product-facts";
 
 /**
  * A public page as Markdown. The proxy rewrites `GET <page>` here when the
@@ -27,6 +28,9 @@ export async function GET(
     const title = htmlTitle(html);
     if (title) markdown = `# ${title}\n\n${markdown}`;
   }
+  // The landing page says what Purl is in a headline and a line; agents get
+  // the facts too.
+  if (page === "home") markdown = `${markdown}\n${productFactsMarkdown()}`;
   return new Response(markdown, {
     headers: {
       "Content-Type": "text/markdown; charset=utf-8",
