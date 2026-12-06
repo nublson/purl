@@ -266,10 +266,13 @@ function IdeaDocument({
     onCreated,
   });
 
-  // This device's newer text won over the server's: save it right away.
+  // This device's newer text won over the server's: save it right away,
+  // and let the tab and heading read its title.
   useEffect(() => {
-    if (start.fromDraft) schedule(start.edit);
-  }, [start, schedule]);
+    if (!start.fromDraft) return;
+    onTitle(start.edit.title);
+    schedule(start.edit);
+  }, [start, schedule, onTitle]);
 
   // Leaving "New idea" with nothing written saves nothing and leaves no draft.
   useEffect(

@@ -618,6 +618,21 @@ test.describe("Opening an idea", () => {
 });
 
 test.describe("The idea's title", () => {
+  test("a title restored from this device's draft names the tab", async ({ page }) => {
+    // Offline as far as saving goes, as in the draft test above.
+    await openNewIdea(page);
+    await page.route("**/api/ideas", (route) => route.abort("internetdisconnected"));
+    await titleField(page).click();
+    await page.keyboard.type("Offline title");
+    await page.waitForTimeout(1_500);
+    await page.unroute("**/api/ideas");
+
+    await page.goto("/ideas/new");
+    await expect(titleField(page)).toHaveValue("Offline title");
+    await expect(page).toHaveTitle(/Offline title/);
+    await expect(page.getByRole("heading", { level: 1, name: "Offline title" })).toBeAttached();
+  });
+
   test("a new idea focuses the title; a title alone creates the idea", async ({ page }) => {
     await page.goto("/ideas/new");
     await expect(titleField(page)).toBeFocused();
