@@ -94,8 +94,8 @@ const EDITOR_CLASS = cn(
   "[&_[data-idea-image]]:my-3",
   // A landed upload eases from dimmed to full (the node view keeps its
   // element, so the change transitions).
-  "[&_img]:block [&_img]:h-auto [&_img]:max-h-[70vh] [&_img]:w-auto [&_img]:max-w-full [&_img]:rounded-lg [&_img]:transition-opacity [&_img]:duration-200 [&_img]:ease-out-strong",
-  "[&_[data-image-fallback]]:hidden [&_[data-broken]_img]:hidden",
+  "[&_[data-idea-image]>img]:block [&_[data-idea-image]>img]:h-auto [&_[data-idea-image]>img]:max-h-[70vh] [&_[data-idea-image]>img]:w-auto [&_[data-idea-image]>img]:max-w-full [&_[data-idea-image]>img]:rounded-lg [&_[data-idea-image]>img]:transition-opacity [&_[data-idea-image]>img]:duration-200 [&_[data-idea-image]>img]:ease-out-strong",
+  "[&_[data-image-fallback]]:hidden [&_[data-broken]>img]:hidden",
   "[&_[data-broken]]:w-full [&_[data-broken]_[data-image-fallback]]:flex [&_[data-image-fallback]]:h-24 [&_[data-image-fallback]]:items-center [&_[data-image-fallback]]:justify-center [&_[data-image-fallback]]:rounded-lg [&_[data-image-fallback]]:bg-muted [&_[data-image-fallback]]:text-sm [&_[data-image-fallback]]:text-muted-foreground",
   "[&_video]:my-3 [&_video]:block [&_video]:aspect-video [&_video]:max-h-[70vh] [&_video]:w-full [&_video]:rounded-lg [&_video]:bg-muted",
   "[&_audio]:my-3 [&_audio]:block [&_audio]:w-full",

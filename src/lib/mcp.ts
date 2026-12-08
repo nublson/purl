@@ -50,6 +50,7 @@ import {
   ResourceTemplate,
   type AuthInfo,
   type McpServer,
+  type ToolAnnotations,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
@@ -314,11 +315,22 @@ export async function deleteLinkTool(
   return jsonContent({ deleted: true, id });
 }
 
+/**
+ * A tool's title and hints, the same title on both (Claude's connector
+ * directory asks every tool for a title and its read-only or destructive
+ * hint). Purl's tools only touch the user's own library, except save_link,
+ * which fetches the page it saves.
+ */
+export function toolLabel(title: string, hints: Omit<ToolAnnotations, "title">) {
+  return { title, annotations: { title, ...hints } };
+}
+
 /** Registers Purl's MCP tools on the given server instance. */
 export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "save_link",
     {
+      ...toolLabel("Save link", { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }),
       description:
         "Save a URL (web page, PDF, YouTube video, audio, image or video file) to the user's library.",
       inputSchema: z.object({
@@ -335,6 +347,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "list_saved_items",
     {
+      ...toolLabel("List saved items", { readOnlyHint: true, openWorldHint: false }),
       description:
         "List the user's saved items (metadata only, newest first). Supports an optional type filter and cursor pagination.",
       inputSchema: z.object({
@@ -364,6 +377,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "get_link",
     {
+      ...toolLabel("Get link", { readOnlyHint: true, openWorldHint: false }),
       description:
         "Fetch a single saved item by its id.",
       inputSchema: z.object({
@@ -376,12 +390,12 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "delete_link",
     {
+      ...toolLabel("Delete link", { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }),
       description:
         "Permanently delete one saved link by its id. This can't be undone. Use move_link to take a link out of a folder without deleting it.",
       inputSchema: z.object({
         id: z.string().describe("The link id"),
       }),
-      annotations: { destructiveHint: true, idempotentHint: true },
     },
     async ({ id }, ctx) => deleteLinkTool(getUserId(ctx), id),
   );
@@ -389,6 +403,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "list_folders",
     {
+      ...toolLabel("List folders", { readOnlyHint: true, openWorldHint: false }),
       description:
         "List the user's folders (collections of saved links) in the user's order, with id, name, emoji, description, link count and position",
     },
@@ -398,6 +413,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "create_folder",
     {
+      ...toolLabel("Create folder", { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }),
       description:
         "Create a folder to group saved links. Names are unique per user (case-insensitive).",
       inputSchema: z.object({
@@ -411,7 +427,6 @@ export function registerPurlTools(server: McpServer): void {
           .optional()
           .describe("Optional description (up to 160 characters)"),
       }),
-      annotations: { destructiveHint: false, idempotentHint: false },
     },
     async (args, ctx) => createFolderTool(getUserId(ctx), args),
   );
@@ -419,6 +434,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "update_folder",
     {
+      ...toolLabel("Update folder", { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }),
       description:
         "Rename a folder, change its emoji or description, or share it publicly (isPublic: true makes it readable by anyone at purl.live/@username/folder-slug, not indexed by search engines). Omitted fields are left unchanged.",
       inputSchema: z.object({
@@ -439,7 +455,6 @@ export function registerPurlTools(server: McpServer): void {
           .optional()
           .describe("Share the folder publicly (true) or make it private again (false)"),
       }),
-      annotations: { destructiveHint: false, idempotentHint: true },
     },
     async (args, ctx) => updateFolderTool(getUserId(ctx), args),
   );
@@ -447,6 +462,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "delete_folder",
     {
+      ...toolLabel("Delete folder", { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }),
       description:
         "Delete a folder. Its links are kept (moved out of the folder) unless deleteLinks is true, which permanently deletes them too.",
       inputSchema: z.object({
@@ -456,7 +472,6 @@ export function registerPurlTools(server: McpServer): void {
           .optional()
           .describe("Also permanently delete the folder's links (default false)"),
       }),
-      annotations: { destructiveHint: true, idempotentHint: false },
     },
     async ({ folderId, deleteLinks }, ctx) =>
       deleteFolderTool(getUserId(ctx), folderId, deleteLinks),
@@ -465,12 +480,12 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "reorder_folders",
     {
+      ...toolLabel("Reorder folders", { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }),
       description:
         "Set the order of the user's folders. Pass every folder id from list_folders, in the new order; the list must contain each folder exactly once.",
       inputSchema: z.object({
         ids: z.array(z.string()).describe("All folder ids, first to last"),
       }),
-      annotations: { destructiveHint: false, idempotentHint: true },
     },
     async ({ ids }, ctx) => reorderFoldersTool(getUserId(ctx), ids),
   );
@@ -478,6 +493,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "move_link",
     {
+      ...toolLabel("Move link", { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }),
       description:
         "Move a saved link into a folder, or take it out of its folder.",
       inputSchema: z.object({
@@ -487,7 +503,6 @@ export function registerPurlTools(server: McpServer): void {
           .nullable()
           .describe("Folder id from list_folders; null or an empty string removes the link from its folder"),
       }),
-      annotations: { destructiveHint: false, idempotentHint: true },
     },
     async ({ linkId, folderId }, ctx) =>
       moveLinkTool(getUserId(ctx), linkId, folderId),
@@ -496,6 +511,7 @@ export function registerPurlTools(server: McpServer): void {
   server.registerTool(
     "move_links",
     {
+      ...toolLabel("Move links", { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }),
       description:
         `Move several saved links into a folder at once, or take them out of their folders (up to ${MAX_BULK_LINK_IDS} per call). Returns the moved links with their previous folder, and any ids that weren't found.`,
       inputSchema: z.object({
@@ -505,7 +521,6 @@ export function registerPurlTools(server: McpServer): void {
           .nullable()
           .describe("Folder id from list_folders; null or an empty string removes the links from their folders"),
       }),
-      annotations: { destructiveHint: false, idempotentHint: true },
     },
     async ({ linkIds, folderId }, ctx) =>
       moveLinksTool(getUserId(ctx), linkIds, folderId),

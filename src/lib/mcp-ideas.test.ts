@@ -31,6 +31,7 @@ vi.mock("@/lib/mcp", () => ({
   jsonContent: (data: unknown) => ({
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
   }),
+  toolLabel: (title: string, hints: object) => ({ title, annotations: { title, ...hints } }),
   errorContent: (message: string) => ({
     content: [{ type: "text", text: message }],
     isError: true,
@@ -110,6 +111,23 @@ describe("MCP route gating", () => {
     expect(other).toContain("save_link");
     expect(other).not.toContain("list_ideas");
     expect(other).not.toContain("get_idea");
+  });
+
+  it("lists the idea tools as titled and read-only", async () => {
+    const { result } = await rpc("allowed", "tools/list");
+    const tools = result.tools as {
+      name: string;
+      title?: string;
+      annotations?: { title?: string; readOnlyHint?: boolean };
+    }[];
+    for (const [name, title] of [
+      ["list_ideas", "List ideas"],
+      ["get_idea", "Get idea"],
+    ]) {
+      const tool = tools.find((t) => t.name === name);
+      expect(tool?.title).toBe(title);
+      expect(tool?.annotations).toMatchObject({ title, readOnlyHint: true });
+    }
   });
 
   it("lists the idea resource template only for allow-listed users", async () => {

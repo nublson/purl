@@ -146,6 +146,43 @@ describe("registerPurlTools", () => {
     ]);
   });
 
+  // Claude's connector directory asks every tool for a title and the
+  // read-only or destructive hint that applies.
+  it("gives every tool a title and its read-only or destructive hint", () => {
+    const calls: unknown[][] = [];
+    registerPurlTools({
+      registerTool: vi.fn((...args: unknown[]) => void calls.push(args)),
+    } as never);
+    const hints = Object.fromEntries(
+      calls.map(([name, config]) => {
+        const { title, annotations } = config as {
+          title?: string;
+          annotations?: { title?: string; readOnlyHint?: boolean; destructiveHint?: boolean };
+        };
+        expect(title, String(name)).toBeTruthy();
+        expect(annotations?.title, String(name)).toBe(title);
+        expect(typeof annotations?.readOnlyHint, String(name)).toBe("boolean");
+        if (!annotations?.readOnlyHint) {
+          expect(typeof annotations?.destructiveHint, String(name)).toBe("boolean");
+        }
+        return [name, annotations?.readOnlyHint ? "read" : annotations?.destructiveHint ? "destroys" : "writes"];
+      }),
+    );
+    expect(hints).toEqual({
+      save_link: "writes",
+      list_saved_items: "read",
+      get_link: "read",
+      delete_link: "destroys",
+      list_folders: "read",
+      create_folder: "writes",
+      update_folder: "writes",
+      delete_folder: "destroys",
+      reorder_folders: "writes",
+      move_link: "writes",
+      move_links: "writes",
+    });
+  });
+
   it("list_saved_items filters by every content type, media included", () => {
     const calls: unknown[][] = [];
     const mockServer = {

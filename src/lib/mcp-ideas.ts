@@ -8,7 +8,13 @@ import {
 } from "@/lib/idea-markdown";
 import { findIdeas, getIdea, listIdeas, resolveIdeaMentions } from "@/lib/ideas";
 import { listLinksForResource } from "@/lib/links";
-import { errorContent, getUserId, jsonContent, type ToolResult } from "@/lib/mcp";
+import {
+  errorContent,
+  getUserId,
+  jsonContent,
+  toolLabel,
+  type ToolResult,
+} from "@/lib/mcp";
 import {
   ResourceNotFoundError,
   ResourceTemplate,
@@ -95,6 +101,7 @@ export function registerIdeaTools(server: McpServer): void {
   server.registerTool(
     "list_ideas",
     {
+      ...toolLabel("List ideas", { readOnlyHint: true, openWorldHint: false }),
       description:
         "List the user's ideas (notes), most recently edited first. Read-only.",
       inputSchema: z.object({}),
@@ -104,6 +111,7 @@ export function registerIdeaTools(server: McpServer): void {
   server.registerTool(
     "get_idea",
     {
+      ...toolLabel("Get idea", { readOnlyHint: true, openWorldHint: false }),
       description:
         "Read one idea as Markdown, with its mentioned links and folders resolved. Pass id, or query to find it by title or text. Read-only.",
       inputSchema: z.object({
