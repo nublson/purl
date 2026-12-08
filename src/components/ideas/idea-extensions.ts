@@ -22,6 +22,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, Selection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { IdeaBlockDrop } from "@/components/ideas/idea-block-drop";
 import { moveBlock } from "@/components/ideas/idea-block-move";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 
@@ -303,6 +304,7 @@ export function ideaExtensions(opts: {
   onExitUp?: () => void;
 }): Extensions {
   return [
+    IdeaBlockDrop,
     StarterKit.configure({
       code: false,
       codeBlock: false,
@@ -311,6 +313,10 @@ export function ideaExtensions(opts: {
       underline: false,
       horizontalRule: false,
       heading: { levels: [1, 2, 3] },
+      // Where dragged text lands: a 2px accent line (colored in
+      // globals.css, `.idea-drop-cursor`). Blocks dragged by their handle
+      // draw their own (`IdeaBlockDrop`).
+      dropcursor: { width: 2, color: false, class: "idea-drop-cursor" },
       link: { autolink: false, openOnClick: true, protocols: ["http", "https"] },
     }),
     TaskList,

@@ -349,3 +349,10 @@ body {
 .dark .shiki span {
   color: var(--shiki-dark);
 }
+
+/* The idea editor's drop line (Dropcursor's `class`; it sets size and
+   position, the color is ours). */
+.idea-drop-cursor {
+  background-color: var(--ring);
+  border-radius: 1px;
+}
