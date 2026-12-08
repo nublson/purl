@@ -110,36 +110,73 @@ describe("guardSaveAuthorize", () => {
   const get = (qs: string) =>
     new Request(`${BASE}?${qs}`, { headers: { cookie: "a=b" } });
 
-  it("rejects the save scope without a challenge", async () => {
-    const res = guardSaveAuthorize(get("scope=links:save&client_id=x"));
-    expect(res).toBeInstanceOf(Response);
-    const r = res as Response;
-    expect(r.status).toBe(400);
-    const body = await r.json();
-    expect(body.error).toBe("invalid_request");
-    expect(typeof body.error_description).toBe("string");
+  describe("save-only client: PKCE and consent", () => {
+    const save = (rest: string) =>
+      get(`client_id=nublson-com&scope=links:save%20offline_access&${rest}`);
+    it("rejects the save scope without a challenge", async () => {
+      const res = guardSaveAuthorize(save(""));
+      expect(res).toBeInstanceOf(Response);
+      const r = res as Response;
+      expect(r.status).toBe(400);
+      const body = await r.json();
+      expect(body.error).toBe("invalid_request");
+      expect(typeof body.error_description).toBe("string");
+    });
+    it("rejects plain", () => {
+      const res = guardSaveAuthorize(save("code_challenge=abc&code_challenge_method=plain"));
+      expect((res as Response).status).toBe(400);
+    });
+    it("rejects a challenge without a method", () => {
+      const res = guardSaveAuthorize(save("code_challenge=abc"));
+      expect((res as Response).status).toBe(400);
+    });
+    it("forces consent with S256, overriding prompt", () => {
+      const res = guardSaveAuthorize(
+        save("code_challenge=abc&code_challenge_method=s256&prompt=none"),
+      ) as Request;
+      expect(res).toBeInstanceOf(Request);
+      const url = new URL(res.url);
+      expect(url.searchParams.getAll("prompt")).toEqual(["consent"]);
+      expect(url.searchParams.get("code_challenge")).toBe("abc");
+      expect(res.method).toBe("GET");
+      expect(res.headers.get("cookie")).toBe("a=b");
+    });
   });
-  it("rejects plain", () => {
-    const res = guardSaveAuthorize(
-      get("scope=openid%20links:save&code_challenge=abc&code_challenge_method=plain"),
+
+  // Discovery advertises links:save, and clients such as Claude ask for every
+  // advertised scope. Their token must stay an ordinary MCP token: the MCP
+  // refuses any token carrying links:save.
+  describe("any other client", () => {
+    const S256 = "code_challenge=abc&code_challenge_method=S256";
+    it("drops links:save from a client asking for every advertised scope", () => {
+      const res = guardSaveAuthorize(
+        get(`client_id=claude&scope=openid+profile+email+offline_access+links%3Asave&${S256}&state=s`),
+      ) as Request;
+      expect(res).toBeInstanceOf(Request);
+      const url = new URL(res.url);
+      expect(url.searchParams.get("scope")).toBe("openid profile email offline_access");
+      // Nothing else changes: no forced consent, the rest kept.
+      expect(url.searchParams.get("prompt")).toBeNull();
+      expect(url.searchParams.get("state")).toBe("s");
+      expect(url.searchParams.get("code_challenge")).toBe("abc");
+      expect(res.headers.get("cookie")).toBe("a=b");
+    });
+    it("drops it whatever the PKCE", () => {
+      const res = guardSaveAuthorize(get("client_id=x&scope=openid%20links:save")) as Request;
+      expect(new URL(res.url).searchParams.get("scope")).toBe("openid");
+    });
+    it.each(["links:save", "links:save%20offline_access", ""])(
+      "refuses a client asking for the save scope alone (%s)",
+      async (scope) => {
+        const res = guardSaveAuthorize(
+          get(`client_id=x&scope=${scope || "links:save%20links:save"}&${S256}`),
+        );
+        expect((res as Response).status).toBe(400);
+        expect((await (res as Response).json()).error).toBe("invalid_request");
+      },
     );
-    expect((res as Response).status).toBe(400);
   });
-  it("rejects a challenge without a method", () => {
-    const res = guardSaveAuthorize(get("scope=links:save&code_challenge=abc"));
-    expect((res as Response).status).toBe(400);
-  });
-  it("forces consent with S256, overriding prompt", () => {
-    const res = guardSaveAuthorize(
-      get("scope=links:save&code_challenge=abc&code_challenge_method=s256&prompt=none"),
-    ) as Request;
-    expect(res).toBeInstanceOf(Request);
-    const url = new URL(res.url);
-    expect(url.searchParams.getAll("prompt")).toEqual(["consent"]);
-    expect(url.searchParams.get("code_challenge")).toBe("abc");
-    expect(res.method).toBe("GET");
-    expect(res.headers.get("cookie")).toBe("a=b");
-  });
+
   describe("save-only client", () => {
     const S256 = "code_challenge=abc&code_challenge_method=S256";
     it("rejects scope=openid", () => {

@@ -90,11 +90,18 @@ function invalidRequest(description: string): Response {
 }
 
 /**
- * Save-only authorization requests must use S256 PKCE and always show the
- * consent screen. Better Auth only consents on `prompt=consent` and only checks
- * PKCE when a challenge is sent, so both are enforced here. Everything else is
- * returned untouched. Rejections are a plain 400, never a redirect, because
- * the redirect_uri isn't validated yet.
+ * The save scope is for the save-only clients alone. Their authorization
+ * requests must use S256 PKCE and always show the consent screen: Better Auth
+ * only consents on `prompt=consent` and only checks PKCE when a challenge is
+ * sent, so both are enforced here.
+ *
+ * Any other client never gets it. Discovery advertises links:save and clients
+ * such as Claude ask for every advertised scope; granted, it would make their
+ * token one the MCP refuses and their consent screen describe save-only
+ * access. So it's dropped from their request (a server may grant less than
+ * asked), and a request for it alone is refused. Everything else is returned
+ * untouched. Rejections are a plain 400, never a redirect, because the
+ * redirect_uri isn't validated yet.
  */
 export function guardSaveAuthorize(request: Request): Request | Response {
   if (request.method !== "GET") return request;
@@ -104,17 +111,22 @@ export function guardSaveAuthorize(request: Request): Request | Response {
     .split(/\s+/)
     .filter(Boolean);
   const clientId = url.searchParams.get("client_id") ?? "";
-  if (SAVE_ONLY_CLIENT_IDS.has(clientId)) {
-    if (
-      !scopes.includes(SAVE_SCOPE) ||
-      !scopes.every((s) => SAVE_ONLY_ALLOWED_SCOPES.has(s))
-    ) {
-      return invalidRequest(
-        "This client may only request the links:save scope (and offline_access).",
-      );
+  if (!SAVE_ONLY_CLIENT_IDS.has(clientId)) {
+    if (!scopes.includes(SAVE_SCOPE)) return request;
+    const rest = scopes.filter((s) => s !== SAVE_SCOPE);
+    if (rest.every((s) => s === "offline_access")) {
+      return invalidRequest("The links:save scope is only for Purl's own apps.");
     }
-  } else if (!scopes.includes(SAVE_SCOPE)) {
-    return request;
+    url.searchParams.set("scope", rest.join(" "));
+    return new Request(url, request);
+  }
+  if (
+    !scopes.includes(SAVE_SCOPE) ||
+    !scopes.every((s) => SAVE_ONLY_ALLOWED_SCOPES.has(s))
+  ) {
+    return invalidRequest(
+      "This client may only request the links:save scope (and offline_access).",
+    );
   }
 
   const method = url.searchParams.get("code_challenge_method");
