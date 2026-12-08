@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { NodeSelection } from "@tiptap/pm/state";
 import { BlockGrip } from "@/components/ideas/block-grip";
+import { startBlockDrag } from "@/components/ideas/idea-block-drop";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 
@@ -105,6 +106,9 @@ const EDITOR_CLASS = cn(
   "[&_[data-youtube-video]]:my-3 pointer-fine:[&_[data-youtube-video]]:cursor-pointer pointer-fine:[&_[data-youtube-video]_iframe]:pointer-events-none pointer-fine:[&_.ProseMirror-selectednode[data-youtube-video]_iframe]:pointer-events-auto [&_[data-youtube-video]_iframe]:aspect-video [&_[data-youtube-video]_iframe]:h-auto [&_[data-youtube-video]_iframe]:w-full [&_[data-youtube-video]_iframe]:rounded-lg",
   "[&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-2 [&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-offset-2 [&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-ring",
   "[&_[data-uploading]]:opacity-60",
+  // A text block or list item its grip selected: tinted, as typing now
+  // replaces it.
+  "[&_:is(p,h1,h2,h3,li).ProseMirror-selectednode]:rounded-sm [&_:is(p,h1,h2,h3,li).ProseMirror-selectednode]:bg-accent",
   // The block being dragged by its handle.
   "[&_[data-block-dragging]]:opacity-40",
   "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground [&_.is-empty]:before:content-[attr(data-placeholder)]",
@@ -285,7 +289,10 @@ export default function IdeaEditor({
               node?.type.name === "listItem",
             );
           }}
-          onElementDragStart={() => markDragging(editor, handlePos.current, true)}
+          onElementDragStart={() => {
+            startBlockDrag(editor.view);
+            markDragging(editor, handlePos.current, true);
+          }}
           onElementDragEnd={() => markDragging(editor, null, false)}
           // The extension hides it with `visibility`: it fades instead.
           className="transition-[opacity,visibility] duration-150 ease-out-strong pointer-coarse:hidden motion-reduce:transition-none [&[style*='visibility:_hidden']]:opacity-0"

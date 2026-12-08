@@ -1,5 +1,5 @@
 import { Extension } from "@tiptap/core";
-import type { Fragment, Node as PMNode, Slice } from "@tiptap/pm/model";
+import { Fragment, type Node as PMNode, type NodeType, type Slice } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
@@ -18,15 +18,16 @@ const ITEMS = new Set(["listItem", "taskItem"]);
  * reorders within the (nested) list it's over; a paragraph or a whole list
  * over a list item goes before or after that list, never inside the item.
  * `contents` are the dragged nodes, unwrapped first (a single list item),
- * then as dragged (that item in its list, so next to a paragraph it lands
- * as a list of its own). Null when nothing fits anywhere.
+ * then wrapped (that item in a list, so next to a paragraph it lands as a
+ * list of its own; see `blockContents`). Returns the place and the content
+ * that fits there; null when nothing fits anywhere.
  */
 export function blockDropPos(
   doc: PMNode,
   pos: number,
   contents: Fragment[],
   placeAfter: (start: number, node: PMNode) => boolean,
-): number | null {
+): { pos: number; content: Fragment } | null {
   const $pos = doc.resolve(pos);
   for (let d = $pos.depth; d >= 0; d--) {
     const parent = $pos.node(d);
@@ -37,35 +38,56 @@ export function blockDropPos(
       index -= 1;
     }
     const child = parent.child(index);
-    const fits = (at: number) => contents.some((c) => parent.canReplace(at, at, c));
-    if (!fits(index) && !fits(index + 1)) continue;
+    const fitting = (at: number) => contents.find((c) => parent.canReplace(at, at, c));
+    if (!fitting(index) && !fitting(index + 1)) continue;
     const start = $pos.posAtIndex(index, d);
     const after = placeAfter(start, child);
-    if (!fits(index + (after ? 1 : 0))) continue;
-    return after ? start + child.nodeSize : start;
+    const content = fitting(index + (after ? 1 : 0));
+    if (!content) continue;
+    return { pos: after ? start + child.nodeSize : start, content };
   }
   return null;
 }
 
-/** The dragged blocks, unwrapped then as dragged; null for a text drag. */
-function blockContents(slice: Slice | undefined): Fragment[] | null {
-  if (!slice) return null;
+/**
+ * What a handle drag can drop, in order of preference: list items alone
+ * first (they join the list they're dropped in), then wrapped in a list
+ * (`sourceList`, the list they came from, else a bullet or task list), so
+ * next to a paragraph they land as a list of their own. A dragged list
+ * offers its items first, then itself; any other block is as it is. Null
+ * when the slice isn't whole blocks (text).
+ */
+export function blockContents(slice: Slice, sourceList: NodeType | null): Fragment[] | null {
   let inner = slice.content;
   for (let i = 0; i < slice.openStart && inner.firstChild; i++) {
     inner = inner.firstChild.content;
   }
-  if (!inner.firstChild?.isBlock) return null;
-  return inner === slice.content ? [inner] : [inner, slice.content];
+  const first = inner.firstChild;
+  if (!first?.isBlock) return null;
+  if (ITEMS.has(first.type.name)) {
+    const { schema } = first.type;
+    const list =
+      sourceList && sourceList.validContent(inner)
+        ? sourceList
+        : first.type.name === "taskItem"
+          ? schema.nodes.taskList
+          : schema.nodes.bulletList;
+    return list?.validContent(inner) ? [inner, Fragment.from(list.create(null, inner))] : [inner];
+  }
+  if (inner.childCount === 1 && first.firstChild && ITEMS.has(first.firstChild.type.name)) {
+    return [first.content, inner];
+  }
+  return [inner];
 }
 
-type Target = { pos: number; top: number; left: number; width: number };
+type Target = { pos: number; content: Fragment; top: number; left: number; width: number };
 
 /** Where a drop at the pointer lands, and where its line goes. */
 function targetAt(view: EditorView, event: DragEvent, contents: Fragment[]): Target | null {
   const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
   if (!hit) return null;
-  let line: Omit<Target, "pos"> | null = null;
-  const pos = blockDropPos(view.state.doc, hit.pos, contents, (start, node) => {
+  let line: Omit<Target, "pos" | "content"> | null = null;
+  const drop = blockDropPos(view.state.doc, hit.pos, contents, (start, node) => {
     const dom = view.nodeDOM(start);
     if (!(dom instanceof HTMLElement)) return false;
     const rect = dom.getBoundingClientRect();
@@ -83,12 +105,40 @@ function targetAt(view: EditorView, event: DragEvent, contents: Fragment[]): Tar
     };
     return after;
   });
-  if (pos === null || !line) return null;
+  if (!drop || !line) return null;
   // Not into the blocks being dragged.
   const { from, to } = view.state.selection;
-  if (pos > from && pos < to) return null;
-  return { pos, ...(line as Omit<Target, "pos">) };
+  if (drop.pos > from && drop.pos < to) return null;
+  return { ...drop, ...(line as Omit<Target, "pos" | "content">) };
 }
+
+/**
+ * Handle drags in progress, by editor: `startBlockDrag` marks one when the
+ * drag handle's drag starts (the handle sits outside the editor's DOM, so
+ * the editor never sees its dragend). Only these drops are ours: an image
+ * dragged by itself, text, and files keep ProseMirror's and the other
+ * extensions' handling. `source` is the list the dragged items came from,
+ * read once the handle has selected them.
+ */
+const handleDrags = new WeakMap<EditorView, { source?: NodeType | null }>();
+
+/** Call when the drag handle starts dragging (`onElementDragStart`). */
+export function startBlockDrag(view: EditorView) {
+  handleDrags.set(view, {});
+}
+
+/** The dragged blocks of the handle drag in progress, or null. */
+function handleContents(view: EditorView, slice: Slice | undefined): Fragment[] | null {
+  const drag = handleDrags.get(view);
+  if (!drag || !slice) return null;
+  if (drag.source === undefined) {
+    const parent = view.state.selection.$from.parent;
+    drag.source = parent.type.spec.content?.match(/^(listItem|taskItem)/) ? parent.type : null;
+  }
+  return blockContents(slice, drag.source);
+}
+
+const hasFiles = (event: DragEvent) => (event.dataTransfer?.files.length ?? 0) > 0;
 
 function blockDropPlugin(): Plugin {
   let line: HTMLElement | null = null;
@@ -120,22 +170,32 @@ function blockDropPlugin(): Plugin {
   };
 
   return new Plugin({
-    view() {
-      document.addEventListener("dragend", clear);
-      document.addEventListener("drop", clear);
+    view(view) {
+      // The drag is over (dropped anywhere, or cancelled): forget it, and
+      // the slice the handle left on the view, so a later drop from
+      // outside (a file) isn't taken for it.
+      const end = () => {
+        clear();
+        if (!handleDrags.has(view)) return;
+        handleDrags.delete(view);
+        view.dragging = null;
+      };
+      document.addEventListener("dragend", end);
+      document.addEventListener("drop", end);
       return {
         destroy() {
           clear();
-          document.removeEventListener("dragend", clear);
-          document.removeEventListener("drop", clear);
+          document.removeEventListener("dragend", end);
+          document.removeEventListener("drop", end);
         },
       };
     },
     props: {
       handleDOMEvents: {
-        // Block drags only: a text drag keeps Dropcursor's caret.
+        // Handle drags only: a text drag keeps Dropcursor's caret.
         dragover(view, event) {
-          const contents = blockContents(view.dragging?.slice);
+          if (hasFiles(event)) return false;
+          const contents = handleContents(view, view.dragging?.slice);
           if (!contents) return false;
           event.preventDefault();
           const t = targetAt(view, event, contents);
@@ -151,27 +211,23 @@ function blockDropPlugin(): Plugin {
       },
       handleDrop(view, event, slice, moved) {
         const t = target;
-        if (!blockContents(slice) || !view.dragging) return false;
+        if (hasFiles(event) || !handleContents(view, slice)) return false;
         clear();
         event.preventDefault();
         if (!t) return true;
         const tr = view.state.tr;
+        // The handle selected what it drags: that's what moves.
         if (moved) tr.deleteSelection();
         const pos = tr.mapping.map(t.pos);
-        const before = tr.doc;
-        tr.replaceRange(pos, pos, slice);
-        if (tr.doc.eq(before)) return true;
+        tr.insert(pos, t.content);
+        if (tr.doc.eq(view.state.doc)) return true;
         // The caret in the moved block (as after ⌘⇧↑ / ⌘⇧↓); a moved
         // image stays selected.
-        let start = pos;
-        tr.mapping.maps[tr.mapping.maps.length - 1].forEach((_f, _t, newFrom) => {
-          start = newFrom;
-        });
-        const $start = tr.doc.resolve(start);
+        const $start = tr.doc.resolve(pos);
         const node = $start.nodeAfter;
         const selection =
           node && node.isAtom && NodeSelection.isSelectable(node)
-            ? NodeSelection.create(tr.doc, start)
+            ? NodeSelection.create(tr.doc, pos)
             : (Selection.findFrom($start, 1, true) ?? Selection.near($start));
         tr.setSelection(selection);
         view.focus();
@@ -185,8 +241,8 @@ function blockDropPlugin(): Plugin {
 /**
  * Notion-style block drops for the drag handle: the drop line spans the
  * block it's next to (`.idea-drop-cursor`, colored in globals.css) and
- * the block lands where the line is. Ahead of Dropcursor, which then only
- * draws for text drags.
+ * the block lands where the line is. Ahead of Dropcursor, which still
+ * draws for every other drag (text, an image dragged by itself).
  */
 export const IdeaBlockDrop = Extension.create({
   name: "ideaBlockDrop",

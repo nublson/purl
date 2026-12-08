@@ -649,12 +649,79 @@ test.describe("Moving blocks in an idea", () => {
     await expect(items(page)).toHaveText(["One", "Two", "Three"]);
   });
 
-  test("a click on the handle selects its block", async ({ page }) => {
+  test("a click on the handle selects its block, and it shows", async ({ page }) => {
     await openListIdea(page);
     const after = editor(page).locator("> p", { hasText: "After" });
     await after.hover();
     await handle(page).click();
     await expect(after).toHaveClass(/ProseMirror-selectednode/);
+    expect(await after.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+  });
+
+  test("a list item dropped next to a paragraph becomes a list of its own", async ({ page }) => {
+    await openListIdea(page);
+    await items(page).nth(1).hover();
+    await expect(handle(page)).toBeVisible();
+    const after = editor(page).locator("> p", { hasText: "After" });
+    const box = (await after.boundingBox())!;
+    await handle(page).dragTo(after, { targetPosition: { x: box.width / 2, y: box.height - 2 } });
+    await expect(editor(page).locator("> ul")).toHaveCount(2);
+    await expect(editor(page).locator("> ul").first().locator("> li")).toHaveText(["One", "Three"]);
+    await expect(editor(page).locator("> ul").last().locator("> li")).toHaveText(["Two"]);
+  });
+
+  test("a handle drag dropped outside the text leaves nothing behind", async ({ page }) => {
+    await openListIdea(page);
+    await items(page).nth(1).hover();
+    await expect(handle(page)).toBeVisible();
+    await handle(page).dragTo(titleField(page));
+    await expect(items(page)).toHaveText(["One", "Two", "Three"]);
+    // The next drop from outside (a file) isn't taken for that block.
+    expect(
+      await page.evaluate(
+        () =>
+          (document.querySelector(".ProseMirror") as unknown as {
+            editor: { view: { dragging: unknown } };
+          }).editor.view.dragging,
+      ),
+    ).toBeNull();
+  });
+
+  test("an image dragged by itself moves, not copies", async ({ page }) => {
+    await page.route("https://example.test/**", (route) =>
+      route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+          "base64",
+        ),
+      }),
+    );
+    await openNewIdea(page);
+    await page.evaluate(() => {
+      const ed = (document.querySelector(".ProseMirror") as unknown as {
+        editor: { commands: { setContent(c: unknown): void; focus(p: string): void } };
+      }).editor;
+      const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+      ed.commands.setContent({
+        type: "doc",
+        content: [
+          p("First"),
+          { type: "image", attrs: { src: "https://example.test/a.png", alt: "pic", width: 200, height: 100 } },
+          p("Last"),
+        ],
+      });
+      ed.commands.focus("start");
+    });
+    const img = editor(page).locator('img[alt="pic"]');
+    await expect(img).toBeVisible();
+    const last = editor(page).locator("> p", { hasText: "Last" });
+    const box = (await last.boundingBox())!;
+    await img.dragTo(last, { targetPosition: { x: box.width - 4, y: box.height - 2 } });
+    await expect(editor(page).locator('img[alt="pic"]')).toHaveCount(1);
+    await expect(editor(page).locator("> p", { hasText: "First" })).toHaveCount(1);
   });
 
   test("⌘⇧↓ moves the list item at the caret", async ({ page }) => {

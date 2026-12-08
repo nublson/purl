@@ -117,6 +117,28 @@ describe("moveBlock", () => {
     expect((next.selection as NodeSelection).node.type.name).toBe("image");
   });
 
+  it("moves a list item selected by its grip, not its list", () => {
+    const doc = docOf(ul(li("A"), li("B"), li("C")));
+    let at = -1;
+    doc.descendants((n, pos) => {
+      if (at < 0 && n.type.name === "listItem" && n.textContent === "B") at = pos;
+    });
+    const state = EditorState.create({ doc, selection: NodeSelection.create(doc, at) });
+    const next = move(state, "up")!;
+    expect(outline(next.doc)).toEqual(["B", "A", "C"]);
+    expect((next.selection as NodeSelection).node.textContent).toBe("B");
+  });
+
+  it("moves a nested item selected by its grip among its siblings", () => {
+    const doc = docOf(ul(li("A", li("A1"), li("A2")), li("B")));
+    let at = -1;
+    doc.descendants((n, pos) => {
+      if (at < 0 && n.type.name === "listItem" && n.textContent === "A2") at = pos;
+    });
+    const state = EditorState.create({ doc, selection: NodeSelection.create(doc, at) });
+    expect(outline(move(state, "up")!.doc)).toEqual(["A", "  A2", "  A1", "B"]);
+  });
+
   it("a second move keeps moving the same block", () => {
     const once = move(caretIn(docOf(p("A"), p("B"), p("C")), "A"), "down")!;
     const twice = move(once, "down")!;

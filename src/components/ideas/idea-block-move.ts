@@ -16,7 +16,8 @@ export function moveBlock(state: EditorState, dir: "up" | "down"): Transaction |
   const { selection, doc } = state;
   let start: number;
   let node;
-  if (selection instanceof NodeSelection && selection.$from.depth === 0) {
+  // A selected node (an image, or a block its grip selected) is the block.
+  if (selection instanceof NodeSelection) {
     start = selection.from;
     node = selection.node;
   } else {
