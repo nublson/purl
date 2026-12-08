@@ -542,9 +542,10 @@ describe("verifyToken", () => {
     expect(mockVerifyApiKey).not.toHaveBeenCalled();
   });
 
-  it("returns undefined when the key is invalid", async () => {
+  it("returns undefined for an invalid purl_ key without trying OAuth", async () => {
     mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
-    expect(await verifyToken(reqWithBearer("bad"), "bad")).toBeUndefined();
+    expect(await verifyToken(reqWithBearer("purl_bad"), "purl_bad")).toBeUndefined();
+    expect(mockGetMcpSession).not.toHaveBeenCalled();
   });
 
   it("returns AuthInfo carrying the owning user id on a valid key", async () => {
@@ -569,8 +570,9 @@ describe("verifyToken", () => {
     expect(mockGetMcpSession).not.toHaveBeenCalled();
   });
 
-  it("falls back to an OAuth session when the key is not a valid API key", async () => {
-    mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
+  it("reads an OAuth token as an OAuth session, never as an API key, logging nothing", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockGetMcpSession.mockResolvedValue({
       accessToken: "oauth-token-1",
       clientId: "client-1",
@@ -585,12 +587,16 @@ describe("verifyToken", () => {
       scopes: ["openid", "profile"],
       extra: { userId: "user-2" },
     });
+    expect(mockVerifyApiKey).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
   });
 
   it.each(["links:save offline_access", "openid links:save"])(
     "rejects an OAuth token whose scopes include links:save (%s)",
     async (scopes) => {
-      mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
       mockGetMcpSession.mockResolvedValue({
         accessToken: "save-only-token",
         clientId: "client-1",
@@ -605,7 +611,6 @@ describe("verifyToken", () => {
   );
 
   it("still accepts an OAuth token with scopes openid offline_access", async () => {
-    mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
     mockGetMcpSession.mockResolvedValue({
       accessToken: "mcp-token",
       clientId: "client-1",
@@ -618,13 +623,11 @@ describe("verifyToken", () => {
   });
 
   it("returns undefined when no OAuth session is found", async () => {
-    mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
     mockGetMcpSession.mockResolvedValue(null);
     expect(await verifyToken(reqWithBearer("bad"), "bad")).toBeUndefined();
   });
 
   it("returns undefined when the OAuth access token is expired", async () => {
-    mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
     mockGetMcpSession.mockResolvedValue({
       accessToken: "expired-token",
       clientId: "client-1",
@@ -644,7 +647,6 @@ describe("verifyToken", () => {
   ])(
     "returns undefined when OAuth accessTokenExpiresAt is %s (fail closed)",
     async (_label, accessTokenExpiresAt) => {
-      mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
       mockGetMcpSession.mockResolvedValue({
         accessToken: "token-with-bad-expiry",
         clientId: "client-1",
@@ -662,7 +664,6 @@ describe("verifyToken", () => {
   );
 
   it("returns undefined when the OAuth session has no userId", async () => {
-    mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
     mockGetMcpSession.mockResolvedValue({
       accessToken: "oauth-token-1",
       clientId: "client-1",
@@ -676,7 +677,6 @@ describe("verifyToken", () => {
   });
 
   it("treats missing OAuth scopes as an empty array", async () => {
-    mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
     mockGetMcpSession.mockResolvedValue({
       accessToken: "oauth-token-1",
       clientId: "client-1",
@@ -688,17 +688,15 @@ describe("verifyToken", () => {
     expect(info?.scopes).toEqual([]);
   });
 
-  it("falls back to OAuth when verifyApiKey throws instead of crashing", async () => {
+  it("returns undefined when verifyApiKey throws instead of crashing", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockVerifyApiKey.mockRejectedValue(new Error("Invalid API key."));
-    mockGetMcpSession.mockResolvedValue(null);
-    expect(
-      await verifyToken(reqWithBearer("maybe-oauth-token"), "maybe-oauth-token"),
-    ).toBeUndefined();
-    expect(mockGetMcpSession).toHaveBeenCalled();
+    expect(await verifyToken(reqWithBearer("purl_x"), "purl_x")).toBeUndefined();
+    expect(mockGetMcpSession).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it("returns undefined when getMcpSession throws", async () => {
-    mockVerifyApiKey.mockResolvedValue({ valid: false, key: null });
     mockGetMcpSession.mockRejectedValue(new Error("network error"));
     expect(await verifyToken(reqWithBearer("bad"), "bad")).toBeUndefined();
   });
