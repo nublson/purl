@@ -316,6 +316,11 @@ test.describe("Mentioned files", () => {
     await expect(
       chips(page).filter({ hasText: "Shot A" }).locator("img"),
     ).toHaveAttribute("src", icon);
+    // At icon size, not the file's own (the editor's image-block rules
+    // once reached chips' images too).
+    const box = await chips(page).filter({ hasText: "Shot A" }).locator("img").boundingBox();
+    expect(box?.width).toBe(16);
+    expect(box?.height).toBe(16);
 
     await chips(page).filter({ hasText: "Shot A" }).click();
     const viewer = page.locator("[data-media-viewer][data-open]");
