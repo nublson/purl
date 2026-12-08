@@ -816,6 +816,35 @@ test.describe("The idea's title", () => {
     await expect(rows(page).filter({ hasText: "Trip to Lisbon" })).toHaveCount(1);
   });
 
+  test("the tab keeps the typed title when the router refreshes", async ({ page }) => {
+    // A refresh remounts the route's metadata `<title>` ("New idea"); in
+    // dev any page compiling triggers one. Held create: it lands on /ideas/new.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/ideas", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/ideas/new");
+    await expect(titleField(page)).toBeFocused();
+    await page.keyboard.type("Trip to Lisbon");
+    await expect(page).toHaveTitle("Trip to Lisbon · Purl");
+    const refreshed = page.waitForResponse((response) =>
+      Boolean(response.request().headers()["rsc"]),
+    );
+    await page.evaluate(() =>
+      (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh(),
+    );
+    await (await refreshed).finished();
+    // The refreshed head commits after its response.
+    await page.waitForTimeout(500);
+    await expect(page).toHaveTitle("Trip to Lisbon · Purl");
+    release();
+    await expect(page).toHaveURL(IDEA_URL);
+    await waitForSaved(page);
+    await expect(page).toHaveTitle("Trip to Lisbon · Purl");
+  });
+
   test("Enter in the title moves to the text", async ({ page }) => {
     await page.goto("/ideas/new");
     await expect(titleField(page)).toBeFocused();
