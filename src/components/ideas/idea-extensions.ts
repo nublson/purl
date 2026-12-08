@@ -22,6 +22,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, Selection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { moveBlock } from "@/components/ideas/idea-block-move";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 
 /**
@@ -176,7 +177,8 @@ const PasteCleanup = Extension.create({
  * Shortcuts beyond StarterKit's own (⌘⌥1–3 headings, ⌘⇧7 / ⌘⇧8 lists, ⌘B,
  * ⌘I) and TaskList's ⌘⇧9: ⌘K asks for a link on the selection
  * (`onLinkRequest`, the editor's link field), ⌘⌥0 turns a heading back into
- * a paragraph.
+ * a paragraph, ⌘⇧↑ / ⌘⇧↓ move the block at the caret (`moveBlock`: a list
+ * item or to-do within its list, else the top-level block).
  */
 /**
  * Whether the caret (an empty selection) is in the document's first
@@ -189,6 +191,13 @@ function inFirstTextblock(editor: Editor, atStart: boolean): boolean {
   const first = Selection.atStart(state.doc);
   if (selection.$from.parent !== first.$from.parent) return false;
   return atStart ? selection.from === first.from : view.endOfTextblock("up");
+}
+
+/** Moves the block at the caret (see `moveBlock`); always handled. */
+function moveBlockIn(editor: Editor, dir: "up" | "down"): boolean {
+  const tr = moveBlock(editor.state, dir);
+  if (tr) editor.view.dispatch(tr.scrollIntoView());
+  return true;
 }
 
 const IdeaShortcuts = Extension.create<{
@@ -206,6 +215,10 @@ const IdeaShortcuts = Extension.create<{
         return true;
       },
       "Mod-Alt-0": () => this.editor.commands.setParagraph(),
+      // Handled even where nothing moves (first or last place), so the
+      // browser's select-to-start/end doesn't fire instead.
+      "Mod-Shift-ArrowUp": () => moveBlockIn(this.editor, "up"),
+      "Mod-Shift-ArrowDown": () => moveBlockIn(this.editor, "down"),
       // Back to the title from the text's start. Only from a plain first
       // paragraph: at a heading's or a list's start, Backspace keeps undoing
       // it into a paragraph first.
