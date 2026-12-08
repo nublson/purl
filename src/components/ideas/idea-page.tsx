@@ -9,6 +9,7 @@ import { IdeaMediaViewer } from "@/components/ideas/idea-media-viewer";
 import { IDEA_TITLE_ROOM, IdeaTitleField } from "@/components/ideas/idea-title-field";
 import { useFolders } from "@/hooks/use-folders";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useIdeaAutosave } from "@/hooks/use-idea-autosave";
 import { useReturnRefresh } from "@/hooks/use-return-refresh";
 import { useStrayFileDropGuard } from "@/hooks/use-stray-file-drop-guard";
@@ -97,6 +98,9 @@ export function IdeaPage({
     () => false,
   );
   const [heading, setHeading] = useState(initialHeading);
+  // Null until the title changes here: the route's metadata already has it.
+  const [tabTitle, setTabTitle] = useState<string | null>(null);
+  useDocumentTitle(tabTitle);
   const { folders } = useFolders();
   // A new idea's `?folder=` is only taken if it's one of the user's
   // folders (no request: the list is already here), so a stale or foreign
@@ -118,7 +122,7 @@ export function IdeaPage({
   // The tab title and the heading follow the title, as the idea's own page
   // would have them.
   const onTitle = useCallback((title: string | null) => {
-    document.title = ideaDocumentTitle(title);
+    setTabTitle(ideaDocumentTitle(title));
     setHeading(ideaHeading(title));
   }, []);
   return (
