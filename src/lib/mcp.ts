@@ -31,6 +31,7 @@ import {
 } from "@/lib/links";
 import { MAX_BULK_LINK_IDS } from "@/lib/limits";
 import { SAVE_SCOPE } from "@/lib/oauth-scopes";
+import { API_KEY_PREFIX } from "@/lib/api-key-getter";
 import { broadcastLinksChanged } from "@/lib/realtime-broadcast";
 import { serializeLink } from "@/lib/serialize-link";
 import { isValidUrl } from "@/utils/url";
@@ -591,14 +592,19 @@ export async function readOAuthSession(
  * Validates the `Authorization: Bearer …` header, accepting either a
  * `purl_…` API key or an OAuth access token issued via the mcp plugin's
  * Connect flow, and attaches the owning user id to the request auth context.
+ *
+ * The prefix decides the path: OAuth access tokens never start with `purl_`,
+ * and asking the apiKey plugin about one makes Better Auth log
+ * `INVALID_API_KEY` on every OAuth request (noise in Sentry).
  */
 export async function verifyToken(
   req: Request,
   bearerToken?: string,
 ): Promise<AuthInfo | undefined> {
   if (!bearerToken) return undefined;
-  const apiKeyInfo = await verifyApiKeyToken(req, bearerToken);
-  if (apiKeyInfo) return apiKeyInfo;
+  if (bearerToken.startsWith(API_KEY_PREFIX)) {
+    return verifyApiKeyToken(req, bearerToken);
+  }
   const info = await readOAuthSession(req);
   // Save-only tokens (links:save, alone or mixed with other scopes) are for
   // the save endpoint; they must never reach the MCP tools.
