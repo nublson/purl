@@ -19,8 +19,10 @@ import { takeHeldKeyboard } from "@/lib/keyboard-handoff";
 import type { IdeaDoc, MentionLink } from "@/lib/ideas-shared";
 import { cn } from "@/lib/utils";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
-import { Reorder as GripIcon } from "reicon-react";
+import { NodeSelection } from "@tiptap/pm/state";
+import { BlockGrip } from "@/components/ideas/block-grip";
+import { startBlockDrag } from "@/components/ideas/idea-block-drop";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 
 /** Presses that aren't the page's background: the text, and every control. */
@@ -104,10 +106,37 @@ const EDITOR_CLASS = cn(
   "[&_[data-youtube-video]]:my-3 pointer-fine:[&_[data-youtube-video]]:cursor-pointer pointer-fine:[&_[data-youtube-video]_iframe]:pointer-events-none pointer-fine:[&_.ProseMirror-selectednode[data-youtube-video]_iframe]:pointer-events-auto [&_[data-youtube-video]_iframe]:aspect-video [&_[data-youtube-video]_iframe]:h-auto [&_[data-youtube-video]_iframe]:w-full [&_[data-youtube-video]_iframe]:rounded-lg",
   "[&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-2 [&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-offset-2 [&_:is(.ProseMirror-selectednode[data-idea-image]_:is(img,[data-image-fallback]),.ProseMirror-selectednode:is(video,audio,[data-youtube-video]))]:outline-ring",
   "[&_[data-uploading]]:opacity-60",
+  // A text block or list item its grip selected: tinted, as typing now
+  // replaces it.
+  "[&_:is(p,h1,h2,h3,li).ProseMirror-selectednode]:rounded-sm [&_:is(p,h1,h2,h3,li).ProseMirror-selectednode]:bg-accent",
+  // The block being dragged by its handle.
+  "[&_[data-block-dragging]]:opacity-40",
   "[&_.is-empty]:before:pointer-events-none [&_.is-empty]:before:float-left [&_.is-empty]:before:h-0 [&_.is-empty]:before:text-muted-foreground [&_.is-empty]:before:content-[attr(data-placeholder)]",
   // An empty line in a list says what it is (see `ideaPlaceholder`).
   "[&_li:not([data-checked])>p.is-empty]:before:content-['List_item'] [&_li[data-checked]>div>p.is-empty]:before:content-['To-do']",
 );
+
+/**
+ * Dims the block being dragged (`data-block-dragging`: the extension sets
+ * its own `data-dragging` on the handle) until the drag ends or drops;
+ * `on` false clears it.
+ */
+function markDragging(editor: Editor, pos: number | null, on: boolean) {
+  editor.view.dom
+    .querySelectorAll("[data-block-dragging]")
+    .forEach((el) => el.removeAttribute("data-block-dragging"));
+  if (!on || pos === null || pos < 0) return;
+  const dom = editor.view.nodeDOM(pos);
+  if (!(dom instanceof HTMLElement)) return;
+  dom.setAttribute("data-block-dragging", "");
+  const off = () => {
+    dom.removeAttribute("data-block-dragging");
+    document.removeEventListener("drop", off);
+    document.removeEventListener("dragend", off);
+  };
+  document.addEventListener("drop", off);
+  document.addEventListener("dragend", off);
+}
 
 /** The file picker's types: what an idea's text can hold. */
 const ACCEPT = UPLOAD_MIME_TYPES.join(",");
@@ -135,6 +164,9 @@ export default function IdeaEditor({
   const { user, uploadsEnabled } = useCurrentUser();
   const [popup] = useState(createMentionPopupStore);
   const [linkOpen, setLinkOpen] = useState(false);
+  /** The block the drag handle is beside (-1: none). */
+  const handlePos = useRef(-1);
+  const gripRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // The idea's links are in the chips' cache before the first chip draws.
@@ -240,15 +272,46 @@ export default function IdeaEditor({
     <>
       <EditorContent editor={editor} />
       {/* A grip beside the block under the pointer: drag it to move the
-          block. Pointers that hover only (touch moves text by selecting). */}
+          block, click it to select the block. Single list items and to-dos
+          get their own (`nested`); near a list's left edge it takes the
+          whole list. Pointers that hover only (touch moves text by
+          selecting). */}
       {editor && (
-        <DragHandle editor={editor} className="pointer-coarse:hidden">
+        <DragHandle
+          editor={editor}
+          nested={{ edgeDetection: "left" }}
+          onNodeChange={({ node, pos }) => {
+            handlePos.current = pos;
+            // A bullet or number sits outside its item's box: the grip
+            // goes left of it, not on it.
+            gripRef.current?.toggleAttribute(
+              "data-list-item",
+              node?.type.name === "listItem",
+            );
+          }}
+          onElementDragStart={() => {
+            startBlockDrag(editor.view);
+            markDragging(editor, handlePos.current, true);
+          }}
+          onElementDragEnd={() => markDragging(editor, null, false)}
+          // The extension hides it with `visibility`: it fades instead.
+          className="transition-[opacity,visibility] duration-150 ease-out-strong pointer-coarse:hidden motion-reduce:transition-none [&[style*='visibility:_hidden']]:opacity-0"
+        >
           <div
+            ref={gripRef}
             aria-hidden
             data-cy="idea-drag-handle"
-            className="mr-1 flex h-7 w-5 cursor-grab items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 ease-out-strong hover:bg-accent hover:text-foreground active:cursor-grabbing"
+            onClick={() => {
+              const pos = handlePos.current;
+              if (pos < 0 || !editor.state.doc.nodeAt(pos)) return;
+              editor.view.dispatch(
+                editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)),
+              );
+              editor.view.focus();
+            }}
+            className="mr-1.5 flex h-7 data-list-item:mr-[30px] w-5 cursor-grab items-center justify-center rounded-sm text-muted-foreground/70 transition-colors duration-150 ease-out-strong hover:bg-accent hover:text-foreground active:cursor-grabbing"
           >
-            <GripIcon className="size-4" />
+            <BlockGrip />
           </div>
         </DragHandle>
       )}

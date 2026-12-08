@@ -580,6 +580,160 @@ test.describe("Writing an idea", () => {
   });
 });
 
+/** A new idea with a bullet list One, Two, Three and a paragraph after it. */
+async function openListIdea(page: Page) {
+  await openNewIdea(page);
+  await page.keyboard.type("- One");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Two");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Three");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("After");
+  await expect(items(page)).toHaveText(["One", "Two", "Three"]);
+}
+
+const items = (page: Page) => editor(page).locator("ul > li");
+const handle = (page: Page) => page.locator('[data-cy="idea-drag-handle"]');
+
+test.describe("Moving blocks in an idea", () => {
+  test.beforeEach(async ({ page }) => {
+    const res = await page.request.get("/api/ideas");
+    test.skip(res.status() === 404, "Ideas is off: set IDEAS_USER_IDS=* in .env.e2e");
+  });
+
+  test("a single list item drags on its own, and undo puts it back", async ({ page }) => {
+    await openListIdea(page);
+    await items(page).nth(2).hover();
+    await expect(handle(page)).toBeVisible();
+    const one = items(page).nth(0);
+    const box = (await one.boundingBox())!;
+    await handle(page).dragTo(one, { targetPosition: { x: box.width / 2, y: 2 } });
+    await expect(items(page)).toHaveText(["Three", "One", "Two"]);
+    await expect(editor(page).locator("> p", { hasText: "After" })).toHaveCount(1);
+    // No drop line is left behind.
+    await expect(page.locator(".idea-drop-cursor")).toHaveCount(0);
+    await editor(page).click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(items(page)).toHaveText(["One", "Two", "Three"]);
+  });
+
+  test("a nested item drags out into the list above it", async ({ page }) => {
+    await openListIdea(page);
+    // "Two" becomes a child of "One".
+    await items(page).nth(1).click();
+    await page.keyboard.press("Tab");
+    await expect(editor(page).locator("ul ul > li")).toHaveText(["Two"]);
+    await editor(page).locator("ul ul > li").hover();
+    await expect(handle(page)).toBeVisible();
+    const three = items(page).filter({ hasText: "Three" });
+    const box = (await three.boundingBox())!;
+    await handle(page).dragTo(three, { targetPosition: { x: box.width - 4, y: box.height - 2 } });
+    await expect(editor(page).locator("ul ul")).toHaveCount(0);
+    await expect(items(page)).toHaveText(["One", "Three", "Two"]);
+    await expect(editor(page).locator("[data-block-dragging]")).toHaveCount(0);
+  });
+
+  test("a paragraph dropped on a list item's top half goes before the list", async ({
+    page,
+  }) => {
+    await openListIdea(page);
+    await editor(page).locator("> p", { hasText: "After" }).hover();
+    await expect(handle(page)).toBeVisible();
+    const one = items(page).nth(0);
+    const box = (await one.boundingBox())!;
+    // Far right of the line: ProseMirror alone would put it after "One".
+    await handle(page).dragTo(one, { targetPosition: { x: box.width - 4, y: 4 } });
+    await expect(editor(page).locator("> *").first()).toHaveText("After");
+    await expect(items(page)).toHaveText(["One", "Two", "Three"]);
+  });
+
+  test("a click on the handle selects its block, and it shows", async ({ page }) => {
+    await openListIdea(page);
+    const after = editor(page).locator("> p", { hasText: "After" });
+    await after.hover();
+    await handle(page).click();
+    await expect(after).toHaveClass(/ProseMirror-selectednode/);
+    expect(await after.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+  });
+
+  test("a list item dropped next to a paragraph becomes a list of its own", async ({ page }) => {
+    await openListIdea(page);
+    await items(page).nth(1).hover();
+    await expect(handle(page)).toBeVisible();
+    const after = editor(page).locator("> p", { hasText: "After" });
+    const box = (await after.boundingBox())!;
+    await handle(page).dragTo(after, { targetPosition: { x: box.width / 2, y: box.height - 2 } });
+    await expect(editor(page).locator("> ul")).toHaveCount(2);
+    await expect(editor(page).locator("> ul").first().locator("> li")).toHaveText(["One", "Three"]);
+    await expect(editor(page).locator("> ul").last().locator("> li")).toHaveText(["Two"]);
+  });
+
+  test("a handle drag dropped outside the text leaves nothing behind", async ({ page }) => {
+    await openListIdea(page);
+    await items(page).nth(1).hover();
+    await expect(handle(page)).toBeVisible();
+    await handle(page).dragTo(titleField(page));
+    await expect(items(page)).toHaveText(["One", "Two", "Three"]);
+    // The next drop from outside (a file) isn't taken for that block.
+    expect(
+      await page.evaluate(
+        () =>
+          (document.querySelector(".ProseMirror") as unknown as {
+            editor: { view: { dragging: unknown } };
+          }).editor.view.dragging,
+      ),
+    ).toBeNull();
+  });
+
+  test("an image dragged by itself moves, not copies", async ({ page }) => {
+    await page.route("https://example.test/**", (route) =>
+      route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+          "base64",
+        ),
+      }),
+    );
+    await openNewIdea(page);
+    await page.evaluate(() => {
+      const ed = (document.querySelector(".ProseMirror") as unknown as {
+        editor: { commands: { setContent(c: unknown): void; focus(p: string): void } };
+      }).editor;
+      const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+      ed.commands.setContent({
+        type: "doc",
+        content: [
+          p("First"),
+          { type: "image", attrs: { src: "https://example.test/a.png", alt: "pic", width: 200, height: 100 } },
+          p("Last"),
+        ],
+      });
+      ed.commands.focus("start");
+    });
+    const img = editor(page).locator('img[alt="pic"]');
+    await expect(img).toBeVisible();
+    const last = editor(page).locator("> p", { hasText: "Last" });
+    const box = (await last.boundingBox())!;
+    await img.dragTo(last, { targetPosition: { x: box.width - 4, y: box.height - 2 } });
+    await expect(editor(page).locator('img[alt="pic"]')).toHaveCount(1);
+    await expect(editor(page).locator("> p", { hasText: "First" })).toHaveCount(1);
+  });
+
+  test("⌘⇧↓ moves the list item at the caret", async ({ page }) => {
+    await openListIdea(page);
+    await items(page).nth(0).click();
+    await page.keyboard.press("ControlOrMeta+Shift+ArrowDown");
+    await expect(items(page)).toHaveText(["Two", "One", "Three"]);
+    await page.keyboard.press("ControlOrMeta+Shift+ArrowDown");
+    await expect(items(page)).toHaveText(["Two", "Three", "One"]);
+  });
+});
+
 test.describe("Writing an idea on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
