@@ -429,6 +429,9 @@ test.describe("Starting a new idea", () => {
     await expect(titleField(page)).toBeFocused();
     await page.keyboard.type("From the shortcut");
     await expect(titleField(page)).toHaveValue("From the shortcut");
+    // Saved before the test ends: a save still on its way would land after
+    // the next test's reset, as an idea that test never made.
+    await waitForSaved(page);
   });
 });
 
@@ -465,6 +468,9 @@ test.describe("Starting a new idea on a phone", () => {
     expect(
       await page.evaluate(() => (window as unknown as { __held?: boolean }).__held),
     ).toBe(true);
+    // Saved before the test ends: a save still on its way would land after
+    // the next test's reset, as an idea that test never made.
+    await waitForSaved(page);
   });
 
   test("a title typed before the page opened is saved with no further edit", async ({
@@ -479,8 +485,8 @@ test.describe("Starting a new idea on a phone", () => {
     await expect(page).toHaveURL(IDEA_URL);
     await waitForSaved(page);
     await page.goto("/home");
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page)).toContainText("Typed early");
+    // One idea with this title, however many other tests left behind.
+    await expect(rows(page).filter({ hasText: "Typed early" })).toHaveCount(1);
   });
 });
 
