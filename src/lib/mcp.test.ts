@@ -146,6 +146,14 @@ describe("registerPurlTools", () => {
     ]);
   });
 
+  it("toolLabel puts the same title on the tool and its annotations", async () => {
+    const { toolLabel } = await import("./mcp");
+    expect(toolLabel("List folders", { readOnlyHint: true, openWorldHint: false })).toEqual({
+      title: "List folders",
+      annotations: { title: "List folders", readOnlyHint: true, openWorldHint: false },
+    });
+  });
+
   // Claude's connector directory asks every tool for a title and the
   // read-only or destructive hint that applies.
   it("gives every tool a title and its read-only or destructive hint", () => {
