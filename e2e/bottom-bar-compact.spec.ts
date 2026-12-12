@@ -1,0 +1,238 @@
+import type { Page } from "@playwright/test";
+import { expect, test, waitForHydration } from "./fixtures";
+
+// The bottom bar on Home and folder pages: scrolling down shrinks it to a
+// centred "Search" pill, scrolling up (or focusing it) brings it back, and
+// it never shrinks while it's in use. Phones and tablets only: a touch
+// screen (a desktop's bar stays full).
+
+const bar = (page: Page) => page.locator('form[role="search"]');
+const field = (page: Page) =>
+  page.getByRole("searchbox", { name: "Search your links or paste a link to save" });
+const ideaButton = (page: Page) => page.locator('[data-cy="new-idea-button"]');
+const rows = (page: Page) => page.locator('[data-cy="link-item"]');
+
+async function seedLinks(
+  seed: { link: (l: { url: string; title: string; createdAt?: Date }) => Promise<string> },
+  count: number,
+) {
+  const now = Date.now();
+  for (let i = 0; i < count; i++) {
+    await seed.link({
+      url: `https://pearl-${i}.example`,
+      title: `Pearl ${i}`,
+      // Distinct times, so rows never swap places between reloads.
+      createdAt: new Date(now - i * 60_000),
+    });
+  }
+}
+
+async function openHome(page: Page) {
+  await page.goto("/home");
+  await waitForHydration(page, 'form[role="search"] input');
+  await page.waitForLoadState("networkidle");
+}
+
+/** Scrolls the list (it scrolls inside `<main>`) in ~100px steps, a frame apart. */
+async function scrollList(page: Page, dy: number) {
+  const direction = Math.sign(dy);
+  for (let left = Math.abs(dy); left > 0; left -= 100) {
+    await page
+      .locator("main")
+      .evaluate((el, y) => el.scrollBy(0, y), direction * Math.min(100, left));
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+  }
+}
+
+async function goCompact(page: Page) {
+  await scrollList(page, 400);
+  await expect(bar(page)).toHaveAttribute("data-compact", "");
+}
+
+// A touch screen at a tablet's width: where the bar shrinks.
+test.use({ colorScheme: "dark", hasTouch: true });
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+});
+
+test.describe("Bottom bar compact state", () => {
+  test("scrolling down shrinks the bar to the Search pill; scrolling up brings it back", async ({ page, seed }, testInfo) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+
+    await goCompact(page);
+    await expect(field(page)).toHaveAttribute("placeholder", "Search");
+    if (await ideaButton(page).count()) {
+      await expect(ideaButton(page)).toHaveAttribute("data-compact", "");
+    }
+    // 36px tall and centred, once the transition has settled.
+    const viewport = page.viewportSize()!;
+    await expect
+      .poll(async () => {
+        const box = (await bar(page).boundingBox())!;
+        return {
+          height: Math.round(box.height),
+          centred: Math.abs(box.x + box.width / 2 - viewport.width / 2) <= 1,
+        };
+      })
+      .toEqual({ height: 36, centred: true });
+    await page.screenshot({ path: testInfo.outputPath("bottom-bar-compact.png") });
+
+    await scrollList(page, -50);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+    await expect(field(page)).toHaveAttribute("placeholder", "Search or paste a link");
+    if (await ideaButton(page).count()) {
+      await expect(ideaButton(page)).not.toHaveAttribute("data-compact", /.*/);
+    }
+  });
+
+  test("the bar floats without a band", async ({ page, seed }) => {
+    await seedLinks(seed, 3);
+    await openHome(page);
+    await expect(bar(page)).toBeVisible();
+    await expect(page.locator("div[aria-hidden].fixed.inset-x-0.bottom-0")).toHaveCount(0);
+  });
+
+  test("tapping the pill focuses the field and expands it", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    await goCompact(page);
+
+    await bar(page).click();
+    await expect(field(page)).toBeFocused();
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+
+  test("tapping the pill's magnifier also focuses the field", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    await goCompact(page);
+    // Wait for the pill to settle, so the click lands where it's drawn.
+    await expect.poll(async () => Math.round((await bar(page).boundingBox())!.height)).toBe(36);
+
+    // The magnifier sits 12–28px in from the pill's start.
+    await bar(page).click({ position: { x: 20, y: 18 } });
+    await expect(field(page)).toBeFocused();
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+
+  test("focusing New idea from the keyboard while compact expands the bar", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    // Only with Ideas on (off in .env.e2e).
+    test.skip((await ideaButton(page).count()) === 0, "Ideas is off");
+    await goCompact(page);
+
+    // Still in the Tab order while compact (no inert), so focus can reach it.
+    await expect(ideaButton(page)).not.toHaveAttribute("inert", /.*/);
+    await ideaButton(page).focus();
+    await expect(ideaButton(page)).toBeFocused();
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+    await expect(ideaButton(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+
+  test("/ expands at once", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    await goCompact(page);
+
+    // Records data-instant appearing on the way (it's gone two frames later).
+    await bar(page).evaluate((form) => {
+      const w = window as unknown as { __sawInstant: boolean };
+      w.__sawInstant = false;
+      new MutationObserver(() => {
+        if (form.hasAttribute("data-instant")) w.__sawInstant = true;
+      }).observe(form, { attributes: true, attributeFilter: ["data-instant"] });
+    });
+    await page.keyboard.press("/");
+    await expect(field(page)).toBeFocused();
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+    expect(
+      await page.evaluate(() => (window as unknown as { __sawInstant: boolean }).__sawInstant),
+    ).toBe(true);
+  });
+
+  test("focusing the full bar from the keyboard changes nothing", async ({ page, seed }) => {
+    await seedLinks(seed, 3);
+    await openHome(page);
+
+    await bar(page).evaluate((form) => {
+      const w = window as unknown as { __sawInstant: boolean };
+      w.__sawInstant = false;
+      new MutationObserver(() => {
+        if (form.hasAttribute("data-instant")) w.__sawInstant = true;
+      }).observe(form, { attributes: true, attributeFilter: ["data-instant"] });
+    });
+    await page.keyboard.press("/");
+    await expect(field(page)).toBeFocused();
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    expect(
+      await page.evaluate(() => (window as unknown as { __sawInstant: boolean }).__sawInstant),
+    ).toBe(false);
+  });
+
+  test("text in the field keeps it full; clearing the field doesn't shrink the bar until the next scroll down", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+
+    await field(page).fill("a");
+    await field(page).blur();
+    await scrollList(page, 400);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+
+    await field(page).fill("");
+    await field(page).blur();
+    // The whole list's first page is back, so the list scrolls again.
+    await expect(rows(page)).toHaveCount(30);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+
+    await scrollList(page, 200);
+    await expect(bar(page)).toHaveAttribute("data-compact", "");
+  });
+
+  test("selecting brings the bar back", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    await goCompact(page);
+
+    // A row on screen, so selecting it doesn't scroll the list. On touch its
+    // checkbox shows after a long-press; the click stands in for that.
+    const row = rows(page).nth(10);
+    await expect(row).toBeInViewport();
+    await row.getByRole("checkbox").evaluate((el) => (el as HTMLElement).click());
+    await expect(page.getByRole("toolbar", { name: "Selected links" })).toBeVisible();
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+
+  test("a short list never shrinks", async ({ page, seed }) => {
+    await seedLinks(seed, 2);
+    await openHome(page);
+    await scrollList(page, 400);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+
+  test("reduced motion never shrinks", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openHome(page);
+    await scrollList(page, 400);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+});
+
+test.describe("Bottom bar on a desktop", () => {
+  test.use({ hasTouch: false });
+
+  test("a mouse and keyboard screen never shrinks the bar", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    await scrollList(page, 600);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", "");
+  });
+});

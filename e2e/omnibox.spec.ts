@@ -350,8 +350,18 @@ test.describe("Search field on a phone", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(375 - 16);
     expect(box.y + box.height).toBeLessThanOrEqual(812 - 16);
     expect(box.y).toBeGreaterThan(700);
-    // The band behind it is solid up to its top (then fades).
-    const band = page.locator('form[role="search"]').locator("xpath=preceding-sibling::div[1]");
-    expect(await band.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("linear-gradient");
+    // It floats over the list: no band of page color behind it.
+    await expect(page.locator("div[aria-hidden].fixed.inset-x-0.bottom-0")).toHaveCount(0);
+  });
+});
+
+test.describe("Search field on a touch phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("a folder's placeholder names the folder alone, and a long one ends in an ellipsis", async ({ page, seed }) => {
+    await seed.folder({ name: "Reading", slug: "reading" });
+    await open(page, "/folders/reading");
+    await expect(field(page)).toHaveAttribute("placeholder", "Search Reading");
+    await expect(field(page)).toHaveCSS("text-overflow", "ellipsis");
   });
 });
