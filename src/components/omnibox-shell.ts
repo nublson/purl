@@ -1,8 +1,9 @@
 /**
- * The band of page background behind something pinned to the bottom (the
- * search field, a shared folder's footer), so content scrolling underneath
- * doesn't show below or around it: solid exactly up to a 44px bar's top
- * (1rem + 44px + the safe area), then a 1.75rem fade.
+ * The band of page background behind a shared folder's footer (bare text),
+ * so content scrolling underneath doesn't show below or around it: solid
+ * exactly up to a 44px bar's top (1rem + 44px + the safe area), then a
+ * 1.75rem fade. The search field floats without one: its own surface and
+ * shadow keep it legible.
  */
 export const BOTTOM_BAR_BAND =
   "pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(5.5rem+var(--bottom-inset))] bg-[linear-gradient(to_top,var(--background)_calc(3.75rem+var(--bottom-inset)),transparent)]";
@@ -15,6 +16,23 @@ export const BOTTOM_BAR_BAND =
  */
 export const OMNIBOX_SHELL =
   "fixed inset-x-0 bottom-[calc(1rem+var(--bottom-inset))] z-30 mx-auto flex h-11 w-[calc(100%-2rem)] max-w-2xl items-center gap-2 rounded-xl bg-popover ps-3 pe-1.5 text-popover-foreground shadow-[0_0_0_1px_var(--border),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]";
+
+/**
+ * The search field's compact state (`data-compact`, while scrolling down
+ * the list): a 36px "Search" pill, alone and centred (no `OMNIBOX_IDEA_ROOM`
+ * shift), 4px lower. The radius is half its height, not `rounded-full`:
+ * `rounded-full`'s huge radius would interpolate badly from the field's 12px.
+ */
+export const OMNIBOX_COMPACT =
+  "data-[compact]:h-9 data-[compact]:w-[7.75rem] data-[compact]:rounded-[18px] data-[compact]:translate-x-0 data-[compact]:translate-y-1";
+
+/**
+ * How the bottom bar moves between full and compact: it answers (expands)
+ * faster than it steps back, and keyboard focus (`data-instant`) doesn't
+ * animate at all. Pair with a `transition-[…]` list.
+ */
+export const BAR_MOTION =
+  "duration-[180ms] data-[compact]:duration-[240ms] ease-out-strong data-[instant]:duration-0 motion-reduce:transition-none";
 
 /**
  * With Ideas on, a New idea button sits at the search field's start

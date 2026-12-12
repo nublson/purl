@@ -18,6 +18,7 @@ import { DropHandler } from "@/components/drop-handler";
 import { PasteHandler } from "@/components/paste-handler";
 import { MediaViewerLazy, loadMediaViewer } from "@/components/media-viewer-lazy";
 import { UploadInput } from "@/components/upload-input";
+import { useCompactBar } from "@/hooks/use-compact-bar";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   LinkResultsSkeleton,
@@ -38,7 +39,11 @@ import {
   type LinksMovedDetail,
 } from "@/lib/leaving-links";
 import { coolPreviews } from "@/lib/link-preview-warmth";
-import { linkSelection, setSelectableLinks } from "@/lib/link-selection";
+import {
+  linkSelection,
+  setSelectableLinks,
+  useIsSelectionActive,
+} from "@/lib/link-selection";
 import { isViewerLink, mediaViewer, onCloseSettled } from "@/lib/media-viewer";
 import { pearlParam } from "@/lib/media-viewer-url";
 import { useMediaViewerUrl } from "@/lib/media-viewer-url-hook";
@@ -176,6 +181,15 @@ export function HomeShell({
   const searchParams = useSearchParams();
   // The search field. `?q=` (from a folder's "Search all links") seeds it.
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
+  // The bottom bar shrinks to a pill while you scroll down the list, but
+  // never while it's in use: text in the field, or links selected (the
+  // selection bar sits a fixed distance above the full bar).
+  const selectionActive = useIsSelectionActive();
+  const {
+    compact: barCompact,
+    instant: barInstant,
+    expand: expandBar,
+  } = useCompactBar(Boolean(query) || selectionActive);
   // What the list is filtered by: the field, trimmed and debounced.
   const [searchQuery, setSearchQuery] = useState("");
   const searchQueryRef = useRef("");
@@ -1206,8 +1220,15 @@ export function HomeShell({
           order follows the screen (list, selection bar, search field). */}
       <LinkSelectionBar folderOf={folderOf} kindOf={kindOf} />
       {/* Touch screens: start an idea from the field's start. */}
-      <NewIdeaButton />
+      <NewIdeaButton
+        compact={barCompact}
+        instant={barInstant}
+        onFocusIn={() => expandBar({ instant: true })}
+      />
       <LinkOmnibox
+        compact={barCompact}
+        instant={barInstant}
+        onFocusIn={(fromPointer) => expandBar({ instant: !fromPointer })}
         value={query}
         onChange={setQuery}
         onSave={saveFromField}

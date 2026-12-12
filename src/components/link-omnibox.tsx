@@ -7,7 +7,8 @@ import { Paperclip, Search, X } from "reicon-react";
 import * as React from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
-  BOTTOM_BAR_BAND,
+  BAR_MOTION,
+  OMNIBOX_COMPACT,
   OMNIBOX_IDEA_ROOM,
   OMNIBOX_SHELL,
 } from "./omnibox-shell";
@@ -18,6 +19,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 const FIELD_BUTTON =
   "flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-[opacity,scale,filter,color,background-color] duration-150 ease-out-strong hover:bg-accent hover:text-foreground";
 
+/** A press on the bar outside the field itself and its buttons. */
+function onFieldArea(target: EventTarget): boolean {
+  return target instanceof Element && !target.closest("input, button");
+}
+
 /** Keys that focus the field from anywhere on the page. */
 const FOCUS_KEY = "/";
 
@@ -27,6 +33,10 @@ const FOCUS_KEY = "/";
  * (or several: `canSave`), Enter saves it instead. `/` or ⌘/Ctrl+K focuses it, Esc
  * clears it (and leaves it when already empty). With `onAddFiles` (uploads
  * on), an Add files button sits at its end while it's empty.
+ *
+ * `compact` (scrolling down the list, `useCompactBar`) draws it as a small
+ * "Search" pill; it's still the same field, so a tap on it focuses it, and
+ * `onFocusIn` lets the page bring it back to full.
  */
 export function LinkOmnibox({
   value,
@@ -35,6 +45,9 @@ export function LinkOmnibox({
   canSave,
   placeholder,
   onAddFiles,
+  compact = false,
+  instant = false,
+  onFocusIn,
   className,
 }: {
   value: string;
@@ -45,9 +58,18 @@ export function LinkOmnibox({
   placeholder: string;
   /** Opens the page's file picker; no Add files button without it. */
   onAddFiles?: () => void;
+  /** Drawn as the compact "Search" pill. */
+  compact?: boolean;
+  /** Changes state without a transition (focus from a keyboard). */
+  instant?: boolean;
+  /** The field took focus; `fromPointer` when a tap or click brought it. */
+  onFocusIn?: (fromPointer: boolean) => void;
   className?: string;
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null);
+  // A press on the bar that may focus the field: that focus came from a
+  // pointer, not a keyboard. Cleared once the press's click has run.
+  const pressed = React.useRef(false);
   const { ideasEnabled } = useCurrentUser();
 
   React.useEffect(() => {
@@ -60,6 +82,7 @@ export function LinkOmnibox({
       if (!isFocusKey) return;
       if (isTypingTarget(event.target) || isOverlayOpen()) return;
       event.preventDefault();
+      pressed.current = false;
       inputRef.current?.focus();
       inputRef.current?.select();
     };
@@ -68,101 +91,128 @@ export function LinkOmnibox({
   }, []);
 
   return (
-    <>
-      {/* Rows scroll under the field: a band of page background (solid up to
-          the field, then fading out above it, like the header's at the top)
-          keeps them from showing below and around it. */}
-      <div aria-hidden className={BOTTOM_BAR_BAND} />
-      <form
-        role="search"
-        className={cn(
-          // Same raised surface and layered shadow as the selection bar.
-          OMNIBOX_SHELL,
-          ideasEnabled && OMNIBOX_IDEA_ROOM,
-          // Focused: the 1px edge takes the ring color (the input itself has
-          // no outline). Only that shadow changes; nothing moves.
-          "transition-[box-shadow] duration-150 ease-out-strong has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ring),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]",
-          className,
-        )}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canSave) onSave();
-          else inputRef.current?.blur();
+    // Floats over the list with no band behind it: its own surface and
+    // shadow keep it legible, and rows show around it.
+    <form
+      role="search"
+      data-bottom-bar
+      data-compact={compact ? "" : undefined}
+      data-instant={instant ? "" : undefined}
+      className={cn(
+        // Same raised surface and layered shadow as the selection bar.
+        OMNIBOX_SHELL,
+        ideasEnabled && OMNIBOX_IDEA_ROOM,
+        OMNIBOX_COMPACT,
+        // Focused: the 1px edge takes the ring color (the input itself has
+        // no outline). Compact: the box shrinks in place (one fixed,
+        // isolated element, so its size may animate).
+        "transition-[width,height,translate,border-radius,box-shadow] has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ring),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]",
+        BAR_MOTION,
+        className,
+      )}
+      onPointerDown={() => {
+        pressed.current = true;
+      }}
+      onPointerCancel={() => {
+        pressed.current = false;
+      }}
+      // A press anywhere on the bar but its buttons is a press on the field
+      // (the compact pill is mostly magnifier): keep focus from leaving on
+      // mousedown, and focus the field in the click, the same gesture, so
+      // iOS raises the keyboard.
+      onMouseDown={(event) => {
+        if (!onFieldArea(event.target)) return;
+        event.preventDefault();
+      }}
+      onClick={(event) => {
+        if (onFieldArea(event.target)) inputRef.current?.focus();
+        setTimeout(() => {
+          pressed.current = false;
+        });
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSave) onSave();
+        else inputRef.current?.blur();
+      }}
+    >
+      <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <input
+        ref={inputRef}
+        type="search"
+        // "Go" on phone keyboards: Enter saves a URL or ends the search.
+        enterKeyHint={canSave ? "go" : "search"}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        aria-label="Search your links or paste a link to save"
+        placeholder={compact ? "Search" : placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onFocus={() => {
+          onFocusIn?.(pressed.current);
+          pressed.current = false;
         }}
-      >
-        <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <input
-          ref={inputRef}
-          type="search"
-          // "Go" on phone keyboards: Enter saves a URL or ends the search.
-          enterKeyHint={canSave ? "go" : "search"}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          aria-label="Search your links or paste a link to save"
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            if (value) onChange("");
-            else event.currentTarget.blur();
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          if (value) onChange("");
+          else event.currentTarget.blur();
+        }}
+        // 16px text: iOS zooms the page into smaller inputs.
+        className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:pointer-fine:text-sm [&::-webkit-search-cancel-button]:hidden"
+      />
+      {/* ✕ (with text) and Add files (empty) share one spot and
+          cross-fade: opacity, scale and blur (opacity only with reduced
+          motion). Both stay mounted; the hidden one is inert. Without
+          uploads, the ✕ alone. Compact, both are hidden and their spot
+          takes no room, so "Search" fits the pill. */}
+      <div className="grid shrink-0 place-items-center *:col-start-1 *:row-start-1 in-data-[compact]:w-0">
+        <button
+          type="button"
+          aria-label="Clear search"
+          inert={!value}
+          className={cn(
+            FIELD_BUTTON,
+            !value &&
+              "pointer-events-none scale-25 opacity-0 blur-[4px] motion-reduce:scale-100 motion-reduce:blur-none",
+          )}
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
           }}
-          // 16px text: iOS zooms the page into smaller inputs.
-          className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:pointer-fine:text-sm [&::-webkit-search-cancel-button]:hidden"
-        />
-        {/* ✕ (with text) and Add files (empty) share one spot and
-            cross-fade: opacity, scale and blur (opacity only with reduced
-            motion). Both stay mounted; the hidden one is inert. Without
-            uploads, the ✕ alone. */}
-        <div className="grid shrink-0 place-items-center *:col-start-1 *:row-start-1">
-          <button
-            type="button"
-            aria-label="Clear search"
-            inert={!value}
-            className={cn(
-              FIELD_BUTTON,
-              !value &&
-                "pointer-events-none scale-25 opacity-0 blur-[4px] motion-reduce:scale-100 motion-reduce:blur-none",
-            )}
-            onClick={() => {
-              onChange("");
-              inputRef.current?.focus();
-            }}
-          >
-            <X className="size-4" />
-          </button>
-          {onAddFiles ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Add files"
-                  aria-keyshortcuts={UPLOAD_SHORTCUT}
-                  inert={Boolean(value)}
-                  data-cy="omnibox-add-files"
-                  className={cn(
-                    FIELD_BUTTON,
-                    // 44px to the touch, 32px drawn, like the selection bar.
-                    "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5",
-                    value &&
-                      "pointer-events-none scale-25 opacity-0 blur-[4px] motion-reduce:scale-100 motion-reduce:blur-none",
-                  )}
-                  onClick={onAddFiles}
-                >
-                  <Paperclip className="size-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={8}>
-                Add files
-                <Kbd>{UPLOAD_SHORTCUT}</Kbd>
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
-        </div>
-      </form>
-    </>
+        >
+          <X className="size-4" />
+        </button>
+        {onAddFiles ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Add files"
+                aria-keyshortcuts={UPLOAD_SHORTCUT}
+                inert={Boolean(value) || compact}
+                data-cy="omnibox-add-files"
+                className={cn(
+                  FIELD_BUTTON,
+                  // 44px to the touch, 32px drawn, like the selection bar.
+                  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5",
+                  (value || compact) &&
+                    "pointer-events-none scale-25 opacity-0 blur-[4px] motion-reduce:scale-100 motion-reduce:blur-none",
+                )}
+                onClick={onAddFiles}
+              >
+                <Paperclip className="size-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={8}>
+              Add files
+              <Kbd>{UPLOAD_SHORTCUT}</Kbd>
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
+      </div>
+    </form>
   );
 }
