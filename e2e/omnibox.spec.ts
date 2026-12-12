@@ -354,3 +354,14 @@ test.describe("Search field on a phone", () => {
     await expect(page.locator("div[aria-hidden].fixed.inset-x-0.bottom-0")).toHaveCount(0);
   });
 });
+
+test.describe("Search field on a touch phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("a folder's placeholder names the folder alone, and a long one ends in an ellipsis", async ({ page, seed }) => {
+    await seed.folder({ name: "Reading", slug: "reading" });
+    await open(page, "/folders/reading");
+    await expect(field(page)).toHaveAttribute("placeholder", "Search Reading");
+    await expect(field(page)).toHaveCSS("text-overflow", "ellipsis");
+  });
+});

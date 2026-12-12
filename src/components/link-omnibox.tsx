@@ -172,8 +172,9 @@ export function LinkOmnibox({
           if (value) onChange("");
           else event.currentTarget.blur();
         }}
-        // 16px text: iOS zooms the page into smaller inputs.
-        className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:pointer-fine:text-sm [&::-webkit-search-cancel-button]:hidden"
+        // 16px text: iOS zooms the page into smaller inputs. A placeholder
+        // longer than the field ends in an ellipsis, not a cut glyph.
+        className="h-full min-w-0 flex-1 text-ellipsis bg-transparent text-base outline-none placeholder:text-muted-foreground sm:pointer-fine:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {/* ✕ (with text) and Add files (empty) share one spot and
           cross-fade: opacity, scale and blur (opacity only with reduced

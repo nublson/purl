@@ -19,6 +19,7 @@ import { PasteHandler } from "@/components/paste-handler";
 import { MediaViewerLazy, loadMediaViewer } from "@/components/media-viewer-lazy";
 import { UploadInput } from "@/components/upload-input";
 import { useCompactBar } from "@/hooks/use-compact-bar";
+import { useIsPhone } from "@/hooks/use-is-phone";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   LinkResultsSkeleton,
@@ -177,6 +178,7 @@ export function HomeShell({
   const { setLinksTotal } = useLinksSyncActions();
   const { refresh: refreshFolders } = useFolders();
   const currentFolder = useCurrentFolder();
+  const isPhone = useIsPhone();
   const router = useRouter();
   const searchParams = useSearchParams();
   // The search field. `?q=` (from a folder's "Search all links") seeds it.
@@ -1238,7 +1240,8 @@ export function HomeShell({
         }
         placeholder={
           folderId
-            ? `Search ${folderPlaceholderName(currentFolder?.name)} or paste a link`
+            ? // A phone's field has room for the folder or the hint, not both.
+              `Search ${folderPlaceholderName(currentFolder?.name)}${isPhone ? "" : " or paste a link"}`
             : "Search or paste a link"
         }
       />
