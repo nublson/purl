@@ -20,11 +20,14 @@ export const OMNIBOX_SHELL =
 /**
  * The search field's compact state (`data-compact`, while scrolling down
  * the list): a 36px "Search" pill, alone and centred (no `OMNIBOX_IDEA_ROOM`
- * shift), 4px lower. The radius is half its height, not `rounded-full`:
- * `rounded-full`'s huge radius would interpolate badly from the field's 12px.
+ * shift), 4px lower. Sized to its magnifier and "Search" with 12px either
+ * side (the end's 4px plus the gap before the collapsed button slot), so
+ * it reads centred; it clips, so a button fading out never pokes past it.
+ * The radius is half its height, not `rounded-full`: `rounded-full`'s huge
+ * radius would interpolate badly from the field's 12px.
  */
 export const OMNIBOX_COMPACT =
-  "data-[compact]:h-9 data-[compact]:w-[7.75rem] data-[compact]:rounded-[18px] data-[compact]:translate-x-0 data-[compact]:translate-y-1";
+  "data-[compact]:h-9 data-[compact]:w-[6.5rem] data-[compact]:pe-1 data-[compact]:overflow-hidden data-[compact]:rounded-[18px] data-[compact]:translate-x-0 data-[compact]:translate-y-1";
 
 /**
  * How the bottom bar moves between full and compact: it answers (expands)
