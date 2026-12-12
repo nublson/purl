@@ -32,7 +32,7 @@ export const OMNIBOX_COMPACT =
  * animate at all. Pair with a `transition-[…]` list.
  */
 export const BAR_MOTION =
-  "duration-[180ms] data-[compact]:duration-[240ms] ease-out-strong data-[instant]:duration-0 motion-reduce:transition-none";
+  "duration-150 data-[compact]:duration-[240ms] ease-out-strong data-[instant]:duration-0 motion-reduce:transition-none";
 
 /**
  * With Ideas on, a New idea button sits at the search field's start

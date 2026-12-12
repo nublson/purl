@@ -44,7 +44,7 @@ The app's bars sit still while the list moves, so they read as painted on. The b
 - **Tapping the compact pill** lands on the field itself, so it focuses and expands in one tap.
 - **Scroll source:** the page's own scroll container (on app pages the list scrolls inside `<main>`, not the window). Overscroll (negative or past-the-end positions) is ignored.
 
-**Motion:** CSS transitions, so a change of direction reverses mid-way. Shrinking 240ms, expanding 180ms (the system answering faster than it steps back), both `var(--ease-out-strong)`. Expanding because focus arrived from the keyboard (`/`, ⌘K, Tab) is instant: keyboard actions never animate.
+**Motion:** CSS transitions, so a change of direction reverses mid-way. Shrinking 240ms, expanding 150ms (180ms in the first build; lowered so the press and focus ring keep their 150ms) (the system answering faster than it steps back), both `var(--ease-out-strong)`. Expanding because focus arrived from the keyboard (`/`, ⌘K, Tab) is instant: keyboard actions never animate.
 
 **Reduced motion:** the bar never shrinks.
 
