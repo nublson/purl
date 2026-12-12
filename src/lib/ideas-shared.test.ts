@@ -259,6 +259,15 @@ describe("pasteIntoTitle", () => {
     const full = "a".repeat(120);
     expect(pasteIntoTitle(full, 120, 120, "more")).toEqual({ value: full, caret: 120 });
   });
+
+  it("counts UTF-16 code units the way the server does when pasting", () => {
+    const prefix = "😀".repeat(59);
+    expect(prefix).toHaveLength(118);
+    const out = pasteIntoTitle(prefix, 118, 118, "😀😀");
+    expect(out.value).toHaveLength(120);
+    expect(out.value).toBe(`${prefix}😀`);
+    expect(out.caret).toBe(120);
+  });
 });
 
 describe("normalizeIdeaTitle", () => {

@@ -227,6 +227,23 @@ describe("createIdea, title and cover", () => {
     ).rejects.toMatchObject({ code: "INVALID_TITLE" });
   });
 
+  it("accepts a title of exactly 120 UTF-16 code units", async () => {
+    const title = "😀".repeat(60);
+    expect(title).toHaveLength(120);
+    vi.mocked(prisma.idea.count).mockResolvedValue(0);
+    vi.mocked(prisma.idea.create).mockResolvedValue(row({ title }) as never);
+    const out = await createIdea("u1", { content: doc("x"), title });
+    expect(out.title).toBe(title);
+  });
+
+  it("refuses a title over 120 UTF-16 code units (emoji outside BMP)", async () => {
+    const title = `${"😀".repeat(60)}a`;
+    expect(title).toHaveLength(121);
+    await expect(createIdea("u1", { content: doc("x"), title })).rejects.toMatchObject({
+      code: "INVALID_TITLE",
+    });
+  });
+
   it("reads the cover back from the row", async () => {
     vi.mocked(prisma.idea.count).mockResolvedValue(0);
     vi.mocked(prisma.idea.create).mockResolvedValue(
