@@ -31,9 +31,11 @@ The app's bars sit still while the list moves, so they read as painted on. The b
 
 **Where:** Home and folder pages (`HomeShell`). The page skeleton stays full size.
 
+**No band:** the bar floats over the list. The band of page color behind it (`BOTTOM_BAR_BAND` in `LinkOmnibox`) goes, so rows show around and below the field; its own opaque surface and shadow keep it legible, and the list's bottom padding (`pb-36` in `LinkViewFrame`) still lets the last row scroll clear of it. The shared folder page's footer keeps the band: it's bare text and needs it.
+
 **States:** `full` (today's bar) and `compact`.
 
-- **Compact:** the field is a 36px-tall pill just wide enough for the magnifier and "Search" (the placeholder shortens; Add files fades out), alone and centred, a few px lower; the band behind it shortens to match. The New idea circle steps out (fades and scales to 0.9 as its slot closes, and takes no taps) and comes back with the full bar, so starting an idea while compact takes a small scroll up first (`N` and the header's + still work).
+- **Compact:** the field is a 36px-tall pill just wide enough for the magnifier and "Search" (the placeholder shortens; Add files fades out), alone and centred, a few px lower. The New idea circle steps out (fades and scales to 0.9 as its slot closes, and takes no taps) and comes back with the full bar, so starting an idea while compact takes a small scroll up first (`N` and the header's + still work).
 - **Going compact:** a downward scroll of at least 24px (since the last change of direction) once the list is more than 64px from its top.
 - **Back to full:** any upward scroll of 8px or more, being within 64px of the top, reaching the end of the list (within 8px), or focus entering the bar.
 - **Never compact:** while focus is inside the bar, the field holds text, links are selected (the selection bar is up), the idea fan is open, the on-screen keyboard is open, or the list doesn't scroll.
