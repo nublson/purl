@@ -24,7 +24,7 @@ The app's bars sit still while the list moves, so they read as painted on. The b
 
 - **A. Shrink while reading (picked).** Field and button contract into a small pill, Safari-on-iPhone style. Most alive, keeps saving in reach; the most work.
 - B. Slide the whole bar away, back on scroll up. Simplest, most room, but hides the save entry while reading.
-  - Prototyped three forms of A (`.prototypes/bottom-bar-prototype.html`, local only): **A1 centred pill (picked)**: the field becomes a small "Search" pill with the circle shrunk beside it; A2 merged capsule (the circle folds into the pill as 💡 | 🔍 Search); A3 the whole bar scaled to 84% (transform only, but text smaller at rest). The default timings below were kept.
+  - Prototyped three forms of A (`.prototypes/bottom-bar-prototype.html`, local only): **A1 centred pill (picked)**: the field becomes a small "Search" pill and the New idea circle steps out; A2 merged capsule (the circle folds into the pill as 💡 | 🔍 Search); A3 the whole bar scaled to 84% (transform only, but text smaller at rest). The default timings below were kept.
 - C. Stay put, react to depth only (shadow and band follow what's underneath). Costs nothing in use, likely too quiet to feel alive.
 
 ## The design
@@ -33,11 +33,11 @@ The app's bars sit still while the list moves, so they read as painted on. The b
 
 **States:** `full` (today's bar) and `compact`.
 
-- **Compact:** the field is a 36px-tall pill just wide enough for the magnifier and "Search" (the placeholder shortens; Add files fades out), and the New idea circle shrinks to 36px beside it with the same 8px gap. The pair stays centred where the bar is and sits a few px lower; the band behind it shortens to match.
+- **Compact:** the field is a 36px-tall pill just wide enough for the magnifier and "Search" (the placeholder shortens; Add files fades out), alone and centred, a few px lower; the band behind it shortens to match. The New idea circle steps out (fades and scales to 0.9 as its slot closes, and takes no taps) and comes back with the full bar, so starting an idea while compact takes a small scroll up first (`N` and the header's + still work).
 - **Going compact:** a downward scroll of at least 24px (since the last change of direction) once the list is more than 64px from its top.
 - **Back to full:** any upward scroll of 8px or more, being within 64px of the top, reaching the end of the list (within 8px), or focus entering the bar.
 - **Never compact:** while focus is inside the bar, the field holds text, links are selected (the selection bar is up), the idea fan is open, the on-screen keyboard is open, or the list doesn't scroll.
-- **Tapping the compact pill** lands on the field itself, so it focuses and expands in one tap; tapping the small circle does what it does today (new idea; long-press opens the fan, which expands the bar).
+- **Tapping the compact pill** lands on the field itself, so it focuses and expands in one tap.
 - **Scroll source:** the page's own scroll container (on app pages the list scrolls inside `<main>`, not the window). Overscroll (negative or past-the-end positions) is ignored.
 
 **Motion:** CSS transitions, so a change of direction reverses mid-way. Shrinking 240ms, expanding 180ms (the system answering faster than it steps back), both `var(--ease-out-strong)`. Expanding because focus arrived from the keyboard (`/`, ⌘K, Tab) is instant: keyboard actions never animate.
