@@ -47,8 +47,9 @@ function choiceAt(x: number, y: number): Choice | null {
  * or lift elsewhere and tap one. ↑ on the focused button opens it from a
  * keyboard; Esc or a tap outside closes it.
  *
- * While the bar is `compact` (scrolling down the list) it steps out: fades,
- * shrinks a little and takes no taps or Tab stops, until the bar is full.
+ * While the bar is `compact` (scrolling down the list) it steps out: fades
+ * and shrinks a little, and takes no taps. It stays in the Tab order (and
+ * for screen readers): focusing it brings the bar back at once.
  */
 export function NewIdeaButton({
   compact = false,
@@ -59,7 +60,7 @@ export function NewIdeaButton({
   compact?: boolean;
   /** Changes state without a transition. */
   instant?: boolean;
-  /** Focus reached the button (only possible while the bar is full). */
+  /** Focus reached the button: from a keyboard only while compact (taps miss it). */
   onFocusIn?: () => void;
 } = {}) {
   const { ideasEnabled } = useCurrentUser();
@@ -232,7 +233,6 @@ export function NewIdeaButton({
             data-bottom-bar
             data-compact={compact ? "" : undefined}
             data-instant={instant ? "" : undefined}
-            inert={compact}
             draggable={false}
             className={cn(
               NEW_IDEA_BUTTON_SPOT,
@@ -240,9 +240,12 @@ export function NewIdeaButton({
               // touch-none: a slide onto the fan mustn't turn into a scroll
               // (which cancels the pointer); no callout on a long-press.
               "inline-flex touch-none items-center justify-center bg-foreground text-background shadow-[0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)] outline-none select-none [-webkit-touch-callout:none] transition-[scale,background-color,opacity] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96] motion-reduce:active:scale-100",
-              // Compact: steps out with the bar's timing.
+              // Compact: steps out with the bar's timing and takes no taps. It
+              // stays in the Tab order: keyboard focus expands the bar at once.
               "data-[compact]:pointer-events-none data-[compact]:scale-90 data-[compact]:opacity-0",
               BAR_MOTION,
+              // Reduced motion: the bar never shrinks, but hover still fades.
+              "motion-reduce:transition-[background-color]",
             )}
             {...handlers}
             onPointerEnter={preloadIdeaEditor}

@@ -65,7 +65,7 @@ test.describe("Bottom bar compact state", () => {
     await goCompact(page);
     await expect(field(page)).toHaveAttribute("placeholder", "Search");
     if (await ideaButton(page).count()) {
-      await expect(ideaButton(page)).toHaveAttribute("inert", /.*/);
+      await expect(ideaButton(page)).toHaveAttribute("data-compact", "");
     }
     // 36px tall and centred, once the transition has settled.
     const viewport = page.viewportSize()!;
@@ -84,7 +84,7 @@ test.describe("Bottom bar compact state", () => {
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
     await expect(field(page)).toHaveAttribute("placeholder", "Search or paste a link");
     if (await ideaButton(page).count()) {
-      await expect(ideaButton(page)).not.toHaveAttribute("inert", /.*/);
+      await expect(ideaButton(page)).not.toHaveAttribute("data-compact", /.*/);
     }
   });
 
@@ -116,6 +116,21 @@ test.describe("Bottom bar compact state", () => {
     await bar(page).click({ position: { x: 20, y: 18 } });
     await expect(field(page)).toBeFocused();
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+
+  test("focusing New idea from the keyboard while compact expands the bar", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    // Only with Ideas on (off in .env.e2e).
+    test.skip((await ideaButton(page).count()) === 0, "Ideas is off");
+    await goCompact(page);
+
+    // Still in the Tab order while compact (no inert), so focus can reach it.
+    await expect(ideaButton(page)).not.toHaveAttribute("inert", /.*/);
+    await ideaButton(page).focus();
+    await expect(ideaButton(page)).toBeFocused();
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+    await expect(ideaButton(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
   test("/ expands at once", async ({ page, seed }) => {
