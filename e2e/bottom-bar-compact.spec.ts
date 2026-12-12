@@ -3,7 +3,8 @@ import { expect, test, waitForHydration } from "./fixtures";
 
 // The bottom bar on Home and folder pages: scrolling down shrinks it to a
 // centred "Search" pill, scrolling up (or focusing it) brings it back, and
-// it never shrinks while it's in use.
+// it never shrinks while it's in use. Phones and tablets only: a touch
+// screen (a desktop's bar stays full).
 
 const bar = (page: Page) => page.locator('form[role="search"]');
 const field = (page: Page) =>
@@ -50,7 +51,8 @@ async function goCompact(page: Page) {
   await expect(bar(page)).toHaveAttribute("data-compact", "");
 }
 
-test.use({ colorScheme: "dark" });
+// A touch screen at a tablet's width: where the bar shrinks.
+test.use({ colorScheme: "dark", hasTouch: true });
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -199,12 +201,11 @@ test.describe("Bottom bar compact state", () => {
     await openHome(page);
     await goCompact(page);
 
-    // A row on screen, so hovering it doesn't scroll the list.
+    // A row on screen, so selecting it doesn't scroll the list. On touch its
+    // checkbox shows after a long-press; the click stands in for that.
     const row = rows(page).nth(10);
     await expect(row).toBeInViewport();
-    await row.hover();
-    await expect(bar(page)).toHaveAttribute("data-compact", "");
-    await row.getByRole("checkbox").click();
+    await row.getByRole("checkbox").evaluate((el) => (el as HTMLElement).click());
     await expect(page.getByRole("toolbar", { name: "Selected links" })).toBeVisible();
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
   });
@@ -222,5 +223,16 @@ test.describe("Bottom bar compact state", () => {
     await openHome(page);
     await scrollList(page, 400);
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+});
+
+test.describe("Bottom bar on a desktop", () => {
+  test.use({ hasTouch: false });
+
+  test("a mouse and keyboard screen never shrinks the bar", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    await scrollList(page, 600);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", "");
   });
 });

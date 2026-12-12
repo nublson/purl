@@ -6,7 +6,34 @@ import {
   nextCompact,
   type CompactState,
 } from "@/lib/bottom-bar-compact";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+/**
+ * Phones and tablets: where the bar shrinks. A desktop has room to spare,
+ * so its bar stays full.
+ */
+const TOUCH_QUERY = "(pointer: coarse)";
+
+function subscribeTouch(onChange: () => void) {
+  const query = window.matchMedia(TOUCH_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Whether the main pointer is a finger (false until hydration). */
+function useIsTouchScreen(): boolean {
+  return useSyncExternalStore(
+    subscribeTouch,
+    () => window.matchMedia(TOUCH_QUERY).matches,
+    () => false,
+  );
+}
 
 /** Whether the bar is in use right now, so it must stay full. */
 function barInUse(): boolean {
@@ -20,8 +47,9 @@ function barInUse(): boolean {
 /**
  * The bottom bar's compact state on Home and folder pages: fed by the page's
  * scroll container (`<main>`, where app pages scroll), through `nextCompact`.
+ * Phones and tablets only (a touch screen): on a desktop it stays full.
  * `blocked` (text in the field, links selected) and reduced motion keep it
- * full. Those only ever expand it: going compact always takes a new scroll
+ * full too. Those only ever expand it: going compact always takes a new scroll
  * down, so clearing the field never snaps it small.
  *
  * `expand({ instant })` brings it back, with no transition when the focus
@@ -33,10 +61,11 @@ export function useCompactBar(blocked: boolean): {
   expand: (opts?: { instant?: boolean }) => void;
 } {
   const reducedMotion = usePrefersReducedMotion();
+  const touchScreen = useIsTouchScreen();
   const [compact, setCompact] = useState(false);
   const [instant, setInstant] = useState(false);
   const state = useRef<CompactState>(INITIAL_COMPACT);
-  const held = useRef(blocked || reducedMotion);
+  const held = useRef(blocked || reducedMotion || !touchScreen);
   const instantFrame = useRef<number | null>(null);
 
   /** Full, counting travel afresh from where the list is now. */
@@ -53,7 +82,7 @@ export function useCompactBar(blocked: boolean): {
   }, [restart]);
 
   // Held or let go, it's full afterwards: being let go never shrinks it.
-  const heldNow = blocked || reducedMotion;
+  const heldNow = blocked || reducedMotion || !touchScreen;
   const [wasHeld, setWasHeld] = useState(heldNow);
   if (heldNow !== wasHeld) {
     setWasHeld(heldNow);

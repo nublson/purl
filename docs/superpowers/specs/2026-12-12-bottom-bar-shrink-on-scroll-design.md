@@ -31,6 +31,8 @@ The app's bars sit still while the list moves, so they read as painted on. The b
 
 **Where:** Home and folder pages (`HomeShell`). The page skeleton stays full size.
 
+**Which devices:** phones and tablets only, a touch screen (`(pointer: coarse)`). On a desktop (mouse and keyboard) the bar stays full: there is room, and the pill would only hide controls a pointer can reach. (Added after the first build, at the user's request.)
+
 **No band:** the bar floats over the list. The band of page color behind it (`BOTTOM_BAR_BAND` in `LinkOmnibox`) goes, so rows show around and below the field; its own opaque surface and shadow keep it legible, and the list's bottom padding (`pb-36` in `LinkViewFrame`) still lets the last row scroll clear of it. The shared folder page's footer keeps the band: it's bare text and needs it.
 
 **States:** `full` (today's bar) and `compact`.
