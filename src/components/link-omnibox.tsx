@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 /** The field's end buttons (✕ and Add files): 32px, quiet until hovered. */
 const FIELD_BUTTON =
-  "flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-[opacity,scale,filter,color,background-color] duration-150 ease-out-strong hover:bg-accent hover:text-foreground active:scale-[0.94] motion-reduce:active:scale-100";
+  "flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground [transition:opacity_150ms_var(--ease-out-strong),scale_150ms_var(--ease-out-strong),filter_150ms_var(--ease-out-strong),color_150ms_ease,background-color_150ms_ease] hover:bg-accent hover:text-foreground active:scale-[0.94] motion-reduce:active:scale-100";
 
 /** A press on the bar outside the field itself and its buttons. */
 function onFieldArea(target: EventTarget): boolean {
@@ -104,12 +104,12 @@ export function LinkOmnibox({
         ideasEnabled && OMNIBOX_IDEA_ROOM,
         OMNIBOX_COMPACT,
         // Focused: the 1px edge takes the ring color (the input itself has
-        // no outline). Compact: the box shrinks in place (one fixed,
+        // no outline), at once: focus mostly comes from / and ⌘K. Compact: the box shrinks in place (one fixed,
         // isolated element, so its size may animate).
         // No gray tap flash on iOS (the form takes clicks); the pill presses
         // in under the finger instead, before the release expands it.
         "[-webkit-tap-highlight-color:transparent] data-[compact]:active:scale-[0.96]",
-        "transition-[width,height,translate,scale,border-radius,box-shadow] has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ring),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]",
+        "transition-[width,height,translate,scale,border-radius] has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ring),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]",
         BAR_MOTION,
         className,
       )}
