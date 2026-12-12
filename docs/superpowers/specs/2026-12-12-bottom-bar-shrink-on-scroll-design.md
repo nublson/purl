@@ -24,6 +24,7 @@ The app's bars sit still while the list moves, so they read as painted on. The b
 
 - **A. Shrink while reading (picked).** Field and button contract into a small pill, Safari-on-iPhone style. Most alive, keeps saving in reach; the most work.
 - B. Slide the whole bar away, back on scroll up. Simplest, most room, but hides the save entry while reading.
+  - Prototyped three forms of A (`.prototypes/bottom-bar-prototype.html`, local only): **A1 centred pill (picked)**: the field becomes a small "Search" pill with the circle shrunk beside it; A2 merged capsule (the circle folds into the pill as 💡 | 🔍 Search); A3 the whole bar scaled to 84% (transform only, but text smaller at rest). The default timings below were kept.
 - C. Stay put, react to depth only (shadow and band follow what's underneath). Costs nothing in use, likely too quiet to feel alive.
 
 ## The design
