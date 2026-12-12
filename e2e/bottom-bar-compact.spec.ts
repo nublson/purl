@@ -139,6 +139,27 @@ test.describe("Bottom bar compact state", () => {
     ).toBe(true);
   });
 
+  test("focusing the full bar from the keyboard changes nothing", async ({ page, seed }) => {
+    await seedLinks(seed, 3);
+    await openHome(page);
+
+    await bar(page).evaluate((form) => {
+      const w = window as unknown as { __sawInstant: boolean };
+      w.__sawInstant = false;
+      new MutationObserver(() => {
+        if (form.hasAttribute("data-instant")) w.__sawInstant = true;
+      }).observe(form, { attributes: true, attributeFilter: ["data-instant"] });
+    });
+    await page.keyboard.press("/");
+    await expect(field(page)).toBeFocused();
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    expect(
+      await page.evaluate(() => (window as unknown as { __sawInstant: boolean }).__sawInstant),
+    ).toBe(false);
+  });
+
   test("text in the field keeps it full; clearing the field doesn't shrink the bar until the next scroll down", async ({ page, seed }) => {
     await seedLinks(seed, 40);
     await openHome(page);

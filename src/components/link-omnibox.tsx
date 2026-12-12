@@ -116,6 +116,14 @@ export function LinkOmnibox({
       onPointerCancel={() => {
         pressed.current = false;
       }}
+      // A press that never becomes a click (dragged off): forget it a task
+      // later, after any focus it brings, so a later keyboard focus is
+      // instant.
+      onPointerUp={() => {
+        setTimeout(() => {
+          pressed.current = false;
+        });
+      }}
       // A press anywhere on the bar but its buttons is a press on the field
       // (the compact pill is mostly magnifier): keep focus from leaving on
       // mousedown, and focus the field in the click, the same gesture, so
@@ -125,7 +133,11 @@ export function LinkOmnibox({
         event.preventDefault();
       }}
       onClick={(event) => {
-        if (onFieldArea(event.target)) inputRef.current?.focus();
+        if (onFieldArea(event.target)) {
+          // Still this press, even if its pointerup's task already ran.
+          pressed.current = true;
+          inputRef.current?.focus();
+        }
         setTimeout(() => {
           pressed.current = false;
         });

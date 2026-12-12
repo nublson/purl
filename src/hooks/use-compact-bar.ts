@@ -97,6 +97,9 @@ export function useCompactBar(blocked: boolean): {
 
   const expand = useCallback(
     ({ instant: now = false }: { instant?: boolean } = {}) => {
+      // Already full: nothing to change (an instant here would only snap the
+      // field's focus ring and the button's press for two frames).
+      if (!state.current.compact) return;
       reset();
       if (!now) return;
       setInstant(true);
