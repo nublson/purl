@@ -19,7 +19,7 @@ export const OMNIBOX_SHELL =
 
 /**
  * The search field's compact state (`data-compact`, while scrolling down
- * the list): a 36px "Search" pill, alone and centred (no `OMNIBOX_IDEA_ROOM`
+ * the list): a 36px "Search" pill, alone and centred (no `OMNIBOX_BUTTON_ROOM`
  * shift), 4px lower. Sized to its magnifier and "Search" with 12px either
  * side (the end's 4px plus the gap before the collapsed button slot), so
  * it reads centred; it clips, so a button fading out never pokes past it.
@@ -55,18 +55,18 @@ export const BAR_TEXT_MOTION =
   "text-ellipsis transition-[text-overflow] [transition-behavior:allow-discrete] duration-0 delay-150 in-data-[compact]:text-clip in-data-[compact]:delay-0 in-data-[instant]:delay-0";
 
 /**
- * The New idea button steps out and back in 150ms both ways. It takes taps
+ * The New folder button steps out and back in 150ms both ways. It takes taps
  * until it has faded (`pointer-events`, last, switches after the fade).
  */
-export const NEW_IDEA_BUTTON_MOTION =
+export const NEW_FOLDER_BUTTON_MOTION =
   "transition-[scale,background-color,opacity,pointer-events] [transition-behavior:allow-discrete] [transition-duration:150ms,150ms,150ms,0s] data-[compact]:[transition-delay:0s,0s,0s,150ms] ease-out-strong data-[instant]:duration-0";
 
 /**
- * With Ideas on, a New idea button sits at the search field's start
- * (`NewIdeaButton`): the field gives up 52px there (44px and an 8px gap),
+ * The New folder button sits at the search field's start
+ * (`NewFolderButton`): the field gives up 52px there (44px and an 8px gap),
  * keeping its end where it was. Add to `OMNIBOX_SHELL`.
  */
-export const OMNIBOX_IDEA_ROOM =
+export const OMNIBOX_BUTTON_ROOM =
   "w-[calc(min(100%-2rem,42rem)-3.25rem)] translate-x-[1.625rem]";
 
 /**
@@ -74,12 +74,5 @@ export const OMNIBOX_IDEA_ROOM =
  * original box, on its line. Shared with the page skeleton, so it doesn't
  * pop in when the page loads.
  */
-export const NEW_IDEA_BUTTON_SPOT =
+export const NEW_FOLDER_BUTTON_SPOT =
   "fixed bottom-[calc(1rem+var(--bottom-inset))] left-[calc(50%-min(50%-1rem,21rem))] z-30 size-11 rounded-full";
-
-/**
- * Where `NewIdeaButton`'s long-press fan opens: above the button (its 44px
- * and a 12px gap), on its start edge.
- */
-export const NEW_IDEA_FAN_SPOT =
-  "fixed bottom-[calc(1rem+var(--bottom-inset)+3.5rem)] left-[calc(50%-min(50%-1rem,21rem))]";

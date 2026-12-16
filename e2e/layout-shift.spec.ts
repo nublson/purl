@@ -2,7 +2,7 @@ import type { CDPSession, Page } from "@playwright/test";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, waitForHydration } from "./fixtures";
-import { WORST_IDEAS, WORST_LINKS } from "./support/worst-case";
+import { WORST_LINKS } from "./support/worst-case";
 
 /**
  * A layout-shift audit, not a regression gate: loads each page on Slow 4G
@@ -109,7 +109,6 @@ async function record(page: Page, name: string) {
 
 test.describe("layout shift", () => {
   let username = "";
-  let ideaId = "";
 
   test.beforeEach(async ({ page, seed, testUser }) => {
     void page;
@@ -130,7 +129,6 @@ test.describe("layout shift", () => {
         createdAt: new Date(now - (WORST_LINKS.length - i) * 86_400_000 * (i % 3)),
       });
     }
-    for (const idea of WORST_IDEAS) ideaId = await seed.idea(idea);
   });
 
   test.afterAll(() => {
@@ -148,7 +146,7 @@ test.describe("layout shift", () => {
       await page.setViewportSize(size);
       await page.addInitScript(observeShifts);
       // Warm the dev server's compile so the throttled loads measure the page.
-      for (const path of ["/home", "/folders/reading", "/ideas/new", `/ideas/${ideaId}`, `/@${username}/reading`, "/~offline"]) {
+      for (const path of ["/home", "/folders/reading", `/@${username}/reading`, "/~offline"]) {
         await page.goto(path);
       }
       await page.context().clearCookies();
@@ -168,14 +166,14 @@ test.describe("layout shift", () => {
     test(`app at ${width}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.addInitScript(observeShifts);
-      for (const path of ["/home", "/folders/reading", "/ideas/new", `/ideas/${ideaId}`]) {
+      for (const path of ["/home", "/folders/reading"]) {
         await page.goto(path);
       }
       await throttle(page, width === "mobile");
-      for (const path of ["/home", "/folders/reading", "/ideas/new", `/ideas/${ideaId}`]) {
+      for (const path of ["/home", "/folders/reading"]) {
         await page.goto(path, { waitUntil: "networkidle", timeout: 120_000 });
         await page.waitForTimeout(2000);
-        await record(page, `${path.replace(ideaId, "[id]")} ${width}`);
+        await record(page, `${path} ${width}`);
       }
     });
 

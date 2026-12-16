@@ -1,14 +1,11 @@
 "use client";
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { useCurrentFolder, useFolders } from "@/hooks/use-folders";
 import { addLinksPopover, ADD_LINKS_SHORTCUT } from "@/lib/add-links-popover";
-import { newIdeaPath } from "@/lib/ideas-path";
 import { isOverlayOpen, isTypingTarget } from "@/lib/keyboard";
 import { isApplePlatform } from "@/lib/platform";
-import Link from "next/link";
-import { Chrome, Export5, FolderPlus, Lightbulb, Plus } from "reicon-react";
+import { Chrome, Export5, FolderPlus, Plus } from "reicon-react";
 import {
   useEffect,
   useId,
@@ -48,17 +45,15 @@ function safeHttpsUrl(value: string | undefined) {
 
 /**
  * The header's + menu, for pointers that hover (desktop): headed by the
- * paste-anywhere hint, then New idea (with Ideas on; filed in the folder on
- * a folder page), New folder and the apps and extensions. Nothing else: saving,
- * uploading and adding links have their own ways in (paste, drop, `U`, the
- * search field, `A`). Touch screens start ideas from `NewIdeaButton`. On a folder page `A` opens `AddLinksPopover` under
- * the + button.
+ * paste-anywhere hint, then New folder and the apps and extensions. Nothing
+ * else: saving, uploading and adding links have their own ways in (paste,
+ * drop, `U`, the search field, `A`). Touch screens create folders from
+ * `NewFolderButton`. On a folder page `A` opens `AddLinksPopover` under the
+ * + button.
  */
 export function HeaderAddMenu() {
   const currentFolder = useCurrentFolder();
   const isDemo = useIsDemo();
-  const { ideasEnabled } = useCurrentUser();
-  const canStartIdea = ideasEnabled && !isDemo;
   const { folders, max } = useFolders();
   const atFolderCap = folders.length >= max;
   const folderCapHintId = useId();
@@ -142,17 +137,6 @@ export function HeaderAddMenu() {
         <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            {canStartIdea && (
-              <DropdownMenuItem asChild>
-                <Link
-                  href={newIdeaPath(currentFolder?.id)}
-                  data-cy="menu-new-idea"
-                >
-                  <Lightbulb />
-                  New idea
-                </Link>
-              </DropdownMenuItem>
-            )}
             <DropdownMenuItem
               disabled={atFolderCap}
               aria-describedby={atFolderCap ? folderCapHintId : undefined}

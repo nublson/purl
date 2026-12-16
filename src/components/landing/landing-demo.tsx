@@ -112,10 +112,7 @@ export function LandingDemo({
           <div className={DEMO_GRID_FRAME}>
             <LinkGrid
               columns={DEMO_GRID_COLUMNS}
-              groups={groups.map(({ label, links }) => ({
-                label,
-                items: links.map((link) => ({ kind: "link" as const, link })),
-              }))}
+              groups={groups.map(({ label, links }) => ({ label, links }))}
             />
           </div>
         ) : (

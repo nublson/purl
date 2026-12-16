@@ -8,15 +8,10 @@ import { expect, test } from "./fixtures";
 async function folderLinkTitles(page: Page, folderId: string) {
   const response = await page.request.get(`/api/links?folderId=${folderId}`);
   expect(response.status()).toBe(200);
-  // The feed lists links and ideas together.
   const { groups } = (await response.json()) as {
-    groups: { items: ({ kind: "link"; link: { title: string } } | { kind: "idea" })[] }[];
+    groups: { links: { title: string }[] }[];
   };
-  return groups
-    .flatMap((group) =>
-      group.items.flatMap((item) => (item.kind === "link" ? [item.link.title] : [])),
-    )
-    .sort();
+  return groups.flatMap((group) => group.links.map((link) => link.title)).sort();
 }
 
 test.describe("Bulk link actions", () => {

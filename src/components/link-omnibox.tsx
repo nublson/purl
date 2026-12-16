@@ -5,13 +5,12 @@ import { UPLOAD_SHORTCUT } from "@/lib/upload-picker";
 import { cn } from "@/lib/utils";
 import { Paperclip, Search, X } from "reicon-react";
 import * as React from "react";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   BAR_MOTION,
   BAR_SLOT_MOTION,
   BAR_TEXT_MOTION,
+  OMNIBOX_BUTTON_ROOM,
   OMNIBOX_COMPACT,
-  OMNIBOX_IDEA_ROOM,
   OMNIBOX_SHELL,
 } from "./omnibox-shell";
 import { Kbd } from "./ui/kbd";
@@ -72,7 +71,6 @@ export function LinkOmnibox({
   // A press on the bar that may focus the field: that focus came from a
   // pointer, not a keyboard. Cleared once the press's click has run.
   const pressed = React.useRef(false);
-  const { ideasEnabled } = useCurrentUser();
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -103,7 +101,7 @@ export function LinkOmnibox({
       className={cn(
         // Same raised surface and layered shadow as the selection bar.
         OMNIBOX_SHELL,
-        ideasEnabled && OMNIBOX_IDEA_ROOM,
+        OMNIBOX_BUTTON_ROOM,
         OMNIBOX_COMPACT,
         // Focused: the 1px edge takes the ring color (the input itself has
         // no outline), at once: focus mostly comes from / and ⌘K. Compact: the box shrinks in place (one fixed,

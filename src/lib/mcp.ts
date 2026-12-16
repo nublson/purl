@@ -244,12 +244,11 @@ export async function deleteFolderTool(
   deleteLinks = false,
 ): Promise<ToolResult> {
   try {
-    // Link tools stay links-only: ideas deleted with it aren't reported.
-    const { deletedLinks } = await deleteFolder(userId, folderId, {
+    const result = await deleteFolder(userId, folderId, {
       withLinks: deleteLinks,
     });
     broadcastLinksChanged(userId);
-    return jsonContent({ deletedLinks });
+    return jsonContent(result);
   } catch (e) {
     const content = folderErrorContent(e);
     if (content) return content;
@@ -322,7 +321,7 @@ export async function deleteLinkTool(
  * hint). Purl's tools only touch the user's own library, except save_link,
  * which fetches the page it saves.
  */
-export function toolLabel(title: string, hints: Omit<ToolAnnotations, "title">) {
+function toolLabel(title: string, hints: Omit<ToolAnnotations, "title">) {
   return { title, annotations: { title, ...hints } };
 }
 
