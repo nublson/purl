@@ -15,7 +15,7 @@ import { FolderPlus, Lightbulb } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 import { DialogFolderForm } from "./dialog-folder-form";
 import {
-  BAR_MOTION,
+  NEW_IDEA_BUTTON_MOTION,
   NEW_IDEA_BUTTON_SPOT,
   NEW_IDEA_FAN_SPOT,
 } from "./omnibox-shell";
@@ -48,18 +48,22 @@ function choiceAt(x: number, y: number): Choice | null {
  * keyboard; Esc or a tap outside closes it.
  *
  * While the bar is `compact` (scrolling down the list) it steps out: fades
- * and shrinks a little, and takes no taps. It stays in the Tab order (and
+ * and shrinks a little, and takes no taps once it's gone (until then a tap
+ * is still meant for it, not for the row underneath). It stays in the Tab order (and
  * for screen readers): focusing it brings the bar back at once.
  */
 export function NewIdeaButton({
   compact = false,
   instant = false,
+  onPress,
   onFocusIn,
 }: {
   /** The bar is compact: step out. */
   compact?: boolean;
   /** Changes state without a transition. */
   instant?: boolean;
+  /** A press on the button: one caught while it fades out brings it back. */
+  onPress?: () => void;
   /** Focus reached the button: from a keyboard only while compact (taps miss it). */
   onFocusIn?: () => void;
 } = {}) {
@@ -239,15 +243,20 @@ export function NewIdeaButton({
               fanOpen && "z-50",
               // touch-none: a slide onto the fan mustn't turn into a scroll
               // (which cancels the pointer); no callout on a long-press.
-              "inline-flex touch-none items-center justify-center bg-foreground text-background shadow-[0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)] outline-none select-none [-webkit-touch-callout:none] transition-[scale,background-color,opacity] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96] motion-reduce:active:scale-100",
-              // Compact: steps out with the bar's timing and takes no taps. It
-              // stays in the Tab order: keyboard focus expands the bar at once.
+              "inline-flex touch-none items-center justify-center bg-foreground text-background shadow-[0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)] outline-none select-none [-webkit-touch-callout:none] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96] motion-reduce:active:scale-100",
+              // Compact: steps out, quicker than the field shrinks so the rows
+              // don't show through it for long. It stays in the Tab order:
+              // keyboard focus expands the bar at once.
               "data-[compact]:pointer-events-none data-[compact]:scale-90 data-[compact]:opacity-0",
-              BAR_MOTION,
+              NEW_IDEA_BUTTON_MOTION,
               // Reduced motion: the bar never shrinks, but hover still fades.
               "motion-reduce:transition-[background-color]",
             )}
             {...handlers}
+            onPointerDown={(event) => {
+              handlers.onPointerDown(event);
+              onPress?.();
+            }}
             onPointerEnter={preloadIdeaEditor}
             onFocus={() => {
               preloadIdeaEditor();
@@ -306,7 +315,10 @@ export function NewIdeaButton({
         onOpenChange={setNewFolderOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          buttonRef.current?.focus();
+          // Back to the button only for a keyboard: after a touch, focus
+          // left there would count as using the bar and keep it from
+          // shrinking.
+          if (still) buttonRef.current?.focus();
         }}
       />
     </>

@@ -8,6 +8,8 @@ import * as React from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   BAR_MOTION,
+  BAR_SLOT_MOTION,
+  BAR_TEXT_MOTION,
   OMNIBOX_COMPACT,
   OMNIBOX_IDEA_ROOM,
   OMNIBOX_SHELL,
@@ -109,7 +111,7 @@ export function LinkOmnibox({
         // No gray tap flash on iOS (the form takes clicks); the pill presses
         // in under the finger instead, before the release expands it.
         "[-webkit-tap-highlight-color:transparent] data-[compact]:active:scale-[0.96]",
-        "transition-[width,height,translate,scale,border-radius] has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ring),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]",
+        "has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ring),0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)]",
         BAR_MOTION,
         className,
       )}
@@ -177,14 +179,22 @@ export function LinkOmnibox({
         }}
         // 16px text: iOS zooms the page into smaller inputs. A placeholder
         // longer than the field ends in an ellipsis, not a cut glyph.
-        className="h-full min-w-0 flex-1 text-ellipsis bg-transparent text-base outline-none placeholder:text-muted-foreground sm:pointer-fine:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className={cn(
+          "h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:pointer-fine:text-sm [&::-webkit-search-cancel-button]:hidden",
+          BAR_TEXT_MOTION,
+        )}
       />
       {/* ✕ (with text) and Add files (empty) share one spot and
           cross-fade: opacity, scale and blur (opacity only with reduced
           motion). Both stay mounted; the hidden one is inert. Without
           uploads, the ✕ alone. Compact, both are hidden and their spot
           takes no room, so "Search" fits the pill. */}
-      <div className="grid shrink-0 place-items-center *:col-start-1 *:row-start-1 in-data-[compact]:w-0">
+      <div
+        className={cn(
+          "grid shrink-0 place-items-center *:col-start-1 *:row-start-1",
+          BAR_SLOT_MOTION,
+        )}
+      >
         <button
           type="button"
           aria-label="Clear search"
