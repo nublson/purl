@@ -5,10 +5,10 @@ import { useCurrentFolder } from "@/hooks/use-folders";
 import { useIsPhone } from "@/hooks/use-is-phone";
 import { useIsSelectionActive } from "@/lib/link-selection";
 import { LinkOmnibox } from "./link-omnibox";
-import { NewIdeaButton } from "./new-idea-button";
+import { NewFolderButton } from "./new-folder-button";
 
 /**
- * The bottom bar of Home and folder pages: the New idea button and the
+ * The bottom bar of Home and folder pages: the New folder button and the
  * search field. It shrinks to a pill while you scroll down the list, but
  * never while it's in use: text in the field, or links selected (the
  * selection bar sits a fixed distance above the full bar).
@@ -41,8 +41,8 @@ export function HomeBottomBar({
 
   return (
     <>
-      {/* Start an idea from the field's start. */}
-      <NewIdeaButton
+      {/* Create a folder from the field's start. */}
+      <NewFolderButton
         compact={compact}
         instant={instant}
         onPress={expand}

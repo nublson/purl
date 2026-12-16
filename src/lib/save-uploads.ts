@@ -2,7 +2,6 @@
 
 import { put } from "@vercel/blob/client";
 import { toast } from "sonner";
-import type { IdeaFileInfo } from "@/lib/ideas-shared";
 import { linksOriginHeaders } from "@/lib/links-origin";
 import { MAX_CONCURRENT_UPLOADS } from "@/lib/limits";
 import type { PendingUpload } from "@/lib/pending-upload";
@@ -27,11 +26,6 @@ export type UploadHandlers = {
   userId: string;
   /** Files the pearls into this folder (a folder page). */
   folderId?: string | null;
-  /**
-   * A file passed its checks and has its id, called synchronously inside
-   * `uploadFiles` before any file starts (the idea editor places its chip).
-   */
-  onQueued?(id: string, file: File): void;
   /** A file starts: show its pending item (a retry reuses its id). */
   onStart(item: PendingUpload): void;
   /** The file's upload progress, 0–99 (the pearl's arrival is 100). */
@@ -43,11 +37,8 @@ export type UploadHandlers = {
   ): void;
   /** The pearl exists: awaited, so its card takes the item's slot. */
   onDone(id: string, link: Link): Promise<void>;
-  /**
-   * This file failed; the item stays, with Retry and Dismiss. `toasted`:
-   * the message was already toasted for the batch (a limit, a 429).
-   */
-  onError(id: string, message: string, info?: { toasted: boolean }): void;
+  /** This file failed; the item stays, with Retry and Dismiss. */
+  onError(id: string, message: string): void;
   /** Always once, when the batch has nothing left to run. */
   onBatchDone(outcome: { uploaded: number }): void;
   /** Aborted (the page left): files not yet started never start. */
@@ -144,12 +135,7 @@ export function rateLimitedMessage(retryAfter: string | null): string {
 /** A Blob client token for exactly this pathname, type and size. */
 async function requestClientToken(
   pathname: string,
-  payload: {
-    kind: "file" | "preview";
-    mimeType: string;
-    size: number;
-    forIdea?: boolean;
-  },
+  payload: { kind: "file" | "preview"; mimeType: string; size: number },
   multipart: boolean,
   signal?: AbortSignal,
 ): Promise<string> {
@@ -261,8 +247,7 @@ async function uploadOne(
   } catch (error) {
     // The page left: nothing is shown any more, and nothing to report.
     if (signal?.aborted) return;
-    const { message, toasted } = failureMessage(error, file, batch);
-    handlers.onError(id, message, { toasted });
+    handlers.onError(id, failureMessage(error, file, batch));
   }
 }
 
@@ -353,19 +338,10 @@ async function uploadBytes(
   return body;
 }
 
-/**
- * Toasts what the whole batch needs to know; returns the item's message and
- * whether it was toasted (now or earlier in the batch).
- */
-function failureMessage(
-  error: unknown,
-  file: File,
-  batch: Batch,
-): { message: string; toasted: boolean } {
+/** Toasts what the whole batch needs to know; returns the item's message. */
+function failureMessage(error: unknown, file: File, batch: Batch): string {
   const fallback = `Couldn't upload ${file.name}`;
-  if (!(error instanceof UploadRequestError)) {
-    return { message: fallback, toasted: false };
-  }
+  if (!(error instanceof UploadRequestError)) return fallback;
 
   const stopsQueue =
     (error.status === 403 && error.code === "LIMIT_REACHED") ||
@@ -378,15 +354,15 @@ function failureMessage(
       batch.toasted = true;
       toast.error(message);
     }
-    return { message, toasted: true };
+    return message;
   }
   if (error.status === 429) {
     // One toast however many files a batch has rate-limited.
     const message = rateLimitedMessage(error.retryAfter);
     toast.error(message, { id: "upload-rate-limited" });
-    return { message, toasted: true };
+    return message;
   }
-  return { message: error.message || fallback, toasted: false };
+  return error.message || fallback;
 }
 
 async function runBatch(files: QueuedFile[], handlers: UploadHandlers) {
@@ -430,9 +406,7 @@ export async function uploadFiles(
       toast.error(check.message);
       continue;
     }
-    const id = newUploadId();
-    queued.push({ id, file, mimeType: check.mimeType });
-    handlers.onQueued?.(id, file);
+    queued.push({ id: newUploadId(), file, mimeType: check.mimeType });
   }
   await runBatch(queued, handlers);
 }
@@ -469,78 +443,4 @@ export function requestUploadFiles(files: File[]): boolean {
     cancelable: true,
   });
   return !window.dispatchEvent(event);
-}
-
-/** Where a file for an idea's text, once in Blob, gets its row. */
-const IDEA_FILE_ROUTE = "/api/ideas/files";
-
-/**
- * Uploads one file for an idea's text (not a pearl: no preview is stored,
- * and the feed never shows it): its size and length are read, the file goes
- * to Blob under `users/<userId>/<id>/`, then `POST /api/ideas/files` records
- * it. Shares the upload slots with pearls' uploads. `file` has passed
- * `validateUploadFile` (`mimeType` is its answer). Throws an `Error` whose
- * message the caller shows (a 429's says how long to wait).
- */
-export async function uploadIdeaFile(
-  file: File,
-  mimeType: string,
-  opts: { userId: string; signal?: AbortSignal; onProgress?(progress: number): void },
-): Promise<IdeaFileInfo> {
-  await acquireSlot();
-  try {
-    if (opts.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const preview = await makePreview(file, mimeType);
-    const pathname = `users/${opts.userId}/${newUploadId()}/${sanitizeUploadName(file.name, mimeType)}`;
-    const token = await requestClientToken(
-      pathname,
-      { kind: "file", mimeType, size: file.size, forIdea: true },
-      true,
-      opts.signal,
-    );
-    const uploaded = await put(pathname, file, {
-      access: "public",
-      token,
-      contentType: mimeType,
-      multipart: true,
-      abortSignal: opts.signal,
-      onUploadProgress: ({ percentage }) =>
-        opts.onProgress?.(Math.min(99, Math.round(percentage))),
-    });
-    const res = await fetch(IDEA_FILE_ROUTE, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file: {
-          url: uploaded.url,
-          mimeType,
-          width: preview.width,
-          height: preview.height,
-          duration: roundDuration(preview.duration),
-        },
-      }),
-      signal: opts.signal,
-    });
-    if (!res.ok) throw await readError(res);
-    const data = (await res.json()) as { file?: IdeaFileInfo };
-    if (!data.file || typeof data.file.url !== "string") {
-      throw new UploadRequestError(res.status, "");
-    }
-    return data.file;
-  } catch (error) {
-    if (opts.signal?.aborted) throw error;
-    throw new Error(ideaFileFailure(error, file));
-  } finally {
-    releaseSlot();
-  }
-}
-
-function ideaFileFailure(error: unknown, file: File): string {
-  const fallback = `Couldn't upload ${file.name}`;
-  if (!(error instanceof UploadRequestError)) return fallback;
-  if (error.status === 503 && error.code === "UPLOADS_UNAVAILABLE") {
-    return UNAVAILABLE_MESSAGE;
-  }
-  if (error.status === 429) return rateLimitedMessage(error.retryAfter);
-  return error.message || fallback;
 }

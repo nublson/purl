@@ -39,7 +39,6 @@ function useIsTouchScreen(): boolean {
 function barInUse(): boolean {
   return Boolean(
     document.activeElement?.closest("[data-bottom-bar]") ||
-      document.querySelector('[data-new-idea-fan="open"]') ||
       document.documentElement.hasAttribute("data-keyboard-open"),
   );
 }

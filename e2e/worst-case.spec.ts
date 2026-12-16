@@ -8,7 +8,6 @@ import {
   LONG_FOLDER_DESCRIPTION,
   LONG_FOLDER_NAME,
   LONG_USERNAME,
-  WORST_IDEAS,
   WORST_LINKS,
 } from "./support/worst-case";
 
@@ -63,9 +62,6 @@ test.describe("worst case", () => {
         folderId: i % 2 ? folderId : undefined,
         createdAt: new Date(now - (WORST_LINKS.length - i) * 60_000),
       });
-    }
-    for (const [i, idea] of WORST_IDEAS.entries()) {
-      await seed.idea({ ...idea, updatedAt: new Date(now - i * 3_600_000) });
     }
   });
 
@@ -134,24 +130,18 @@ test.describe("worst case", () => {
       await page.keyboard.press("Escape");
 
       await page.goto("/home");
-      await waitForHydration(page, '[data-cy="link-row"], [data-cy="idea-row"]');
-      const row = page.locator('[data-cy="idea-row"]').first();
+      await waitForHydration(page, '[data-cy="link-item"]');
+      const row = page.locator('[data-cy="link-item"]').first();
       await row.hover();
       await row.getByRole("checkbox").first().click({ force: true });
       await shot(page, `selection-${size.name}`);
       await page.keyboard.press("Escape");
-
-      const ideas = page.locator('[data-cy="idea-row"] a');
-      await ideas.first().click();
-      await page.waitForURL(/\/ideas\//);
-      await shot(page, `idea-page-${size.name}`);
     }
     expect(true).toBe(true);
   });
 
   test("empty home at 390", async ({ page, testUser }) => {
     await pool.query(`DELETE FROM "links" WHERE "userId" = $1`, [testUser.id]);
-    await pool.query(`DELETE FROM "ideas" WHERE "userId" = $1`, [testUser.id]);
     await page.setViewportSize(WIDTHS[1]);
     await page.goto("/home");
     await shot(page, "home-empty-390");

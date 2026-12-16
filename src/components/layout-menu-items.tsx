@@ -2,10 +2,9 @@
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
 import { useLinkView } from "@/contexts/link-view-context";
-import { useCurrentUser } from "@/hooks/use-current-user";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-import { Lightbulb, Tag5, Video } from "reicon-react";
+import { Tag5, Video } from "reicon-react";
 import { HapticTarget } from "./haptic-target";
 import { DropdownMenuCheckboxItem } from "./ui/dropdown-menu";
 
@@ -63,37 +62,6 @@ export function PlayVideosMenuItem() {
       <Video />
       Play videos
       <SwitchIndicator on={playVideos} />
-      <HapticTarget />
-    </DropdownMenuCheckboxItem>
-  );
-}
-
-/**
- * "Start on new idea" in the user menu's Layout group: whether opening
- * the app (`/`, the installed app, after sign-in) lands on a new idea
- * instead of Home (`User.startPage`, applied by `startPathFor`). Only for
- * users with Ideas. A checkbox item drawn with a switch, like Folder tags.
- */
-export function StartPageMenuItem() {
-  const { startPage, setStartPage } = useLinkView();
-  const { ideasEnabled } = useCurrentUser();
-  const isDemo = useIsDemo();
-  if (!ideasEnabled || isDemo) return null;
-  const on = startPage === "new-idea";
-  return (
-    <DropdownMenuCheckboxItem
-      checked={on}
-      data-cy="start-page-toggle"
-      className="pr-2 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
-      onSelect={(event) => event.preventDefault()}
-      onCheckedChange={(checked) => {
-        haptic("selection");
-        setStartPage(checked === true ? "new-idea" : "home");
-      }}
-    >
-      <Lightbulb />
-      Start on new idea
-      <SwitchIndicator on={on} />
       <HapticTarget />
     </DropdownMenuCheckboxItem>
   );

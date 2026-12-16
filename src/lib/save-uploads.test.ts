@@ -20,7 +20,6 @@ import {
   rateLimitedMessage,
   retryUpload,
   uploadFiles,
-  uploadIdeaFile,
 } from "./save-uploads";
 
 const USER = "user1";
@@ -96,11 +95,8 @@ function handlers() {
     onProgress: vi.fn<(id: string, progress: number) => void>(),
     onPreview: vi.fn(),
     onDone: vi.fn<(id: string, link: unknown) => Promise<void>>(async () => {}),
-    onError: vi.fn<
-      (id: string, message: string, info?: { toasted: boolean }) => void
-    >(),
+    onError: vi.fn<(id: string, message: string) => void>(),
     onBatchDone: vi.fn(),
-    onQueued: vi.fn<(id: string, file: File) => void>(),
   };
 }
 
@@ -189,11 +185,7 @@ describe("uploadFiles", () => {
       type: "image/heic",
     });
 
-    const run = uploadFiles([heic, png("ok.png")], h);
-    // Queued synchronously, before any file starts; a rejected file isn't.
-    expect(h.onQueued.mock.calls.map(([, file]) => file.name)).toEqual(["ok.png"]);
-    expect(h.onStart).not.toHaveBeenCalled();
-    await run;
+    await uploadFiles([heic, png("ok.png")], h);
 
     expect(toastError).toHaveBeenCalledWith(
       "photo.heic isn't a supported format. Use JPEG, PNG, GIF, WebP, AVIF or SVG for images.",
@@ -340,20 +332,8 @@ describe("uploadFiles", () => {
     expect(startedNames).toEqual(["a.png", "b.png", "c.png"]);
     expect(h.onDone).toHaveBeenCalledTimes(1);
     expect(h.onError).toHaveBeenCalledTimes(2);
-    // The limit was toasted once for the batch, so its files say so.
-    expect(h.onError.mock.calls.map(([, , info]) => info)).toEqual([
-      { toasted: true },
-      { toasted: true },
-    ]);
     expect(h.onBatchDone).toHaveBeenCalledTimes(1);
     expect(h.onBatchDone).toHaveBeenCalledWith({ uploaded: 1 });
-    // Every valid file was queued, in order, with the id it starts under.
-    expect(h.onQueued.mock.calls.map(([, file]) => file.name)).toEqual(
-      files.map((file) => file.name),
-    );
-    expect(h.onQueued.mock.calls.slice(0, 3).map(([id]) => id)).toEqual(
-      h.onStart.mock.calls.map(([item]) => item.id),
-    );
   });
 
   it("stops the queue when the row hits the link limit", async () => {
@@ -423,7 +403,6 @@ describe("uploadFiles", () => {
     expect(h.onError).toHaveBeenCalledWith(
       expect.any(String),
       "Too many uploads at once. Try again in 30 minutes.",
-      { toasted: true },
     );
   });
 
@@ -564,30 +543,6 @@ describe("uploadFiles, leaving and throwing", () => {
   });
 });
 
-describe("uploadIdeaFile, leaving", () => {
-  it("stops a token request in flight when the page leaves, freeing its slot", async () => {
-    // The token route never answers unless the request is aborted.
-    const fetchMock = vi.fn(
-      (_input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () =>
-            reject(new DOMException("Aborted", "AbortError")),
-          );
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const abort = new AbortController();
-    const upload = uploadIdeaFile(png("a.png"), "image/png", {
-      userId: USER,
-      signal: abort.signal,
-    });
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    abort.abort();
-
-    await expect(upload).rejects.toMatchObject({ name: "AbortError" });
-  });
-});
-
 describe("retryUpload", () => {
   it("revokes the old preview only after the retry's item replaced it", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
@@ -629,7 +584,7 @@ describe("retryUpload", () => {
     const h = handlers();
     await uploadFiles([png("a.png")], h);
     const id = h.onStart.mock.calls[0][0].id;
-    expect(h.onError).toHaveBeenCalledWith(id, "Server error", { toasted: false });
+    expect(h.onError).toHaveBeenCalledWith(id, "Server error");
 
     fail = false;
     expect(await retryUpload(id, h)).toBe(true);

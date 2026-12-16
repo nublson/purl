@@ -153,7 +153,8 @@ body {
     --bottom-inset: max(env(safe-area-inset-bottom), var(--keyboard-inset, 0px));
   }
   /* Keyboard open: the page fits the visible area (see KeyboardInset), so
-     the list ends above the keyboard and nothing pans off the top. */
+     the list ends above the keyboard and nothing pans off the top. Dialogs
+     center in that area too (`ui/dialog.tsx`, `ui/alert-dialog.tsx`). */
   /* !important: <html> carries the `h-full` utility, which outranks the
      base layer. */
   html[data-keyboard-open] {
@@ -348,11 +349,4 @@ body {
 }
 .dark .shiki span {
   color: var(--shiki-dark);
-}
-
-/* The idea editor's drop line (Dropcursor's `class`; it sets size and
-   position, the color is ours). */
-.idea-drop-cursor {
-  background-color: var(--ring);
-  border-radius: 1px;
 }
