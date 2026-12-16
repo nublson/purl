@@ -50,7 +50,9 @@ function barInUse(): boolean {
  * Phones and tablets only (a touch screen): on a desktop it stays full.
  * `blocked` (text in the field, links selected) and reduced motion keep it
  * full too. Those only ever expand it: going compact always takes a new scroll
- * down, so clearing the field never snaps it small.
+ * down, so clearing the field never snaps it small. While a finger is down on
+ * the bar it stays as it is: a list still gliding must not change what's being
+ * pressed.
  *
  * `expand({ instant })` brings it back, with no transition when the focus
  * came from a keyboard (`instant` stays on for two frames).
@@ -66,15 +68,16 @@ export function useCompactBar(blocked: boolean): {
   const [instant, setInstant] = useState(false);
   const state = useRef<CompactState>(INITIAL_COMPACT);
   const held = useRef(blocked || reducedMotion || !touchScreen);
+  const pressed = useRef(false);
   const instantFrame = useRef<number | null>(null);
 
-  /** Full, counting travel afresh from where the list is now. */
-  const restart = useCallback(() => {
+  /** Counts travel afresh from where the list is now; full unless told. */
+  const restart = useCallback((compact = false) => {
     const main = document.querySelector("main");
     const top = main
       ? Math.min(Math.max(main.scrollTop, 0), main.scrollHeight - main.clientHeight)
       : 0;
-    state.current = { last: Math.max(top, 0), travel: 0, compact: false };
+    state.current = { last: Math.max(top, 0), travel: 0, compact };
   }, []);
   const reset = useCallback(() => {
     if (state.current.compact) setCompact(false);
@@ -101,6 +104,10 @@ export function useCompactBar(blocked: boolean): {
         reset();
         return;
       }
+      if (pressed.current) {
+        restart(state.current.compact);
+        return;
+      }
       const was = state.current.compact;
       state.current = nextCompact(state.current, {
         top: main.scrollTop,
@@ -108,14 +115,28 @@ export function useCompactBar(blocked: boolean): {
       });
       if (state.current.compact !== was) setCompact(state.current.compact);
     };
+    const onPress = (event: PointerEvent) => {
+      pressed.current =
+        event.target instanceof Element &&
+        event.target.closest("[data-bottom-bar]") !== null;
+    };
+    const onRelease = () => {
+      pressed.current = false;
+    };
     main.addEventListener("scroll", sample, { passive: true });
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("pointerup", onRelease, true);
+    document.addEventListener("pointercancel", onRelease, true);
     // A resize can leave the list too short to scroll, or put it at its end.
     window.addEventListener("resize", sample);
     return () => {
       main.removeEventListener("scroll", sample);
       window.removeEventListener("resize", sample);
+      document.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("pointerup", onRelease, true);
+      document.removeEventListener("pointercancel", onRelease, true);
     };
-  }, [reset]);
+  }, [reset, restart]);
 
   useEffect(
     () => () => {

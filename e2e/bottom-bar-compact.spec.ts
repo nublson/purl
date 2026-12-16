@@ -123,7 +123,7 @@ test.describe("Bottom bar compact state", () => {
   test("focusing New idea from the keyboard while compact expands the bar", async ({ page, seed }) => {
     await seedLinks(seed, 40);
     await openHome(page);
-    // Only with Ideas on (off in .env.e2e).
+    // Only with Ideas on.
     test.skip((await ideaButton(page).count()) === 0, "Ideas is off");
     await goCompact(page);
 
@@ -223,6 +223,93 @@ test.describe("Bottom bar compact state", () => {
     await openHome(page);
     await scrollList(page, 400);
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+  });
+});
+
+test.describe("Bottom bar with the New idea button", () => {
+  /** A finger down on (or lifted from) the button, where it's drawn. */
+  async function finger(page: Page, type: "pointerdown" | "pointerup") {
+    const box = (await ideaButton(page).boundingBox())!;
+    await ideaButton(page).dispatchEvent(type, {
+      pointerType: "touch",
+      bubbles: true,
+      clientX: box.x + box.width / 2,
+      clientY: box.y + box.height / 2,
+    });
+  }
+
+  test.beforeEach(async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    test.skip((await ideaButton(page).count()) === 0, "Ideas is off");
+  });
+
+  test("holding the button while the list glides keeps it in place and opens its fan", async ({ page }) => {
+    await finger(page, "pointerdown");
+    await scrollList(page, 400);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+    await expect(page.locator('[data-new-idea-fan="open"]')).toBeVisible();
+    await expect(ideaButton(page)).toHaveCSS("opacity", "1");
+    await finger(page, "pointerup");
+  });
+
+  test("the bar still shrinks after New folder is opened by touch and closed", async ({ page }) => {
+    await finger(page, "pointerdown");
+    await expect(page.locator('[data-new-idea-fan="open"]')).toBeVisible();
+    await finger(page, "pointerup");
+    await page.locator('[data-cy="fan-folder"]').click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await goCompact(page);
+  });
+
+  test("the button takes taps until it has faded, then none", async ({ page }) => {
+    // Every frame of the fade: what a tap on the button's spot would hit.
+    const frames = await page.evaluate(async () => {
+      const button = document.querySelector<HTMLElement>('[data-cy="new-idea-button"]')!;
+      const box = button.getBoundingClientRect();
+      const seen: { opacity: number; hit: boolean }[] = [];
+      document.querySelector("main")!.scrollBy(0, 400);
+      const start = performance.now();
+      while (performance.now() - start < 600) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        seen.push({
+          opacity: Number(getComputedStyle(button).opacity),
+          hit: button.contains(at),
+        });
+      }
+      return seen;
+    });
+    expect(frames.filter((f) => f.opacity > 0.2 && !f.hit)).toEqual([]);
+    expect(frames.at(-1)).toEqual({ opacity: 0, hit: false });
+  });
+
+  test("expanding never squeezes the text below the pill's", async ({ page }) => {
+    await goCompact(page);
+    await expect.poll(async () => Math.round((await bar(page).boundingBox())!.width)).toBe(104);
+    const { before, frames } = await page.evaluate(async () => {
+      const form = document.querySelector('form[role="search"]')!;
+      const input = form.querySelector("input")!;
+      const before = input.getBoundingClientRect().width;
+      const frames: { width: number; overflow: string }[] = [];
+      document.querySelector("main")!.scrollBy(0, -50);
+      const start = performance.now();
+      while (performance.now() - start < 400) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (form.hasAttribute("data-compact")) continue;
+        frames.push({
+          width: input.getBoundingClientRect().width,
+          overflow: getComputedStyle(input).textOverflow,
+        });
+      }
+      return { before, frames };
+    });
+    expect(Math.min(...frames.map((f) => f.width))).toBeGreaterThanOrEqual(before - 1);
+    // A plain cut on the way, an ellipsis at rest.
+    expect(frames[0].overflow).toBe("clip");
+    expect(frames.at(-1)!.overflow).toBe("ellipsis");
   });
 });
 

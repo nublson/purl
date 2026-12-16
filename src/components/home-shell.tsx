@@ -3,8 +3,7 @@
 import { LinkGrid, LinkGroup } from "@/components/link-group";
 import { useLinkView } from "@/contexts/link-view-context";
 import { LinkSelectionBar } from "@/components/link-selection-bar";
-import { NewIdeaButton } from "@/components/new-idea-button";
-import { LinkOmnibox } from "@/components/link-omnibox";
+import { HomeBottomBar } from "@/components/home-bottom-bar";
 import {
   forgetLinkPreview,
   OmniboxSaveRow,
@@ -18,8 +17,6 @@ import { DropHandler } from "@/components/drop-handler";
 import { PasteHandler } from "@/components/paste-handler";
 import { MediaViewerLazy, loadMediaViewer } from "@/components/media-viewer-lazy";
 import { UploadInput } from "@/components/upload-input";
-import { useCompactBar } from "@/hooks/use-compact-bar";
-import { useIsPhone } from "@/hooks/use-is-phone";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import {
   LinkResultsSkeleton,
@@ -43,7 +40,6 @@ import { coolPreviews } from "@/lib/link-preview-warmth";
 import {
   linkSelection,
   setSelectableLinks,
-  useIsSelectionActive,
 } from "@/lib/link-selection";
 import { isViewerLink, mediaViewer, onCloseSettled } from "@/lib/media-viewer";
 import { pearlParam } from "@/lib/media-viewer-url";
@@ -178,20 +174,10 @@ export function HomeShell({
   const { setLinksTotal } = useLinksSyncActions();
   const { refresh: refreshFolders } = useFolders();
   const currentFolder = useCurrentFolder();
-  const isPhone = useIsPhone();
   const router = useRouter();
   const searchParams = useSearchParams();
   // The search field. `?q=` (from a folder's "Search all links") seeds it.
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
-  // The bottom bar shrinks to a pill while you scroll down the list, but
-  // never while it's in use: text in the field, or links selected (the
-  // selection bar sits a fixed distance above the full bar).
-  const selectionActive = useIsSelectionActive();
-  const {
-    compact: barCompact,
-    instant: barInstant,
-    expand: expandBar,
-  } = useCompactBar(Boolean(query) || selectionActive);
   // What the list is filtered by: the field, trimmed and debounced.
   const [searchQuery, setSearchQuery] = useState("");
   const searchQueryRef = useRef("");
@@ -1221,39 +1207,16 @@ export function HomeShell({
       {/* Pinned to the bottom, so they come last in the page too: keyboard
           order follows the screen (list, selection bar, search field). */}
       <LinkSelectionBar folderOf={folderOf} kindOf={kindOf} />
-      {/* Touch screens: start an idea from the field's start. */}
-      <NewIdeaButton
-        compact={barCompact}
-        instant={barInstant}
-        onFocusIn={() => expandBar({ instant: true })}
-      />
-      <LinkOmnibox
-        compact={barCompact}
-        instant={barInstant}
-        onFocusIn={(fromPointer) => expandBar({ instant: !fromPointer })}
-        value={query}
-        onChange={setQuery}
+      <HomeBottomBar
+        inFolder={Boolean(folderId)}
+        query={query}
+        onQueryChange={setQuery}
         onSave={saveFromField}
         canSave={Boolean(saveUrl) || pastedUrls.length > 0}
         onAddFiles={
           uploadsEnabled ? () => uploadInputRef.current?.click() : undefined
         }
-        placeholder={
-          folderId
-            ? // A phone's field has room for the folder or the hint, not both.
-              `Search ${folderPlaceholderName(currentFolder?.name)}${isPhone ? "" : " or paste a link"}`
-            : "Search or paste a link"
-        }
       />
     </>
   );
-}
-
-/**
- * The folder's name in the search field's placeholder, or "this folder" when
- * it's too long to fit beside "or paste a link" on a phone (names run to 60
- * characters, and a placeholder can't truncate in the middle).
- */
-function folderPlaceholderName(name: string | undefined): string {
-  return name && name.length <= 20 ? name : "this folder";
 }
