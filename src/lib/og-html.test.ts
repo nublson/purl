@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   OG_HTML_READ_MAX_BYTES,
   readHtmlForOpenGraph,
+  readYouTubeHtmlForOpenGraph,
   truncateHtmlAtHead,
 } from "./og-html";
 
@@ -42,5 +43,63 @@ describe("readHtmlForOpenGraph", () => {
     const res = new Response(html, { status: 200 });
     const out = await readHtmlForOpenGraph(res, 8_000);
     expect(Buffer.byteLength(out)).toBeLessThanOrEqual(8_000);
+  });
+});
+
+describe("readYouTubeHtmlForOpenGraph", () => {
+  const TAGS =
+    '<meta property="og:title" content="A channel">' +
+    '<meta property="og:image" content="https://yt3.example/a.jpg">' +
+    '<meta name="twitter:image" content="https://yt3.example/a.jpg">';
+  const page = (after: string) =>
+    "<html><head></head><body><script>" +
+    "x".repeat(OG_HTML_READ_MAX_BYTES + 100_000) +
+    "</script>" +
+    after;
+
+  /** A response streamed in the given pieces, recording an early cancel. */
+  function streamed(parts: string[]) {
+    let cancelled = false;
+    const encoder = new TextEncoder();
+    const queue = parts.map((part) => encoder.encode(part));
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = queue.shift();
+        if (next) controller.enqueue(next);
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return { response: new Response(body), wasCancelled: () => cancelled };
+  }
+
+  it("finds tags after </head> and past the usual cap, then stops", async () => {
+    const { response, wasCancelled } = streamed([
+      page(TAGS) + "REST",
+      "MORE",
+      "MORE",
+    ]);
+    const out = await readYouTubeHtmlForOpenGraph(response);
+    expect(out.endsWith(TAGS)).toBe(true);
+    expect(wasCancelled()).toBe(true);
+  });
+
+  it("finds the last tag when it is split across chunks", async () => {
+    const html = page(TAGS);
+    const { response } = streamed([
+      html.slice(0, -30),
+      html.slice(-30) + "REST",
+    ]);
+    const out = await readYouTubeHtmlForOpenGraph(response);
+    expect(out).toBe(html);
+  });
+
+  it("respects the cap when the tags never appear", async () => {
+    const { response, wasCancelled } = streamed(["Z".repeat(6_000), "Z".repeat(6_000), "Z"]);
+    const out = await readYouTubeHtmlForOpenGraph(response, 8_000);
+    expect(out).toHaveLength(8_000);
+    expect(wasCancelled()).toBe(true);
   });
 });

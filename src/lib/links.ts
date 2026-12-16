@@ -7,6 +7,7 @@ import { MAX_SAVED_LINKS } from "@/lib/limits";
 import {
   OG_HTML_READ_MAX_BYTES,
   readHtmlForOpenGraph,
+  readYouTubeHtmlForOpenGraph,
 } from "@/lib/og-html";
 import { validateOgThumbnailUrl } from "@/lib/og-thumbnail-probe";
 import prisma, { type Prisma } from "@/lib/prisma";
@@ -22,7 +23,7 @@ import type { Link } from "@/utils/links";
 import { mediaTitleFromUrl } from "@/utils/media-title";
 import { isPdfUrl } from "@/utils/pdf";
 import { derivePdfTitleFromUrl } from "@/utils/pdf-title";
-import { isYouTubeUrl } from "@/utils/youtube";
+import { isYouTubeHost, isYouTubeUrl } from "@/utils/youtube";
 
 /** Metadata HTML fetch budget (head-only read; allow slower proxy egress). */
 const OGS_FETCH_TIMEOUT_MS = 15_000;
@@ -335,7 +336,10 @@ export async function scrapeLinkMetadata(
       maxResponseBytes: OG_HTML_READ_MAX_BYTES * 8,
     });
 
-    const html = await readHtmlForOpenGraph(pageResponse);
+    // YouTube's channels and playlists keep their tags past </head>.
+    const html = isYouTubeHost(url)
+      ? await readYouTubeHtmlForOpenGraph(pageResponse)
+      : await readHtmlForOpenGraph(pageResponse);
 
     // Loaded here, not at the top: this module also serves every page that
     // lists links (Home, folders), and the scraper and its HTML parser are
