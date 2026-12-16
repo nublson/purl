@@ -4,6 +4,17 @@ function stripWww(hostname: string): string {
   return hostname.startsWith("www.") ? hostname.slice(4) : hostname;
 }
 
+const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "youtu.be"]);
+
+/** Any page on YouTube: channels and playlists too, not only videos. */
+export function isYouTubeHost(url: string): boolean {
+  const parsed = parseHttpUrl(url);
+  return (
+    parsed !== null && YOUTUBE_HOSTS.has(stripWww(parsed.hostname.toLowerCase()))
+  );
+}
+
+/** A YouTube video (watch, shorts, live or a youtu.be link). */
 export function isYouTubeUrl(url: string): boolean {
   const parsed = parseHttpUrl(url);
   if (!parsed) return false;
