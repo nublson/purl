@@ -33,13 +33,11 @@ export type BulkBodyError = {
 
 /**
  * Validates `ids` for a bulk move/delete: a non-empty array of non-empty
- * strings, at most `max` (`MAX_BULK_LINK_IDS`; the app's links-and-ideas
- * endpoint passes `MAX_BULK_FEED_IDS`). Duplicates are dropped (first
+ * strings, at most `MAX_BULK_LINK_IDS`. Duplicates are dropped (first
  * occurrence kept), so the cap applies to distinct ids.
  */
 export function parseLinkIds(
   value: unknown,
-  max: number = MAX_BULK_LINK_IDS,
 ): { ok: true; ids: string[] } | BulkBodyError {
   if (
     !Array.isArray(value) ||
@@ -53,10 +51,10 @@ export function parseLinkIds(
     };
   }
   const ids = Array.from(new Set(value as string[]));
-  if (ids.length > max) {
+  if (ids.length > MAX_BULK_LINK_IDS) {
     return {
       ok: false,
-      error: `At most ${max} ${max === MAX_BULK_LINK_IDS ? "links" : "items"} at a time`,
+      error: `At most ${MAX_BULK_LINK_IDS} links at a time`,
       code: "TOO_MANY_IDS",
     };
   }
@@ -69,10 +67,9 @@ export function parseLinkIds(
  */
 export function parseBulkMoveBody(
   body: unknown,
-  max?: number,
 ): { ok: true; ids: string[]; folderId: string | null } | BulkBodyError {
   const record = body !== null && typeof body === "object" ? body : {};
-  const ids = parseLinkIds((record as { ids?: unknown }).ids, max);
+  const ids = parseLinkIds((record as { ids?: unknown }).ids);
   if (!ids.ok) return ids;
   const folderId = (record as { folderId?: unknown }).folderId;
   if (
@@ -91,8 +88,7 @@ export function parseBulkMoveBody(
 /** Body of a bulk delete: `{ ids }`. */
 export function parseBulkDeleteBody(
   body: unknown,
-  max?: number,
 ): { ok: true; ids: string[] } | BulkBodyError {
   const record = body !== null && typeof body === "object" ? body : {};
-  return parseLinkIds((record as { ids?: unknown }).ids, max);
+  return parseLinkIds((record as { ids?: unknown }).ids);
 }

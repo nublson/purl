@@ -9,7 +9,7 @@ import { expect, test, waitForHydration } from "./fixtures";
 const bar = (page: Page) => page.locator('form[role="search"]');
 const field = (page: Page) =>
   page.getByRole("searchbox", { name: "Search your links or paste a link to save" });
-const ideaButton = (page: Page) => page.locator('[data-cy="new-idea-button"]');
+const folderButton = (page: Page) => page.locator('[data-cy="new-folder-button"]');
 const rows = (page: Page) => page.locator('[data-cy="link-item"]');
 
 async function seedLinks(
@@ -66,9 +66,7 @@ test.describe("Bottom bar compact state", () => {
 
     await goCompact(page);
     await expect(field(page)).toHaveAttribute("placeholder", "Search");
-    if (await ideaButton(page).count()) {
-      await expect(ideaButton(page)).toHaveAttribute("data-compact", "");
-    }
+    await expect(folderButton(page)).toHaveAttribute("data-compact", "");
     // 36px tall and centred, once the transition has settled.
     const viewport = page.viewportSize()!;
     await expect
@@ -85,9 +83,7 @@ test.describe("Bottom bar compact state", () => {
     await scrollList(page, -50);
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
     await expect(field(page)).toHaveAttribute("placeholder", "Search or paste a link");
-    if (await ideaButton(page).count()) {
-      await expect(ideaButton(page)).not.toHaveAttribute("data-compact", /.*/);
-    }
+    await expect(folderButton(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
   test("the bar floats without a band", async ({ page, seed }) => {
@@ -120,19 +116,18 @@ test.describe("Bottom bar compact state", () => {
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
-  test("focusing New idea from the keyboard while compact expands the bar", async ({ page, seed }) => {
+  test("focusing New folder from the keyboard while compact expands the bar", async ({ page, seed }) => {
     await seedLinks(seed, 40);
     await openHome(page);
     // Only with Ideas on.
-    test.skip((await ideaButton(page).count()) === 0, "Ideas is off");
     await goCompact(page);
 
     // Still in the Tab order while compact (no inert), so focus can reach it.
-    await expect(ideaButton(page)).not.toHaveAttribute("inert", /.*/);
-    await ideaButton(page).focus();
-    await expect(ideaButton(page)).toBeFocused();
+    await expect(folderButton(page)).not.toHaveAttribute("inert", /.*/);
+    await folderButton(page).focus();
+    await expect(folderButton(page)).toBeFocused();
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
-    await expect(ideaButton(page)).not.toHaveAttribute("data-compact", /.*/);
+    await expect(folderButton(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
   test("/ expands at once", async ({ page, seed }) => {
@@ -226,11 +221,11 @@ test.describe("Bottom bar compact state", () => {
   });
 });
 
-test.describe("Bottom bar with the New idea button", () => {
+test.describe("Bottom bar with the New folder button", () => {
   /** A finger down on (or lifted from) the button, where it's drawn. */
   async function finger(page: Page, type: "pointerdown" | "pointerup") {
-    const box = (await ideaButton(page).boundingBox())!;
-    await ideaButton(page).dispatchEvent(type, {
+    const box = (await folderButton(page).boundingBox())!;
+    await folderButton(page).dispatchEvent(type, {
       pointerType: "touch",
       bubbles: true,
       clientX: box.x + box.width / 2,
@@ -241,23 +236,18 @@ test.describe("Bottom bar with the New idea button", () => {
   test.beforeEach(async ({ page, seed }) => {
     await seedLinks(seed, 40);
     await openHome(page);
-    test.skip((await ideaButton(page).count()) === 0, "Ideas is off");
   });
 
-  test("holding the button while the list glides keeps it in place and opens its fan", async ({ page }) => {
+  test("holding the button while the list glides keeps it in place", async ({ page }) => {
     await finger(page, "pointerdown");
     await scrollList(page, 400);
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
-    await expect(page.locator('[data-new-idea-fan="open"]')).toBeVisible();
-    await expect(ideaButton(page)).toHaveCSS("opacity", "1");
+    await expect(folderButton(page)).toHaveCSS("opacity", "1");
     await finger(page, "pointerup");
   });
 
   test("the bar still shrinks after New folder is opened by touch and closed", async ({ page }) => {
-    await finger(page, "pointerdown");
-    await expect(page.locator('[data-new-idea-fan="open"]')).toBeVisible();
-    await finger(page, "pointerup");
-    await page.locator('[data-cy="fan-folder"]').click();
+    await folderButton(page).tap();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -267,7 +257,7 @@ test.describe("Bottom bar with the New idea button", () => {
   test("the button takes taps until it has faded, then none", async ({ page }) => {
     // Every frame of the fade: what a tap on the button's spot would hit.
     const frames = await page.evaluate(async () => {
-      const button = document.querySelector<HTMLElement>('[data-cy="new-idea-button"]')!;
+      const button = document.querySelector<HTMLElement>('[data-cy="new-folder-button"]')!;
       const box = button.getBoundingClientRect();
       const seen: { opacity: number; hit: boolean }[] = [];
       document.querySelector("main")!.scrollBy(0, 400);

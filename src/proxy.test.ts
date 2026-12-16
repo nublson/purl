@@ -15,11 +15,6 @@ vi.mock("@/lib/auth", () => ({
   },
 }));
 
-const mockStartPathFor = vi.fn();
-vi.mock("@/lib/start-page", () => ({
-  startPathFor: (...args: unknown[]) => mockStartPathFor(...args),
-}));
-
 const { proxy, config } = await import("./proxy");
 const auth = await import("@/lib/auth");
 
@@ -42,8 +37,6 @@ describe("proxy", () => {
     vi.mocked(auth.auth.api.getSession).mockReset();
     mockRateLimitApiRequest.mockReset();
     mockRateLimitApiRequest.mockResolvedValue(null);
-    mockStartPathFor.mockReset();
-    mockStartPathFor.mockResolvedValue("/home");
   });
 
   it("returns 429 immediately when rateLimitApiRequest blocks the request", async () => {
@@ -97,19 +90,6 @@ describe("proxy", () => {
     const res = await proxy(withSessionCookie("/"));
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toContain("/home");
-  });
-
-  it("redirects a signed-in request to / to their start page, a new idea", async () => {
-    vi.mocked(auth.auth.api.getSession).mockResolvedValue({
-      user: { id: "user-1" },
-      session: {},
-    } as never);
-    mockStartPathFor.mockResolvedValue("/ideas/new");
-    const res = await proxy(withSessionCookie("/?folder=abc"));
-    expect(mockStartPathFor).toHaveBeenCalledWith("user-1");
-    expect(res.status).toBe(307);
-    expect(new URL(res.headers.get("location")!).pathname).toBe("/ideas/new");
-    expect(new URL(res.headers.get("location")!).search).toBe("");
   });
 
   it("shows the landing page for a stale cookie (no / ↔ /home loop)", async () => {

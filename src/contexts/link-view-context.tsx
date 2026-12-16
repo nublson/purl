@@ -2,13 +2,7 @@
 
 import { useSetFolderView } from "@/hooks/use-folder-view";
 import { useCurrentFolder } from "@/hooks/use-folders";
-import {
-  effectiveView,
-  viewTarget,
-  type LayoutPrefs,
-  type LinkView,
-  type StartPage,
-} from "@/lib/link-view";
+import { effectiveView, viewTarget, type LayoutPrefs, type LinkView } from "@/lib/link-view";
 import { usePathname } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
@@ -26,9 +20,6 @@ type LinkViewContextValue = {
   /** Whether video pearls play in the grid while in view (off: on hover only). */
   playVideos: boolean;
   setPlayVideos: (on: boolean) => void;
-  /** What opening the app shows: Home, or a new idea (Ideas users only). */
-  startPage: StartPage;
-  setStartPage: (page: StartPage) => void;
   /** False in the landing demo: changes show at once and are never saved. */
   persist: boolean;
   /** Marks a switch made on this page, so the new layout fades in. */
@@ -120,7 +111,6 @@ const videosFailed = (on: boolean) =>
   on
     ? "Unable to turn video playback on. Try again."
     : "Unable to turn video playback off. Try again.";
-const startPageFailed = () => "Unable to change the start page. Try again.";
 
 /**
  * The owner's layout settings (the view, rows or a grid of cards, and
@@ -150,12 +140,6 @@ export function LinkViewProvider({
     videosFailed,
     persist,
   );
-  const [startPage, setStartPage] = useSavedSetting(
-    "startPage",
-    initialLayout.startPage,
-    startPageFailed,
-    persist,
-  );
   const [switched, setSwitched] = React.useState(false);
 
   const setView = React.useCallback(
@@ -177,23 +161,9 @@ export function LinkViewProvider({
       setFolderTags,
       playVideos,
       setPlayVideos,
-      startPage,
-      setStartPage,
       persist,
     }),
-    [
-      markSwitched,
-      view,
-      setView,
-      switched,
-      folderTags,
-      setFolderTags,
-      playVideos,
-      setPlayVideos,
-      startPage,
-      setStartPage,
-      persist,
-    ],
+    [markSwitched, view, setView, switched, folderTags, setFolderTags, playVideos, setPlayVideos, persist],
   );
   return (
     <LinkViewContext.Provider value={value}>{children}</LinkViewContext.Provider>
@@ -231,8 +201,6 @@ export function useLinkView(): LinkViewState {
     setFolderTags,
     playVideos,
     setPlayVideos,
-    startPage,
-    setStartPage,
     persist,
   } = value;
   const folder = useCurrentFolder();
@@ -266,8 +234,6 @@ export function useLinkView(): LinkViewState {
       setFolderTags,
       playVideos,
       setPlayVideos,
-      startPage,
-      setStartPage,
       persist,
     }),
     [
@@ -280,8 +246,6 @@ export function useLinkView(): LinkViewState {
       setFolderTags,
       playVideos,
       setPlayVideos,
-      startPage,
-      setStartPage,
       persist,
     ],
   );

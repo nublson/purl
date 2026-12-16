@@ -26,7 +26,7 @@ enum LinkView {
   GRID
 }
 
-/// What opening the app shows a signed-in user.
+/// Unused since Ideas was removed; kept until a migration drops it.
 enum StartPage {
   HOME
   NEW_IDEA
@@ -55,8 +55,7 @@ model User {
   showFolderTags Boolean  @default(false)
   /// Whether video pearls play (muted) in the grid while in view; off plays on hover only.
   playVideos    Boolean   @default(true)
-  /// What opening the app (`/`, the installed app, after sign-in) shows:
-  /// Home, or a new idea (only while Ideas is on for the user).
+  /// Unused since Ideas was removed; kept until a migration drops it.
   startPage     StartPage @default(HOME)
 
   @@unique([email])
@@ -104,6 +103,8 @@ model Link {
   @@map("links")
 }
 
+/// Ideas (short notes) was a test, removed from the app. Nothing reads or
+/// writes this table; it keeps what people wrote until a migration drops it.
 model Idea {
   id        String   @id @default(cuid())
   userId    String
@@ -134,12 +135,8 @@ model Idea {
   @@map("ideas")
 }
 
-/// A file uploaded into an idea's text (an image, audio or video node), not a
-/// pearl: never in the feed, counted against the storage cap like uploads.
-/// `ideaId` is the idea that last saved it (null until one does, or once
-/// that idea is deleted); `detachedAt` is when that idea's text stopped
-/// using it. The sweep deletes a row (and so its blob) once it's been
-/// unattached or detached for a while and no idea of its owner uses its URL.
+/// A file uploaded into an idea's text. Unused like `Idea`, except that the
+/// orphan sweep and `deleteBlobsFor` keep the blobs these rows point at.
 model IdeaFile {
   id         String    @id @default(cuid())
   userId     String

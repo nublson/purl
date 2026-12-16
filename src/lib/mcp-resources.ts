@@ -31,7 +31,7 @@ const TYPE_LABELS: Record<string, string> = {
   AUDIO: "Audio",
 };
 
-export function escapeTitle(title: string): string {
+function escapeTitle(title: string): string {
   return title
     .replace(/\s+/g, " ")
     .trim()
@@ -40,7 +40,7 @@ export function escapeTitle(title: string): string {
     .replace(/\]/g, "\\]");
 }
 
-export function renderLinks(links: ResourceLink[], { withFolder }: { withFolder: boolean }): string {
+function renderLinks(links: ResourceLink[], { withFolder }: { withFolder: boolean }): string {
   const lines: string[] = [];
   let currentDay: string | null = null;
   for (const link of links) {

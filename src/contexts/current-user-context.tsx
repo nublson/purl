@@ -18,8 +18,6 @@ export type CurrentUserContextValue = {
   enabledProviders: ProviderId[];
   /** A Blob store is configured: the upload entry points show (+ menu, drop, paste). */
   uploadsEnabled: boolean;
-  /** Ideas (test version) is on for this user: the folder menu links it. */
-  ideasEnabled: boolean;
 };
 
 export const CurrentUserContext = createContext<CurrentUserContextValue>({
@@ -27,7 +25,6 @@ export const CurrentUserContext = createContext<CurrentUserContextValue>({
   setUser: () => {},
   enabledProviders: [],
   uploadsEnabled: false,
-  ideasEnabled: false,
 });
 
 /**
@@ -38,19 +35,17 @@ export function CurrentUserProvider({
   user: initialUser,
   enabledProviders = [],
   uploadsEnabled = false,
-  ideasEnabled = false,
   children,
 }: {
   user: SessionUser | null;
   enabledProviders?: ProviderId[];
   uploadsEnabled?: boolean;
-  ideasEnabled?: boolean;
   children: ReactNode;
 }) {
   const [user, setUser] = useState(initialUser);
   return (
     <CurrentUserContext.Provider
-      value={{ user, setUser, enabledProviders, uploadsEnabled, ideasEnabled }}
+      value={{ user, setUser, enabledProviders, uploadsEnabled }}
     >
       {children}
     </CurrentUserContext.Provider>

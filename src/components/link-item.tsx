@@ -10,10 +10,7 @@ import {
   useIsLinkSelected,
   useIsSelectionActive,
 } from "@/lib/link-selection";
-import {
-  deleteLinkKeepingFocus,
-  ROW_OPENERS_SELECTOR,
-} from "@/lib/delete-link-focus";
+import { deleteLinkKeepingFocus } from "@/lib/delete-link-focus";
 import { haptic } from "@/lib/haptics";
 import { useAudioView } from "@/hooks/use-audio-player";
 import { isViewerKind, linkKind } from "@/lib/link-kind";
@@ -209,8 +206,9 @@ export const LinkItem = React.forwardRef<
     deleteLinkKeepingFocus({
       linkId: link.id,
       anchor: anchorRef.current,
-      // Ideas' rows included: focus lands on the next row of either kind.
-      siblingsSelector: ROW_OPENERS_SELECTOR,
+      // An audio row's is its play button (`data-audio-toggle`).
+      siblingsSelector:
+        '[data-cy="link-item"] > a[href], [data-cy="link-item"] > [data-pearl-button], [data-cy="link-item"] > [data-audio-toggle]',
       byKeyboard,
       onDeleted: notifyLinksChanged,
     });
