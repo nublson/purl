@@ -102,4 +102,12 @@ describe("readYouTubeHtmlForOpenGraph", () => {
     expect(out).toHaveLength(8_000);
     expect(wasCancelled()).toBe(true);
   });
+
+  it("reads the full body when the response has no stream", async () => {
+    const html = page(TAGS) + "TAIL";
+    const res = new Response(html, { status: 200 });
+    Object.defineProperty(res, "body", { value: null });
+    const out = await readYouTubeHtmlForOpenGraph(res);
+    expect(out).toBe(html);
+  });
 });
