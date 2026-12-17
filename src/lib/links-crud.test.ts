@@ -288,6 +288,7 @@ describe("scrapeLinkMetadata – YouTube branch", () => {
 
   it.each([
     ["a channel", "https://www.youtube.com/@channel", true],
+    ["a playlist", "https://www.youtube.com/playlist?list=PLabc123", true],
     ["another site", "https://example.com/post", false],
   ])("reads past </head> only on YouTube: %s", async (_, url, readsPast) => {
     safeFetchSpy.mockResolvedValue(

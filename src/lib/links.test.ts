@@ -24,6 +24,7 @@ vi.mock("@/lib/prisma", () => ({
   default: {
     link: {
       findMany: vi.fn(),
+      count: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -84,6 +85,9 @@ describe("getLinksPageForCurrentUser", () => {
   beforeEach(() => {
     vi.mocked(auth.api.getSession).mockReset();
     vi.mocked(prisma.link.findMany).mockReset();
+    vi.mocked(prisma.link.count).mockReset();
+    vi.mocked(assertFolderOwned).mockReset();
+    vi.mocked(assertFolderOwned).mockResolvedValue(undefined);
   });
 
   it("returns an empty array when there are no saved links", async () => {
@@ -152,6 +156,54 @@ describe("getLinksPageForCurrentUser", () => {
     );
 
     expect(vi.mocked(prisma.link.findMany)).not.toHaveBeenCalled();
+  });
+
+  it("includes the user's full link count when withTotal is true, not filtered by folder or q", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.link.count).mockResolvedValue(812);
+
+    const result = await getLinksPageForCurrentUser(
+      50,
+      null,
+      true,
+      "folder-9",
+      "pearl",
+    );
+
+    expect(result.total).toBe(812);
+    expect(prisma.link.count).toHaveBeenCalledWith({
+      where: { userId: "user-123" },
+    });
+    expect(assertFolderOwned).toHaveBeenCalledWith("user-123", "folder-9");
+    expect(prisma.link.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: "user-123",
+          folderId: "folder-9",
+          AND: [
+            {
+              OR: [
+                { title: { contains: "pearl", mode: "insensitive" } },
+                { domain: { contains: "pearl", mode: "insensitive" } },
+                { url: { contains: "pearl", mode: "insensitive" } },
+                { description: { contains: "pearl", mode: "insensitive" } },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it("omits total when withTotal is false", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([]);
+
+    const result = await getLinksPageForCurrentUser(50, null, false);
+
+    expect(result.total).toBeUndefined();
+    expect(prisma.link.count).not.toHaveBeenCalled();
   });
 });
 
