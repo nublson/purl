@@ -4,7 +4,7 @@ Purl is a public Next.js app built mostly with Claude Code. Its tests and CI are
 
 The fix is one pull request: a lean CLAUDE.md, three skills, and a Claude reviewer on every PR.
 
-**Headline number: CLAUDE.md went from about 36,000 tokens loaded into every session to about 2,100.** (144,487 bytes to 8,299. Token figures are bytes ÷ 4; `/context` gives the exact count.) <!-- TODO before publishing: replace both token figures with /context numbers from develop and from chore/ai-workflow-audit -->
+**Headline number: the memory files loaded into every session went from 57,400 tokens to 3,800, a 93% cut.** Measured with `/context` in a fresh Claude Code session (Opus 5.5) on `develop` and on the PR branch; the same machine and global setup, so the difference is the repository's files. The whole starting context fell from 163.8k to 110.2k tokens (41% to 28% of the window).
 
 Scored against Lydia Hallie's "Rethinking Claude Code best practices" (16 Dec 2026) and Anthropic's "The AI-native SDLC playbook" (Build, Test and Deploy plays). Every finding cites a file and line on `develop` at `caedf32`, or a number we measured.
 
@@ -60,10 +60,10 @@ Scored against Lydia Hallie's "Rethinking Claude Code best practices" (16 Dec 20
 
 **Evidence**
 
-- About 36,000 tokens of CLAUDE.md before the first message of every session, and again in every subagent that loads it. Most of it is irrelevant to any one task: a fix to folder ordering also loads the audio player's geometry.
+- 57,400 tokens of memory files (almost all of it CLAUDE.md) before the first message of every session, and again in every subagent that loads it. Most of it is irrelevant to any one task: a fix to folder ordering also loads the audio player's geometry.
 - Review is the scarce resource, not compute: 50 Greptile reviews a month cover about half the merged PRs.
 
-**Fix (done in the PR).** CLAUDE.md is about 2,100 tokens (a 94% cut), and an agent loads one `docs/agents/` file (1 to 56 KB) only when its task needs it. The Claude reviewer runs on the existing `CLAUDE_CODE_OAUTH_TOKEN` on every PR, so the Greptile allowance can go to the riskiest ones.
+**Fix (done in the PR).** Memory files are 3,800 tokens (a 93% cut, measured with `/context`), and an agent loads one `docs/agents/` file (1 to 56 KB) only when its task needs it. The Claude reviewer runs on the existing `CLAUDE_CODE_OAUTH_TOKEN` on every PR, so the Greptile allowance can go to the riskiest ones.
 
 ## Ranked fix list
 
