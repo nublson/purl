@@ -49,4 +49,4 @@ Paste the commands and the tail of each output (pass counts, or the failure). If
 
 - `pnpm dev` doesn't run `prisma generate`; `Cannot find module '@/generated/prisma'` means you skipped it.
 - A forged-cookie e2e test logs an `UnauthorizedError` stack from the dev server. That's the test working, not a failure.
-- The full `pnpm test` takes about a minute; run it before pushing, not after every edit.
+- The full `pnpm test` (about 2,300 tests) runs in under 10 seconds; run it before every commit. The e2e suite is slower: run the specs you touched, and all of it before a PR.
