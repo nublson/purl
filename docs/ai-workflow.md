@@ -18,7 +18,7 @@ The test for moving a rule down the table: *if the agent gets this wrong once, c
 bash scripts/check.sh
 ```
 
-Prisma client (when missing or stale), the hook tests, lint, typecheck and the unit tests. It exits non-zero if any step fails and ends with a summary. On an M-series Mac it takes **about 15 seconds** (about 30 when the Prisma client has to be regenerated), measured 2026-12-21 with 2,355 tests. Build and e2e stay out because they're too slow for every session: CI runs the build, and you run the e2e spec for your area (`verify` skill).
+Prisma client (when missing or stale), the hook tests, the version-bump check, lint, typecheck and the unit tests. It exits non-zero if any step fails and ends with a summary. On an M-series Mac it takes **about 15 seconds** (about 30 when the Prisma client has to be regenerated), measured 2026-12-21 with 2,355 tests. Build and e2e stay out because they're too slow for every session: CI runs the build, and you run the e2e spec for your area (`verify` skill).
 
 CI runs the same script as the `check` job in `.github/workflows/pr-checks.yml`, next to `build`. Neither job has an `if:`, because GitHub counts a skipped job as passed.
 
@@ -111,7 +111,7 @@ JSON
 - **`develop`:** a PR, green `check` and `build` (pinned to GitHub Actions, app id 15368, because anyone with write access can post a status by name), an up-to-date branch, resolved conversations, no force pushes, no deletion. The bypass list is empty, admins included: the agent pushes as you.
 - **No required approvals or code-owner review yet.** GitHub doesn't let an author approve their own PR, so on a one-person repo that would block every merge. With a second person, set `required_approving_review_count` to 1 and `require_code_owner_review` and `dismiss_stale_reviews_on_push` to `true`. That is when `.github/CODEOWNERS` starts blocking merges.
 - **`main` has no PR rule on purpose.** The Release workflow merges `develop` into `main` and pushes it as `github-actions[bot]`. Requiring a PR there would break every release.
-- **Open before applying the `develop` ruleset:** `auto-bump-versions.yml` pushes its version-bump commit straight to `develop`, and this ruleset rejects that push. Decide how the bump lands first (the owner's call).
+- **Nothing pushes to `develop` any more.** The version bump for the MCP server and the extension used to be a bot commit pushed after each merge, which these rules would reject. It now travels in the PR: `bash scripts/bump-versions.sh` makes it, and `check.sh` fails until it's there.
 
 ## Releases
 

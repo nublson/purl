@@ -15,7 +15,7 @@ Production changes only through the **Release** workflow (`.github/workflows/rel
 4. **Dispatches the Chrome extension publish** (`publish-extension.yml`; it skips itself when the manifest version isn't newer than the store's).
 5. **Tags the MCP server** `v<version>` from `server.json` when that tag is new, and dispatches `publish-mcp.yml`.
 
-Versions are bumped for you: `auto-bump-versions.yml` raises `server.json` and `extension/public/manifest.json` on each push to `develop` that changes them (`type!:` → major, `feat:` → minor, else patch). Don't bump them by hand unless you mean to override.
+Versions travel with the change: a branch that touches the MCP server or the extension bumps `server.json` or `extension/public/manifest.json` itself with `bash scripts/bump-versions.sh` (`type!:` → major, `feat:` → minor, else patch), and `scripts/check.sh` fails until it has. So `develop` is already bumped when you prepare a release; don't bump again unless you mean to override.
 
 ## Prepare
 
