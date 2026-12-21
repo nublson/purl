@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# pre-push: commit the version bump for the MCP server or the extension when
+# the branch being pushed changes one of them and hasn't bumped it yet
+# (scripts/bump-versions.sh has the rules).
+#
+# When it bumps, it commits only server.json and extension/public/manifest.json
+# as "chore: bump versions" and stops this push, because git has already
+# decided which commits to send. Push again and the bump goes with them.
+#
+# Turned on by `pnpm install` (package.json "prepare" sets core.hooksPath).
+# scripts/check.sh still fails when a bump is missing, so a clone without the
+# hook can't merge an unbumped change.
+
+cd "$(git rev-parse --show-toplevel)" || exit 0
+
+# Nothing to compare with (a clone without develop): skip quietly.
+git rev-parse --verify --quiet origin/develop >/dev/null || exit 0
+
+# Only act when the branch being pushed is the one checked out: the bump is
+# computed from, and committed to, the current branch.
+head=$(git symbolic-ref -q HEAD) || exit 0
+pushing_head=0
+while read -r local_ref _ _ _; do
+  [ "$local_ref" = "$head" ] && pushing_head=1
+done
+[ "$pushing_head" -eq 1 ] || exit 0
+
+files=(server.json extension/public/manifest.json)
+before=$(git hash-object "${files[@]}")
+bash scripts/bump-versions.sh >/dev/null || {
+  echo "pre-push: scripts/bump-versions.sh failed; run it by hand to see why." >&2
+  exit 1
+}
+[ "$(git hash-object "${files[@]}")" = "$before" ] && exit 0
+
+# --only commits just these two paths, whatever else is staged.
+git add "${files[@]}" &&
+  git commit --quiet --only -m "chore: bump versions" -- "${files[@]}" || {
+  echo "pre-push: bumped the version but couldn't commit it; commit server.json and extension/public/manifest.json yourself." >&2
+  exit 1
+}
+echo "Version bumped and committed. Run git push again."
+exit 1

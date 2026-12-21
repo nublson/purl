@@ -8,6 +8,8 @@
 /.github/            @nublson
 # Hooks, deny rules, skills
 /.claude/            @nublson
+# Git hooks (the pre-push version bump)
+/.githooks/          @nublson
 # The definition of "done"
 /scripts/check.sh    @nublson
 # What the agent and its reviewer are told
