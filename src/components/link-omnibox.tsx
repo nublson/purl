@@ -96,6 +96,7 @@ export function LinkOmnibox({
     <form
       role="search"
       data-bottom-bar
+      data-bar-morph
       data-compact={compact ? "" : undefined}
       data-instant={instant ? "" : undefined}
       className={cn(
@@ -104,8 +105,9 @@ export function LinkOmnibox({
         OMNIBOX_BUTTON_ROOM,
         OMNIBOX_COMPACT,
         // Focused: the 1px edge takes the ring color (the input itself has
-        // no outline), at once: focus mostly comes from / and ⌘K. Compact: the box shrinks in place (one fixed,
-        // isolated element, so its size may animate).
+        // no outline), at once: focus mostly comes from / and ⌘K. Collapsing: the box
+        // shrinks in place, drawn from `--bar-p` (one fixed, isolated
+        // element, so its size may follow the scroll).
         // No gray tap flash on iOS (the form takes clicks); the pill presses
         // in under the finger instead, before the release expands it.
         "[-webkit-tap-highlight-color:transparent] data-[compact]:active:scale-[0.96]",

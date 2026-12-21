@@ -17,10 +17,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
  * start (the field makes room for it, `OMNIBOX_BUTTON_ROOM`), on every
  * pointer. It opens the folder dialog; at the folder cap it says so instead.
  *
- * While the bar is `compact` (scrolling down the list) it steps out: fades
- * and shrinks a little, and takes no taps once it's gone (until then a tap
- * is still meant for it, not for the row underneath). It stays in the Tab
- * order (and for screen readers): focusing it brings the bar back at once.
+ * As the bar collapses (scrolling down the list) it steps out: slides in
+ * towards the field, shrinks and fades, and takes no taps once the bar is
+ * `compact` (until then a tap is still meant for it, not for the row
+ * underneath). It stays in the Tab order (and for screen readers): focusing
+ * it brings the bar back at once.
  */
 export function NewFolderButton({
   compact = false,
@@ -56,16 +57,18 @@ export function NewFolderButton({
             aria-disabled={atCap || undefined}
             data-cy="new-folder-button"
             data-bottom-bar
+            data-bar-morph
             data-compact={compact ? "" : undefined}
             data-instant={instant ? "" : undefined}
             className={cn(
               NEW_FOLDER_BUTTON_SPOT,
               "inline-flex cursor-pointer items-center justify-center bg-foreground text-background shadow-[0_2px_4px_-1px_oklch(0_0_0/0.12),0_8px_24px_-4px_oklch(0_0_0/0.24)] outline-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96] motion-reduce:active:scale-100",
-              // Compact: steps out, quicker than the field shrinks so the rows
-              // don't show through it for long. It stays in the Tab order:
+              // Steps out as the bar collapses (`--bar-p`), quicker than the
+              // field shrinks so the rows don't show through it for long. No
+              // taps once the bar is the pill; it stays in the Tab order:
               // keyboard focus expands the bar at once.
-              "data-[compact]:pointer-events-none data-[compact]:scale-90 data-[compact]:opacity-0",
               NEW_FOLDER_BUTTON_MOTION,
+              "data-[compact]:pointer-events-none",
               // Reduced motion: the bar never shrinks, but hover still fades.
               "motion-reduce:transition-[background-color]",
             )}
