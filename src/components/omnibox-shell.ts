@@ -61,12 +61,18 @@ export const BAR_TEXT_MOTION =
 
 /**
  * The New folder button, drawn from the bar's collapse like Safari's side
- * buttons: it slides in towards the field, shrinks and fades (gone by 60%
- * of the way). Its press and hover keep their 150ms, except while a scroll
- * drives it (`data-shrinking`), when its scale follows the scroll 1:1.
+ * buttons: it stays on the field's start edge, 8px before it, all the way
+ * in (the edge travels half the bar's width less 6.5rem: the pill's half
+ * width plus the button's room), shrinking towards the field and fading as
+ * it goes (gone by 80% of the way). It drops 8px with the field's middle
+ * line (4px of lost height, 4px of the pill's nudge), so the two stay
+ * centred on each other. `vw`, not `%`: a translate's `%` is the
+ * button's own size, and the bar spans the viewport. Its press and hover
+ * keep their 150ms, except while a scroll drives it (`data-shrinking`), when
+ * its scale follows the scroll 1:1.
  */
 export const NEW_FOLDER_BUTTON_MOTION =
-  "opacity-[max(0,calc(1_-_1.6*var(--bar-p,0)))] scale-[calc(1_-_0.3*var(--bar-p,0))] translate-x-[calc(0.75rem*var(--bar-p,0))] translate-y-[calc(0.25rem*var(--bar-p,0))] transition-[background-color] not-data-[shrinking]:transition-[scale,background-color] data-[settling]:[transition-property:--bar-p,background-color] data-[settling]:duration-[280ms] duration-150 ease-out-strong data-[instant]:duration-0";
+  "origin-right opacity-[max(0,calc(1_-_1.25*var(--bar-p,0)))] scale-[calc(1_-_0.35*var(--bar-p,0))] translate-x-[calc((min(50vw_-_1rem,21rem)_-_6.5rem)*var(--bar-p,0))] translate-y-[calc(0.5rem*var(--bar-p,0))] transition-[background-color] not-data-[shrinking]:transition-[scale,background-color] data-[settling]:[transition-property:--bar-p,background-color] data-[settling]:duration-[280ms] duration-150 ease-out-strong data-[instant]:duration-0";
 
 /**
  * The New folder button sits at the search field's start

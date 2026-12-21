@@ -282,6 +282,38 @@ test.describe("Bottom bar with the New folder button", () => {
     await goCompact(page);
   });
 
+  test("the button stays beside the field's start edge as the bar collapses", async ({ page }) => {
+    /** Px between the button's end and the field's start, drawn in this frame. */
+    const gapAfter = (scroll: number) =>
+      page.evaluate(async (y) => {
+        document.querySelector("main")!.scrollBy(0, y);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const field = document.querySelector('form[role="search"]')!.getBoundingClientRect();
+        const button = document
+          .querySelector('[data-cy="new-folder-button"]')!
+          .getBoundingClientRect();
+        return {
+          gap: field.left - button.right,
+          left: field.left,
+          // How far the button's middle sits from the field's.
+          offCentre: button.top + button.height / 2 - (field.top + field.height / 2),
+        };
+      }, scroll);
+
+    const full = await gapAfter(0);
+    expect(full.gap).toBeCloseTo(8, 0);
+    expect(Math.abs(full.offCentre)).toBeLessThan(0.5);
+    // A quarter of the way, then (before it settles) three quarters.
+    const quarter = await gapAfter(80);
+    expect(quarter.left).toBeGreaterThan(full.left + 20);
+    expect(quarter.gap).toBeCloseTo(8, 0);
+    expect(Math.abs(quarter.offCentre)).toBeLessThan(0.5);
+    const most = await gapAfter(32);
+    expect(most.left).toBeGreaterThan(quarter.left + 20);
+    expect(most.gap).toBeCloseTo(8, 0);
+    expect(Math.abs(most.offCentre)).toBeLessThan(0.5);
+  });
+
   test("the button takes taps until it has faded, then none", async ({ page }) => {
     // Every frame of the fade: what a tap on the button's spot would hit.
     const frames = await page.evaluate(async () => {
