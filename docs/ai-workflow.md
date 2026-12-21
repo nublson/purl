@@ -38,7 +38,7 @@ Debugging: `/hooks` shows whether Claude Code picked a hook up, and `claude --de
 
 - **Reading secrets:** every `.env*` file except `.env.example`.
 - **Commands that throw work away or skip review:** `git reset --hard`, `git checkout -- `, `git clean`, `git restore`, `git stash drop`, force pushes, `gh pr merge`, `gh api` calls that merge.
-- **Editing the guardrails:** `.claude/hooks/**`, `.claude/settings*.json`, `scripts/check.sh`, and the generated `src/generated/**`.
+- **Editing the guardrails:** `.claude/hooks/**`, `.claude/settings*.json`, `.githooks/**`, `scripts/check.sh`, and the generated `src/generated/**`.
 
 To add or change one: edit `.claude/settings.json` yourself (the agent can't), start a new session, confirm it under `/permissions`, and open a PR. `.claude/` has a code owner.
 

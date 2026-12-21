@@ -18,6 +18,7 @@
       "Bash(gh api *merge*)",
       "Edit(/.claude/hooks/**)",
       "Edit(/.claude/settings*.json)",
+      "Edit(/.githooks/**)",
       "Edit(/scripts/check.sh)",
       "Edit(/src/generated/**)"
     ]
