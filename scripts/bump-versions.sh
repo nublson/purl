@@ -8,15 +8,19 @@
 #     Safari app's version). Changes to the Xcode wrapper alone
 #     (extension/safari/) don't bump it: bump by hand to ship one.
 #
-#   bash scripts/bump-versions.sh           bump what needs it (edits the files; you commit)
+# You rarely run this yourself: the pre-push hook (.githooks/pre-push, turned
+# on by `pnpm install`) runs it on every push and commits the bump as
+# "chore: bump versions".
+#
+#   bash scripts/bump-versions.sh           bump what needs it (edits the files; the hook commits)
 #   bash scripts/bump-versions.sh --check   exit 1 if a bump is missing (scripts/check.sh runs this)
 #
 # "Needs it" means the branch changes the component since it left develop and
 # the version is still develop's. A version already changed on the branch (a
 # manual bump) is left alone. The size comes from the conventional-commit
 # subjects of the branch's commits that touch the component (merge commits
-# skipped): any `type!:` is major, any `feat:` is minor, else patch. So commit
-# the change first, then bump.
+# skipped): any `type!:` is major, any `feat:` is minor, else patch. The hook
+# runs at push time, when those commits exist.
 #
 # This used to be a workflow that pushed the bump to develop after each merge.
 # develop now only takes pull requests with green checks, so the bump travels
@@ -113,7 +117,7 @@ component "extension" extension/public/manifest.json \
 
 if [ "$mode" = check ]; then
   if [ "$missing" -ne 0 ]; then
-    echo "Commit your change, run: bash scripts/bump-versions.sh, then commit the bump."
+    echo "Push the branch (the pre-push hook commits the bump; push again after it), or run: bash scripts/bump-versions.sh and commit the result."
     exit 1
   fi
   echo "bump-versions: nothing missing."
@@ -121,7 +125,7 @@ if [ "$mode" = check ]; then
 fi
 
 if [ ${#bumped[@]} -gt 0 ]; then
-  echo "Now commit it: git commit -am \"chore: bump $(printf '%s and ' "${bumped[@]}" | sed 's/ and $//')\""
+  echo "Commit server.json and extension/public/manifest.json as: chore: bump versions"
 else
   echo "bump-versions: nothing to bump."
 fi

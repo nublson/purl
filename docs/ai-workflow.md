@@ -55,7 +55,7 @@ git push -u origin my-branch        # the cloud clones from GitHub
 claude --cloud "the task, and what done looks like"
 ```
 
-- Pick the environment once with `/remote-env`. Setup script: `pnpm install --frozen-lockfile && pnpm exec prisma generate && pnpm run fix:prisma-types`. Keep it under about five minutes so its result is cached.
+- Pick the environment once with `/remote-env`. Setup script: `pnpm install --frozen-lockfile && pnpm exec prisma generate && pnpm run fix:prisma-types` (the install also turns on the pre-push hook). Keep it under about five minutes so its result is cached.
 - Network access: **Limited**, with "Allow package managers" checked. No secrets go in the environment: `check.sh` needs none.
 - A **single-repo cloud session reads this repo's `.claude/settings.json`**, so the Stop hook and the deny rules apply. **Project threads don't read it.** For those, only CI, the PR review and the branch rules stand between the agent and `develop`.
 - The session ends when `check.sh` passes. It pushes a branch; a person opens the PR.
@@ -111,7 +111,7 @@ JSON
 - **`develop`:** a PR, green `check` and `build` (pinned to GitHub Actions, app id 15368, because anyone with write access can post a status by name), an up-to-date branch, resolved conversations, no force pushes, no deletion. The bypass list is empty, admins included: the agent pushes as you.
 - **No required approvals or code-owner review yet.** GitHub doesn't let an author approve their own PR, so on a one-person repo that would block every merge. With a second person, set `required_approving_review_count` to 1 and `require_code_owner_review` and `dismiss_stale_reviews_on_push` to `true`. That is when `.github/CODEOWNERS` starts blocking merges.
 - **`main` has no PR rule on purpose.** The Release workflow merges `develop` into `main` and pushes it as `github-actions[bot]`. Requiring a PR there would break every release.
-- **Nothing pushes to `develop` any more.** The version bump for the MCP server and the extension used to be a bot commit pushed after each merge, which these rules would reject. It now travels in the PR: `bash scripts/bump-versions.sh` makes it, and `check.sh` fails until it's there.
+- **Nothing pushes to `develop` any more.** The version bump for the MCP server and the extension used to be a bot commit pushed after each merge, which these rules would reject. It now travels in the PR. A git pre-push hook (`.githooks/pre-push`, turned on by `pnpm install`) runs `scripts/bump-versions.sh`, commits the bump as `chore: bump versions` and stops that push; push again and it goes out with your commits. `check.sh` fails when a bump is missing, so a clone without the hook can't merge an unbumped change.
 
 ## Releases
 
