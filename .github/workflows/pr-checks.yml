@@ -21,14 +21,18 @@ jobs:
   # either job: GitHub counts a skipped job as passed.
 
   # The same script a Claude session has to pass before it may stop
-  # (.claude/hooks/on-stop.sh): Prisma client, hook tests, lint, typecheck and
-  # unit tests.
+  # (.claude/hooks/on-stop.sh): Prisma client, hook tests, version bumps, lint,
+  # typecheck and unit tests.
   check:
     name: check
     runs-on: ubuntu-latest
     steps:
+      # Full history: scripts/bump-versions.sh --check compares the branch
+      # with origin/develop.
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6

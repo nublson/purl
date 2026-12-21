@@ -49,6 +49,9 @@ if [ -f .claude/hooks/production-gate.test.sh ]; then
   step hooks bash .claude/hooks/production-gate.test.sh
 fi
 
+# A branch that changes the MCP server or the extension carries its own
+# version bump (scripts/bump-versions.sh).
+step versions bash scripts/bump-versions.sh --check
 step lint pnpm lint
 step typecheck pnpm typecheck
 step test pnpm test
