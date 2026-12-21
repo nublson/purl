@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  atRest,
   COMPACT_RULES,
   INITIAL_COMPACT,
   nextCompact,
@@ -36,45 +37,54 @@ describe("nextCompact", () => {
     expect(s.progress).toBe(0.5);
   });
 
-  it("a little upward scroll holds it where it is", () => {
-    const [s] = run({ last: 500, travel: 10, progress: 0.6 }, [496]);
-    expect(s.progress).toBe(0.6);
+  it("expands in step with upward scroll", () => {
+    const states = run({ last: 500, progress: 1 }, [500 - D / 4, 500 - D / 2, 500 - D]);
+    expect(states.map((s) => s.progress)).toEqual([0.75, 0.5, 0]);
   });
 
-  it("8px of upward travel brings it all the way back", () => {
-    const states = run({ last: 500, travel: 0, progress: 1 }, [496, 492]);
-    expect(states.map((s) => s.progress)).toEqual([1, 0]);
+  it("never goes past full", () => {
+    const [s] = run({ last: 500, progress: 0.5 }, [500 - 3 * D]);
+    expect(s.progress).toBe(0);
   });
 
-  it("scrolling down again after a small upward move carries on from there", () => {
-    const states = run({ last: 500, travel: 20, progress: 0.5 }, [496, 496 + D / 4]);
-    expect(states.map((s) => s.progress)).toEqual([0.5, 0.75]);
+  it("turning round part way carries on from there", () => {
+    const states = run({ last: 500, progress: 0.5 }, [500 - D / 4, 500]);
+    expect(states.map((s) => s.progress)).toEqual([0.25, 0.5]);
   });
 
   it("near the top is always full", () => {
-    const [s] = run({ last: 30, travel: 0, progress: 1 }, [60]);
+    const [s] = run({ last: 30, progress: 1 }, [60]);
     expect(s.progress).toBe(0);
   });
 
   it("the end of the list is full", () => {
-    const [s] = run({ last: 1900, travel: 0, progress: 1 }, [1995]);
+    const [s] = run({ last: 1900, progress: 1 }, [1995]);
     expect(s.progress).toBe(0);
   });
 
   it("max <= 0 is full", () => {
-    const [s] = run({ last: 0, travel: 0, progress: 1 }, [300], 0);
+    const [s] = run({ last: 0, progress: 1 }, [300], 0);
     expect(s.progress).toBe(0);
   });
 
   it("clamps overscroll", () => {
     const states = run({ ...INITIAL_COMPACT }, [-40, 0]);
-    expect(states.map((s) => [s.travel, s.progress])).toEqual([
+    expect(states.map((s) => [s.last, s.progress])).toEqual([
       [0, 0],
       [0, 0],
     ]);
-    const [end] = run({ last: 2000, travel: 0, progress: 1 }, [2060]);
+    const [end] = run({ last: 2000, progress: 1 }, [2060]);
     expect(end.progress).toBe(0);
     expect(end.last).toBe(2000);
+  });
+});
+
+describe("atRest", () => {
+  it("is the top zone, the end zone, and a list that can't scroll", () => {
+    expect(atRest({ top: COMPACT_RULES.top, max: MAX })).toBe(true);
+    expect(atRest({ top: COMPACT_RULES.top + 1, max: MAX })).toBe(false);
+    expect(atRest({ top: MAX - COMPACT_RULES.end, max: MAX })).toBe(true);
+    expect(atRest({ top: 300, max: 0 })).toBe(true);
   });
 });
 

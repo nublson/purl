@@ -86,7 +86,7 @@ test.describe("Bottom bar compact state", () => {
     await expect(folderButton(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
-  test("a short scroll collapses it part way, then it settles on the nearer end", async ({ page, seed }) => {
+  test("a short scroll moves it part way, either way, then it settles on the nearer end", async ({ page, seed }) => {
     await seedLinks(seed, 40);
     await openHome(page);
     const progress = () =>
@@ -112,6 +112,20 @@ test.describe("Bottom bar compact state", () => {
     await page.locator("main").evaluate((main) => main.scrollBy(0, 48));
     await expect(bar(page)).toHaveAttribute("data-compact", "");
     await expect.poll(progress).toBe(1);
+
+    // Scrolling back up expands it in step too: 16px is a quarter of the way
+    // back, drawn in the same frame.
+    const back = await page.locator("main").evaluate(async (main) => {
+      main.scrollBy(0, -16);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return Number(
+        getComputedStyle(document.querySelector('form[role="search"]')!).getPropertyValue("--bar-p"),
+      );
+    });
+    expect(back).toBeCloseTo(0.75, 2);
+    // Left there, it goes back to the pill.
+    await expect.poll(progress).toBe(1);
+    await expect(bar(page)).toHaveAttribute("data-compact", "");
   });
 
   test("the bar floats without a band", async ({ page, seed }) => {
@@ -344,9 +358,10 @@ test.describe("Bottom bar with the New folder button", () => {
       const input = form.querySelector("input")!;
       const before = input.getBoundingClientRect().width;
       const frames: { width: number; overflow: string }[] = [];
+      // Most of the way back, tracked; then it waits (120ms) and settles (280ms).
       document.querySelector("main")!.scrollBy(0, -50);
       const start = performance.now();
-      while (performance.now() - start < 400) {
+      while (performance.now() - start < 800) {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         if (form.hasAttribute("data-compact")) continue;
         frames.push({

@@ -2,6 +2,7 @@
 
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import {
+  atRest,
   BAR_SETTLE_MS,
   INITIAL_COMPACT,
   nextCompact,
@@ -78,16 +79,18 @@ const IDLE_MS = 120;
  * toolbar does it on iOS: fed by the page's scroll container (`<main>`,
  * where app pages scroll), through `nextCompact`.
  *
- * Scrolling down collapses it in step with the list: `--bar-p` (0 full, 1
- * the "Search" pill) is written straight onto the bar's elements
+ * It follows the list both ways: scrolling down collapses it and scrolling
+ * up brings it back, in step with the finger. `--bar-p` (0 full, 1 the
+ * "Search" pill) is written straight onto the bar's elements
  * (`[data-bar-morph]`) every scroll frame, with no React render and no
  * transition, and their size, place and fade are drawn from it in CSS.
- * Scrolling up brings it back in one animated move (`data-settling`
- * transitions `--bar-p`), and a scroll that stops part way, once the finger
- * is up and the list is still, settles on the nearer end. A scroll down
- * during either animation carries on from where the bar is on screen, not
- * from where it was headed. `data-shrinking` is on while it's anything but
- * full (or still getting there).
+ * Only two things animate it (`data-settling` transitions `--bar-p`): a
+ * scroll that stops part way, once the finger is up and the list is still,
+ * settles on the nearer end, and reaching an end of the list (`atRest`)
+ * brings it back to full. A scroll during either animation carries on from
+ * where the bar is on screen, not from where it was headed.
+ * `data-shrinking` is on while it's anything but full (or still getting
+ * there).
  *
  * `compact` is true only once it's fully the pill (placeholder "Search",
  * Add files inert, New folder takes no taps).
@@ -167,13 +170,13 @@ export function useCompactBar(blocked: boolean): {
     return Number.isFinite(value) ? value : state.current.progress;
   }, []);
 
-  /** Counts travel afresh from where the list is now, keeping the progress. */
+  /** Measures the next move from where the list is now, keeping the progress. */
   const restart = useCallback(() => {
     const main = document.querySelector("main");
     const top = main
       ? Math.min(Math.max(main.scrollTop, 0), main.scrollHeight - main.clientHeight)
       : 0;
-    state.current = { last: Math.max(top, 0), travel: 0, progress: state.current.progress };
+    state.current = { last: Math.max(top, 0), progress: state.current.progress };
   }, []);
   const reset = useCallback(() => {
     if (state.current.progress !== 0) apply(0, true);
@@ -218,18 +221,16 @@ export function useCompactBar(blocked: boolean): {
         return;
       }
       let current = state.current;
-      const top = main.scrollTop;
-      // Scrolling down mid-animation: carry on from what's on screen.
-      if (settling.current && top > current.last) {
+      const sampled = { top: main.scrollTop, max: main.scrollHeight - main.clientHeight };
+      // An end of the list brings it back animated; anything else is tracked.
+      const resting = atRest(sampled);
+      // Scrolling mid-animation: carry on from what's on screen.
+      if (settling.current && !resting && sampled.top !== current.last) {
         current = { ...current, progress: presentation() };
       }
-      const next = nextCompact(current, {
-        top,
-        max: main.scrollHeight - main.clientHeight,
-      });
+      const next = nextCompact(current, sampled);
       state.current = { ...next, progress: current.progress };
-      if (next.progress > current.progress) apply(next.progress, false);
-      else if (next.progress < current.progress) apply(next.progress, true);
+      if (next.progress !== current.progress) apply(next.progress, resting);
       waitForIdle();
     };
     const onPress = (event: PointerEvent) => {

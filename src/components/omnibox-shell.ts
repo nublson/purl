@@ -34,8 +34,8 @@ export const OMNIBOX_COMPACT =
 
 /**
  * How the bar moves. While a scroll drives it, not at all: `--bar-p` changes
- * every frame and the bar follows 1:1. When it settles (`data-settling`:
- * scrolling back up, or a collapse left part way), `--bar-p` itself
+ * every frame and the bar follows 1:1, down and back up. When it settles
+ * (`data-settling`: a scroll left part way, or an end of the list), `--bar-p` itself
  * animates, 280ms (`BAR_SETTLE_MS`), and everything drawn from it follows.
  * `scale` (the pill pressing in) keeps the press timing.
  */
