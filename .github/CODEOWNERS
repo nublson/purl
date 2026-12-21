@@ -1,0 +1,20 @@
+# Who reviews changes to the guardrails and the risky paths.
+#
+# On a solo repo this documents ownership and requests the owner's review on
+# every PR that touches these paths. It blocks a merge only once the branch
+# rules require code-owner review, which a team turns on (docs/ai-workflow.md).
+
+# CI, the review job, this file
+/.github/            @nublson
+# Hooks, deny rules, skills
+/.claude/            @nublson
+# The definition of "done"
+/scripts/check.sh    @nublson
+# What the agent and its reviewer are told
+/REVIEW.md           @nublson
+/CLAUDE.md           @nublson
+# Dependencies and their install scripts
+/package.json        @nublson
+/pnpm-lock.yaml      @nublson
+# Migrations run against production before the new code deploys
+/prisma/migrations/  @nublson
