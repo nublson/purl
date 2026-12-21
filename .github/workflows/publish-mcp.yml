@@ -4,8 +4,8 @@ name: Publish to MCP Registry
 # Auth uses GitHub OIDC — no secrets required. The `io.github.nublson/*` namespace is
 # authorized because this workflow runs in a repo owned by `nublson`.
 #
-# server.json's `version` field is the source of truth (bumped automatically by
-# auto-bump-versions.yml whenever MCP behavior changes). The "Tag MCP release" step
+# server.json's `version` field is the source of truth (bumped in the PR that
+# changes MCP behavior, by scripts/bump-versions.sh). The "Tag MCP release" step
 # in release.yml tags whatever version is committed there, and that tag push is what
 # triggers this workflow — so the tag always mirrors server.json, never the reverse.
 #
