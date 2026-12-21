@@ -16,12 +16,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  setup:
-    name: 🚀 Setup & Validation
+  # `check` and `build` are the status checks the branch rules on develop
+  # require (docs/ai-workflow.md). Keep both names, and never put an `if:` on
+  # either job: GitHub counts a skipped job as passed.
+
+  # The same script a Claude session has to pass before it may stop
+  # (.claude/hooks/on-stop.sh): Prisma client, hook tests, version bumps, lint,
+  # typecheck and unit tests.
+  check:
+    name: check
     runs-on: ubuntu-latest
     steps:
+      # Full history: scripts/bump-versions.sh --check compares the branch
+      # with origin/develop.
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -35,136 +46,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate lockfile
-        run: pnpm install --frozen-lockfile
-
-  prisma-setup:
-    name: 🗄️ Prisma Setup
-    runs-on: ubuntu-latest
-    needs: setup
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "20"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Prisma Client
-        env:
-          DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy?schema=public"
-        run: pnpm exec prisma generate
-
-      - name: Fix Prisma generated types
-        run: pnpm run fix:prisma-types
-
-  lint:
-    name: 🔍 Lint
-    runs-on: ubuntu-latest
-    needs: [setup, prisma-setup]
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "20"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Prisma Client
-        env:
-          DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy?schema=public"
-        run: pnpm exec prisma generate
-
-      - name: Fix Prisma generated types
-        run: pnpm run fix:prisma-types
-
-      - name: Run linter
-        run: pnpm lint
-
-  type-check:
-    name: 📝 Type Check
-    runs-on: ubuntu-latest
-    needs: [setup, prisma-setup]
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "20"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Prisma Client
-        env:
-          DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy?schema=public"
-        run: pnpm exec prisma generate
-
-      - name: Fix Prisma generated types
-        run: pnpm run fix:prisma-types
-
-      - name: Run type check
-        run: pnpm exec tsc --noEmit
-
-  test:
-    name: 🧪 Test
-    runs-on: ubuntu-latest
-    needs: [lint, type-check, prisma-setup]
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "20"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Prisma Client
-        env:
-          DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy?schema=public"
-        run: pnpm exec prisma generate
-
-      - name: Fix Prisma generated types
-        run: pnpm run fix:prisma-types
-
-      - name: Run tests
-        run: pnpm test
+      - name: Run scripts/check.sh
+        run: bash scripts/check.sh
         env:
           DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy?schema=public"
 
   build:
-    name: 🏗️ Build
+    name: build
     runs-on: ubuntu-latest
-    needs: [lint, type-check, prisma-setup]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

@@ -62,11 +62,7 @@ Automation lives under [`.github/workflows/`](.github/workflows/). Every PR and 
 
 ### PR checks — [`pr-checks.yml`](.github/workflows/pr-checks.yml)
 
-Runs on **`pull_request`** to **`develop`** and **`main`**: **Setup & validation** → **Prisma** (generate client + type fixes) → **Lint** and **type check** (in parallel) → **Tests** and **production build** (in parallel, after lint and type check pass). Concurrency is per-PR so new pushes cancel stale runs.
-
-<p align="center">
-  <img src="prCheckPipeline.png" alt="GitHub Actions graph for pr-checks.yml: Setup, Prisma, Lint & Type Check, Test & Build" width="920" />
-</p>
+Runs on **`pull_request`** to **`develop`** and **`main`**, as two jobs in parallel: **`check`** runs [`scripts/check.sh`](scripts/check.sh) (Prisma client, lint, typecheck and unit tests, the same command you run locally and a Claude session has to pass before it stops), and **`build`** runs the production build. Concurrency is per-PR so new pushes cancel stale runs. See [`docs/ai-workflow.md`](docs/ai-workflow.md).
 
 ### Release — [`release.yml`](.github/workflows/release.yml)
 

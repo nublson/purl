@@ -38,7 +38,7 @@ pnpm exec playwright install chromium webkit   # once
 1. Run the unit tests next to what you changed: `pnpm vitest run <path>.test.ts`. If none cover the new behavior, write one first and watch it fail for the reason you expect.
 2. Run the e2e spec for the area: `pnpm test:e2e e2e/<area>.spec.ts --project=chromium`. Find it with `grep -l "<component or route>" e2e/*.spec.ts`. UI changes also run `--project=webkit`, since iOS Safari behaves differently.
 3. Try one thing that should fail and confirm it does: the signed-out request that should be redirected, the oversized input that should be a 400, the other user's id that should be skipped. A check that can't fail isn't checking.
-4. Run `pnpm lint` and `pnpm typecheck`.
+4. Run `bash scripts/check.sh` (lint, typecheck and every unit test, about 15 seconds). It's the same command the Stop hook runs before your session can end and CI runs as the `check` job.
 5. For UI, open the page in the browser preview and look at it, at phone width too.
 
 ## 3. Report
@@ -49,4 +49,4 @@ Paste the commands and the tail of each output (pass counts, or the failure). If
 
 - `pnpm dev` doesn't run `prisma generate`; `Cannot find module '@/generated/prisma'` means you skipped it.
 - A forged-cookie e2e test logs an `UnauthorizedError` stack from the dev server. That's the test working, not a failure.
-- The full `pnpm test` (about 2,300 tests) runs in under 10 seconds; run it before every commit. The e2e suite is slower: run the specs you touched, and all of it before a PR.
+- The full `pnpm test` (about 2,300 tests) runs in under 10 seconds, and `scripts/check.sh` includes it; run that before every commit. The e2e suite is slower: run the specs you touched, and all of it before a PR.
