@@ -2,7 +2,8 @@
  * A setting shown at once and saved in the background, one save at a time,
  * always the latest choice: a quick back-and-forth can't leave an older value
  * stored (two requests landing out of order). A failed save goes back to the
- * last confirmed value and reports which change didn't stick.
+ * last confirmed value and reports which change didn't stick, unless a newer
+ * choice was made meanwhile: that one is saved instead.
  */
 export function createLatestSaver<T>({
   confirmed: initial,
@@ -35,6 +36,9 @@ export function createLatestSaver<T>({
           await save(target);
           confirmed = target;
         } catch {
+          // A newer choice was made meanwhile: it stays shown and is saved
+          // next, instead of this late failure reverting over it.
+          if (latest !== target) continue;
           latest = confirmed;
           onRevert(confirmed, target);
           return;
