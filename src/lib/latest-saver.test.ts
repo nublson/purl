@@ -5,9 +5,9 @@ type Deferred = { resolve: () => void; reject: (e: unknown) => void };
 
 /** A `save` whose calls stay pending until the test settles them. */
 function controlledSave() {
-  const calls: { value: string; deferred: Deferred }[] = [];
+  const calls: { value: string | null; deferred: Deferred }[] = [];
   const save = vi.fn(
-    (value: string) =>
+    (value: string | null) =>
       new Promise<void>((resolve, reject) => {
         calls.push({ value, deferred: { resolve, reject } });
       }),
@@ -68,6 +68,34 @@ describe("createLatestSaver", () => {
 
     saver.set("grid");
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  // Regression: "Late async results overwrite newer state" (REVIEW.md). A
+  // folder's view has three values (null follows the account view), so a
+  // newer choice can differ from both the failing one and the confirmed one.
+  it("keeps a newer choice when an older save fails late", async () => {
+    const { save, calls } = controlledSave();
+    const onRevert = vi.fn();
+    const saver = createLatestSaver<string | null>({
+      confirmed: null,
+      save,
+      onRevert,
+    });
+
+    saver.set("grid");
+    saver.set("list");
+    // The first choice's save settles only now, after the second choice.
+    calls[0].deferred.reject(new Error("timeout"));
+    await flush();
+
+    // The late failure must not put the old value back over "list"...
+    expect(onRevert).not.toHaveBeenCalled();
+    // ...and "list" still gets saved.
+    expect(save.mock.calls.map(([v]) => v)).toEqual(["grid", "list"]);
+    calls[1].deferred.resolve();
+    await flush();
+    expect(saver.confirmed()).toBe("list");
+    expect(saver.idle()).toBe(true);
   });
 
   it("is idle only while no save is in flight", async () => {
