@@ -10,6 +10,7 @@ This file holds only what the code can't tell you. Feature detail lives in `docs
 pnpm install
 pnpm prisma generate          # needed before pnpm dev when src/generated/prisma is missing
 pnpm dev                      # port 3000
+bash scripts/check.sh         # lint + typecheck + unit tests: the one command for "done" (about 15s)
 pnpm lint
 pnpm typecheck
 pnpm test                     # vitest, one pass
@@ -20,7 +21,7 @@ pnpm build                    # runs prisma generate itself
 pnpm build && pnpm start      # the only way to test the PWA: the service worker is off in dev
 ```
 
-Done means the matching unit test, e2e spec, `pnpm lint` and `pnpm typecheck` pass and you've shown the output. The `verify` skill has the steps.
+Done means `bash scripts/check.sh` exits 0, the matching e2e spec passes, and you've shown the output. A Stop hook runs `check.sh` before a session can end and CI runs it as the `check` job, so fix the code, not the check. The `verify` skill has the steps.
 
 ## Rules, and why
 
@@ -31,6 +32,8 @@ Done means the matching unit test, e2e spec, `pnpm lint` and `pnpm typecheck` pa
 - Keep server-only modules (anything importing Prisma or `pg`) out of the client bundle: start them with `import "server-only"` and put shared types, constants and pure functions in a `*-shared.ts` sibling (see `src/utils/link-content-type-shared.ts`). A client component that imports the server module pulls Prisma into the browser bundle; `server-only` turns that into a build error.
 - Icons come from `reicon-react`, not Lucide. `components.json` still says `"iconLibrary": "lucide"` because the shadcn CLI has no Reicon option, so `shadcn add` writes `lucide-react` imports: swap each one (`CheckIcon` → `Check`, `XIcon` → `X`, `ChevronDownIcon` → `ChevronDown`, `Loader2Icon` → `Loader`; names at reicon.dev) and don't install `lucide-react`. ESLint rejects it, and namespace imports from `reicon-react` or `@radix-ui/*`, so use named imports.
 - Keep migrations additive (no drops, deletes or type changes in a normal release). The Release workflow runs `prisma migrate deploy` against production before the new code deploys, while the previous deploy keeps serving the old code. The `release` skill explains the gate.
+- Never start the Release workflow, migrate a hosted database or deploy to production yourself: a person does. A hook blocks these commands (`.claude/hooks/production-gate.sh`).
+- Never read a `.env*` file other than `.env.example`, and never edit `.claude/hooks/`, `.claude/settings*.json`, `scripts/check.sh` or `src/generated/`. Deny rules refuse both; if one is in your way, say so instead of working around it.
 - Run e2e only against the local database (`.env.e2e`, see `docs/agents/testing.md`). The tests create and delete users, folders and links, and dev and preview share the hosted `purl-dev` database. `playwright.config.ts` refuses any non-localhost `DATABASE_URL`.
 - Never add a secret to `next.config.ts` `env`: that ships it to the browser. Supabase variables use the Vercel integration's names (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY`); only the URL and anon key go to the client.
 - Keep log lines and Sentry events free of saved URLs, titles and notes. Users' links are private, and logs go to Sentry and Vercel's drain (`docs/agents/monitoring.md`).
@@ -68,6 +71,7 @@ Done means the matching unit test, e2e spec, `pnpm lint` and `pnpm typecheck` pa
 
 Read only what your task touches:
 
+- `docs/ai-workflow.md`: the guardrails (check script, hooks, deny rules, branch rules), how to leave a session running, and how to change them.
 - `docs/agents/product.md`: what Purl is, the save and storage caps and their error codes.
 - `docs/agents/architecture.md`: route groups, `src/lib/` modules, the save flow, the landing demo, auth and routing, OAuth scopes, Prisma.
 - `docs/agents/links-and-folders.md`: folders, bulk selection, views, the search field, pasting many links, sharing, ordering, haptics, shortcuts.
