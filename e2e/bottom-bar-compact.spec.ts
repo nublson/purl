@@ -86,6 +86,34 @@ test.describe("Bottom bar compact state", () => {
     await expect(folderButton(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
+  test("a short scroll collapses it part way, then it settles on the nearer end", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    const progress = () =>
+      bar(page).evaluate((el) => Number(getComputedStyle(el).getPropertyValue("--bar-p")));
+
+    // 64px from the top before it starts, then 64px takes it all the way:
+    // 16px past the top zone is a quarter, drawn in the same frame.
+    const quarter = await page.locator("main").evaluate(async (main) => {
+      main.scrollBy(0, 80);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return Number(
+        getComputedStyle(document.querySelector('form[role="search"]')!).getPropertyValue("--bar-p"),
+      );
+    });
+    expect(quarter).toBeCloseTo(0.25, 2);
+    await expect(bar(page)).toHaveAttribute("data-shrinking", "");
+    // Left there, it goes back to full.
+    await expect.poll(progress).toBe(0);
+    await expect(bar(page)).not.toHaveAttribute("data-shrinking", /.*/);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+
+    // Three quarters of the way: it finishes collapsing.
+    await page.locator("main").evaluate((main) => main.scrollBy(0, 48));
+    await expect(bar(page)).toHaveAttribute("data-compact", "");
+    await expect.poll(progress).toBe(1);
+  });
+
   test("the bar floats without a band", async ({ page, seed }) => {
     await seedLinks(seed, 3);
     await openHome(page);
