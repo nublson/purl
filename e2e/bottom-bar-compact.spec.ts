@@ -86,6 +86,48 @@ test.describe("Bottom bar compact state", () => {
     await expect(folderButton(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
+  test("a short scroll moves it part way, either way, then it settles on the nearer end", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    await openHome(page);
+    const progress = () =>
+      bar(page).evaluate((el) => Number(getComputedStyle(el).getPropertyValue("--bar-p")));
+
+    // 64px from the top before it starts, then 64px takes it all the way:
+    // 16px past the top zone is a quarter, drawn in the same frame.
+    const quarter = await page.locator("main").evaluate(async (main) => {
+      main.scrollBy(0, 80);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return Number(
+        getComputedStyle(document.querySelector('form[role="search"]')!).getPropertyValue("--bar-p"),
+      );
+    });
+    expect(quarter).toBeCloseTo(0.25, 2);
+    await expect(bar(page)).toHaveAttribute("data-shrinking", "");
+    // Left there, it goes back to full.
+    await expect.poll(progress).toBe(0);
+    await expect(bar(page)).not.toHaveAttribute("data-shrinking", /.*/);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+
+    // Three quarters of the way: it finishes collapsing.
+    await page.locator("main").evaluate((main) => main.scrollBy(0, 48));
+    await expect(bar(page)).toHaveAttribute("data-compact", "");
+    await expect.poll(progress).toBe(1);
+
+    // Scrolling back up expands it in step too: 16px is a quarter of the way
+    // back, drawn in the same frame.
+    const back = await page.locator("main").evaluate(async (main) => {
+      main.scrollBy(0, -16);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return Number(
+        getComputedStyle(document.querySelector('form[role="search"]')!).getPropertyValue("--bar-p"),
+      );
+    });
+    expect(back).toBeCloseTo(0.75, 2);
+    // Left there, it goes back to the pill.
+    await expect.poll(progress).toBe(1);
+    await expect(bar(page)).toHaveAttribute("data-compact", "");
+  });
+
   test("the bar floats without a band", async ({ page, seed }) => {
     await seedLinks(seed, 3);
     await openHome(page);
@@ -254,6 +296,38 @@ test.describe("Bottom bar with the New folder button", () => {
     await goCompact(page);
   });
 
+  test("the button stays beside the field's start edge as the bar collapses", async ({ page }) => {
+    /** Px between the button's end and the field's start, drawn in this frame. */
+    const gapAfter = (scroll: number) =>
+      page.evaluate(async (y) => {
+        document.querySelector("main")!.scrollBy(0, y);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const field = document.querySelector('form[role="search"]')!.getBoundingClientRect();
+        const button = document
+          .querySelector('[data-cy="new-folder-button"]')!
+          .getBoundingClientRect();
+        return {
+          gap: field.left - button.right,
+          left: field.left,
+          // How far the button's middle sits from the field's.
+          offCentre: button.top + button.height / 2 - (field.top + field.height / 2),
+        };
+      }, scroll);
+
+    const full = await gapAfter(0);
+    expect(full.gap).toBeCloseTo(8, 0);
+    expect(Math.abs(full.offCentre)).toBeLessThan(0.5);
+    // A quarter of the way, then (before it settles) three quarters.
+    const quarter = await gapAfter(80);
+    expect(quarter.left).toBeGreaterThan(full.left + 20);
+    expect(quarter.gap).toBeCloseTo(8, 0);
+    expect(Math.abs(quarter.offCentre)).toBeLessThan(0.5);
+    const most = await gapAfter(32);
+    expect(most.left).toBeGreaterThan(quarter.left + 20);
+    expect(most.gap).toBeCloseTo(8, 0);
+    expect(Math.abs(most.offCentre)).toBeLessThan(0.5);
+  });
+
   test("the button takes taps until it has faded, then none", async ({ page }) => {
     // Every frame of the fade: what a tap on the button's spot would hit.
     const frames = await page.evaluate(async () => {
@@ -284,9 +358,10 @@ test.describe("Bottom bar with the New folder button", () => {
       const input = form.querySelector("input")!;
       const before = input.getBoundingClientRect().width;
       const frames: { width: number; overflow: string }[] = [];
+      // Most of the way back, tracked; then it waits (120ms) and settles (280ms).
       document.querySelector("main")!.scrollBy(0, -50);
       const start = performance.now();
-      while (performance.now() - start < 400) {
+      while (performance.now() - start < 800) {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         if (form.hasAttribute("data-compact")) continue;
         frames.push({
