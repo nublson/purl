@@ -1173,6 +1173,7 @@ export function HomeShell({
       <LinkSelectionBar folderOf={folderOf} />
       <HomeBottomBar
         inFolder={Boolean(folderId)}
+        hasMore={Boolean(nextCursor)}
         query={query}
         onQueryChange={setQuery}
         onSave={saveFromField}

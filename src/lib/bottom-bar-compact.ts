@@ -19,15 +19,22 @@ export type CompactState = { last: number; progress: number };
 
 export const INITIAL_COMPACT: CompactState = { last: 0, progress: 0 };
 
-type Sample = { top: number; max: number };
+/** `hasMore`: another page follows, so `max` isn't the list's real end yet. */
+type Sample = { top: number; max: number; hasMore?: boolean };
 
 /**
  * Where the bar is always full, however the list got there: near the top,
  * near the end, or a list that can't scroll. Reaching one is a jump, not a
- * tracked move, so the hook animates it.
+ * tracked move, so the hook animates it. The end of what's loaded doesn't
+ * count while there's more to load: the bar would expand there, then shrink
+ * again as the next page moved the end away.
  */
-export function atRest({ top, max }: Sample): boolean {
-  return max <= 0 || top <= COMPACT_RULES.top || top >= max - COMPACT_RULES.end;
+export function atRest({ top, max, hasMore = false }: Sample): boolean {
+  return (
+    max <= 0 ||
+    top <= COMPACT_RULES.top ||
+    (!hasMore && top >= max - COMPACT_RULES.end)
+  );
 }
 
 /**
@@ -42,7 +49,7 @@ export function nextCompact(state: CompactState, sample: Sample): CompactState {
   const top = Math.min(Math.max(sample.top, 0), max);
 
   let progress = state.progress;
-  if (atRest({ top, max })) {
+  if (atRest({ top, max, hasMore: sample.hasMore })) {
     progress = 0;
   } else {
     // Only the part of the move past the top zone counts.

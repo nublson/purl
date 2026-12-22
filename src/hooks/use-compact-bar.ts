@@ -102,10 +102,17 @@ const IDLE_MS = 120;
  * on the bar it stays as it is: a list still gliding must not change what's
  * being pressed.
  *
+ * `hasMore` (another page follows) keeps the end of what's loaded from
+ * counting as the end of the list. When it turns false with the list already
+ * at its end, the bar comes back without waiting for a scroll.
+ *
  * `expand({ instant })` brings it back, with no transition when the focus
  * came from a keyboard (`instant` stays on for two frames).
  */
-export function useCompactBar(blocked: boolean): {
+export function useCompactBar(
+  blocked: boolean,
+  hasMore: boolean,
+): {
   compact: boolean;
   instant: boolean;
   expand: (opts?: { instant?: boolean }) => void;
@@ -116,6 +123,7 @@ export function useCompactBar(blocked: boolean): {
   const [instant, setInstant] = useState(false);
   const state = useRef<CompactState>(INITIAL_COMPACT);
   const held = useRef(blocked || reducedMotion || !touchScreen);
+  const more = useRef(hasMore);
   const pressed = useRef(false);
   const touching = useRef(false);
   /** `--bar-p` is animating towards `state.progress`. */
@@ -198,6 +206,21 @@ export function useCompactBar(blocked: boolean): {
   }, [heldNow, draw, restart]);
 
   useEffect(() => {
+    more.current = hasMore;
+    if (hasMore) return;
+    // The last page is in: where the list stands may now be its real end,
+    // and no scroll has to follow to say so. A frame later, once it's laid
+    // out.
+    const frame = requestAnimationFrame(() => {
+      const main = document.querySelector("main");
+      if (!main || pressed.current) return;
+      const max = main.scrollHeight - main.clientHeight;
+      if (atRest({ top: main.scrollTop, max })) reset();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasMore, reset]);
+
+  useEffect(() => {
     const main = document.querySelector("main");
     if (!main) return;
     /** A collapse left part way settles on the nearer end. */
@@ -221,7 +244,11 @@ export function useCompactBar(blocked: boolean): {
         return;
       }
       let current = state.current;
-      const sampled = { top: main.scrollTop, max: main.scrollHeight - main.clientHeight };
+      const sampled = {
+        top: main.scrollTop,
+        max: main.scrollHeight - main.clientHeight,
+        hasMore: more.current,
+      };
       // An end of the list brings it back animated; anything else is tracked.
       const resting = atRest(sampled);
       // Scrolling mid-animation: carry on from what's on screen.

@@ -247,6 +247,87 @@ test.describe("Bottom bar compact state", () => {
     await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
   });
 
+  test("the end of a page keeps the pill while more links load; the end of the list expands it", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    // Hold the second page until the test lets it go.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === "/api/links" && url.searchParams.has("cursor"),
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+    );
+    await openHome(page);
+    await expect(rows(page)).toHaveCount(30);
+    const fromEnd = () =>
+      page
+        .locator("main")
+        .evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+    /** The least collapsed the bar gets over the next `ms` (1 is the pill). */
+    const leastProgress = (ms: number) =>
+      bar(page).evaluate(async (el, ms) => {
+        let least = 1;
+        const start = performance.now();
+        while (performance.now() - start < ms) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          least = Math.min(least, Number(getComputedStyle(el).getPropertyValue("--bar-p")));
+        }
+        return least;
+      }, ms);
+
+    // Down to the end of the first page, with the second on its way.
+    await goCompact(page);
+    await scrollList(page, 4000);
+    await expect(page.getByText("Loading more links")).toBeAttached();
+    expect(await fromEnd()).toBeLessThanOrEqual(1);
+    expect(await leastProgress(500)).toBe(1);
+    await expect(bar(page)).toHaveAttribute("data-compact", "");
+
+    // The page lands and the scroll carries on: still the pill.
+    release();
+    await expect(rows(page)).toHaveCount(40);
+    await scrollList(page, 100);
+    expect(await fromEnd()).toBeGreaterThan(8);
+    expect(await leastProgress(500)).toBe(1);
+
+    // The end of the whole list brings it back.
+    await scrollList(page, 4000);
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+    await expect(bar(page)).not.toHaveAttribute("data-shrinking", /.*/);
+  });
+
+  test("a last page with nothing new expands the bar where it stands", async ({ page, seed }) => {
+    await seedLinks(seed, 40);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === "/api/links" && url.searchParams.has("cursor"),
+      async (route) => {
+        await held;
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), groups: [], nextCursor: null },
+        });
+      },
+    );
+    await openHome(page);
+    await goCompact(page);
+    await scrollList(page, 4000);
+    await expect(bar(page)).toHaveAttribute("data-compact", "");
+
+    // No new rows, so no scroll follows: the end simply became the real one.
+    release();
+    await expect(bar(page)).not.toHaveAttribute("data-compact", /.*/);
+    await expect(rows(page)).toHaveCount(30);
+  });
+
   test("a short list never shrinks", async ({ page, seed }) => {
     await seedLinks(seed, 2);
     await openHome(page);
