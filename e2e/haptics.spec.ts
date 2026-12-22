@@ -324,10 +324,13 @@ test.describe("Haptics: cards", () => {
     await expect(switches(card(page, "Link 1"))).toHaveCount(1);
 
     await scrollToEnd(page, page.locator('[data-cy="link-card"]'), 60);
-    // Far above now: its tap area stays, its switch goes (iOS Safari pays for
-    // every switch on the page on each scrolled frame).
-    await expect(switches(card(page, "Link 1"))).toHaveCount(0);
-    await expect(card(page, "Link 1").locator("[data-haptic-target]")).toHaveCount(1);
+    // Far above now: the card is light (see grid-light-cards.spec.ts), with
+    // no tap areas at all, so no switches for iOS Safari to pay for.
+    const first = page
+      .locator('[data-cy="link-card"]')
+      .filter({ has: page.locator('a[aria-label="Link 1 (opens in new tab)"]') });
+    await expect(first).toHaveCount(1);
+    await expect(first.locator("[data-haptic-target]")).toHaveCount(0);
 
     const last = card(page, "Link 60");
     await last.scrollIntoViewIfNeeded();
