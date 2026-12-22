@@ -1,6 +1,7 @@
 "use client";
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
+import { useCardWeight } from "@/hooks/use-card-weight";
 import { useLinksSyncActions } from "@/hooks/use-links-sync";
 import { useLongPress } from "@/hooks/use-long-press";
 import { useLeavingLinks } from "@/lib/leaving-links";
@@ -21,6 +22,7 @@ import { AudioOpenButton } from "./audio-player";
 import { EMBED_OPENER_CLASS } from "./embed-face";
 import { FolderTagLabel, useFolderTag } from "./folder-tag";
 import { LinkCardBody } from "./link-card-body";
+import { LinkCardLight } from "./link-card-light";
 import { MediaOpenButton } from "./media-open-button";
 import { AUDIO_CARD_FRAME, LINK_CARD_FRAME } from "./shared-link-card";
 
@@ -39,6 +41,11 @@ const OPENER_CLASS =
  * brings them back.
  *
  * Memoised, like the rows: loading a page must only render the new cards.
+ *
+ * Far from the screen a card goes light (`useCardWeight`): iOS Safari can't
+ * scroll hundreds of full ones. The frame and the opener are the same
+ * elements either way, so focus, audio and the card's place in the grid
+ * survive; only the body (`LinkCardBody`) comes and goes.
  */
 export const LinkCard = React.memo(function LinkCard({
   link,
@@ -66,6 +73,18 @@ export const LinkCard = React.memo(function LinkCard({
   const folderTag = useFolderTag(link);
   const folderLabelId = React.useId();
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [focus, setFocus] = React.useState<"opener" | "body" | null>(null);
+  const frameRef = React.useRef<HTMLDivElement>(null);
+  const { full, height } = useCardWeight(frameRef, link, {
+    demo,
+    focused: focus !== null,
+    menuOpen,
+  });
+  // While selecting, a full card's checkbox is the keyboard and screen
+  // reader control, and a click anywhere on the card toggles it. A light
+  // card has no checkbox: its opener stays exposed, and stays so once focus
+  // fills the card in (a focused element can't be hidden).
+  const openerHidden = selecting && full && focus !== "opener";
   // The card's opener: a link to the page, or for an image or video pearl
   // the button that opens the media viewer (the demo has no viewer: its
   // cards are links). An audio pearl's card (the demo's too) has no
@@ -107,8 +126,11 @@ export const LinkCard = React.memo(function LinkCard({
 
   return (
     <div
+      ref={frameRef}
       data-cy="link-card"
       data-selected={selected || undefined}
+      data-light={full ? undefined : ""}
+      style={height === null ? undefined : { height }}
       className={cn(
         audio ? AUDIO_CARD_FRAME : LINK_CARD_FRAME,
         // The opener (below, a direct child) is the focus target: its ring
@@ -142,6 +164,14 @@ export const LinkCard = React.memo(function LinkCard({
         }
         longPress.onPointerDown(event);
       }}
+      onFocus={(event) =>
+        setFocus(event.target === anchorRef.current ? "opener" : "body")
+      }
+      onBlur={(event) => {
+        // Leaving the window blurs too, but focus comes back to the same
+        // control: it has to still be there.
+        if (!event.currentTarget.contains(document.activeElement)) setFocus(null);
+      }}
     >
       {audio ? (
         // The card plays and pauses the pearl (the demo's too); the
@@ -152,8 +182,8 @@ export const LinkCard = React.memo(function LinkCard({
           selecting={selecting}
           consumeLongPress={consumeLongPress}
           aria-describedby={describedBy}
-          aria-hidden={selecting || undefined}
-          tabIndex={selecting ? -1 : undefined}
+          aria-hidden={openerHidden || undefined}
+          tabIndex={openerHidden ? -1 : undefined}
           className={OPENER_CLASS}
           onSelect={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
@@ -164,10 +194,8 @@ export const LinkCard = React.memo(function LinkCard({
           selecting={selecting}
           consumeLongPress={consumeLongPress}
           aria-describedby={describedBy}
-          // While selecting, the checkbox is the keyboard and screen reader
-          // control; a click anywhere on the card toggles it.
-          aria-hidden={selecting || undefined}
-          tabIndex={selecting ? -1 : undefined}
+          aria-hidden={openerHidden || undefined}
+          tabIndex={openerHidden ? -1 : undefined}
           className={cn(OPENER_CLASS, kind === "embed" && EMBED_OPENER_CLASS)}
           onClick={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
@@ -179,8 +207,8 @@ export const LinkCard = React.memo(function LinkCard({
           rel="noopener noreferrer"
           aria-label={`${link.title} (opens in new tab)`}
           aria-describedby={describedBy}
-          aria-hidden={selecting || undefined}
-          tabIndex={selecting ? -1 : undefined}
+          aria-hidden={openerHidden || undefined}
+          tabIndex={openerHidden ? -1 : undefined}
           className={OPENER_CLASS}
           onClick={(event) => {
             if (consumeLongPress()) {
@@ -195,18 +223,22 @@ export const LinkCard = React.memo(function LinkCard({
         />
       )}
       {folderTag ? <FolderTagLabel id={folderLabelId} folder={folderTag} /> : null}
-      <LinkCardBody
-        link={link}
-        eagerThumbnail={eagerThumbnail}
-        demo={demo}
-        selecting={selecting}
-        selected={selected}
-        menuOpen={menuOpen}
-        onMenuOpenChange={setMenuOpen}
-        onDelete={deleteCard}
-        consumeLongPress={consumeLongPress}
-        onTapSelect={tapToSelect}
-      />
+      {full ? (
+        <LinkCardBody
+          link={link}
+          eagerThumbnail={eagerThumbnail}
+          demo={demo}
+          selecting={selecting}
+          selected={selected}
+          menuOpen={menuOpen}
+          onMenuOpenChange={setMenuOpen}
+          onDelete={deleteCard}
+          consumeLongPress={consumeLongPress}
+          onTapSelect={tapToSelect}
+        />
+      ) : (
+        <LinkCardLight link={link} />
+      )}
     </div>
   );
 });

@@ -52,3 +52,34 @@ export function cardHeightKey(
     link.thumbnail,
   ]);
 }
+
+/** A card's measured height, and which round of measuring it is. */
+export type CardSize = {
+  /** Goes up when a measured card resizes: measuring starts over. */
+  round: number;
+  measured: { height: number; key: string } | null;
+};
+
+export const UNMEASURED: CardSize = { round: 0, measured: null };
+
+/** The card resized: its height isn't known any more. */
+export function resized(size: CardSize): CardSize {
+  return size.measured ? { round: size.round + 1, measured: null } : size;
+}
+
+/**
+ * The card's size held, as seen by the watching that began in `round`. A
+ * later round means the card was still light when that size was read (a
+ * slow render on a phone being turned), so it says nothing about the card.
+ */
+export function settled(
+  size: CardSize,
+  { round, key, height }: { round: number; key: string; height: number },
+): CardSize {
+  return size.round === round ? { round, measured: { height, key } } : size;
+}
+
+/** The height to hold while light, if it's known for the link as it is now. */
+export function measuredHeight(size: CardSize, key: string): number | null {
+  return size.measured?.key === key ? size.measured.height : null;
+}

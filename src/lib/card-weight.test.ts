@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cardHeightKey, isCardFull, type CardReasons } from "./card-weight";
+import {
+  cardHeightKey,
+  isCardFull,
+  measuredHeight,
+  resized,
+  settled,
+  UNMEASURED,
+  type CardReasons,
+} from "./card-weight";
 
 const far: CardReasons = {
   demo: false,
@@ -60,5 +68,31 @@ describe("cardHeightKey", () => {
     expect(cardHeightKey({ ...link, title: "a", url: "b" })).not.toBe(
       cardHeightKey({ ...link, title: "ab", url: "" }),
     );
+  });
+});
+
+describe("card size", () => {
+  const measured = settled(UNMEASURED, { round: 0, key: "a", height: 201.25 });
+
+  it("knows a height once it has settled, for that link only", () => {
+    expect(measuredHeight(UNMEASURED, "a")).toBeNull();
+    expect(measuredHeight(measured, "a")).toBe(201.25);
+    expect(measuredHeight(measured, "b")).toBeNull();
+  });
+
+  it("starts over when a measured card resizes, once", () => {
+    const again = resized(measured);
+    expect(measuredHeight(again, "a")).toBeNull();
+    expect(again.round).toBe(1);
+    // The new round's own first report changes nothing.
+    expect(resized(again)).toBe(again);
+  });
+
+  it("ignores a size read before the card filled in", () => {
+    const again = resized(measured);
+    expect(settled(again, { round: 0, key: "a", height: 150 })).toBe(again);
+    expect(
+      measuredHeight(settled(again, { round: 1, key: "a", height: 180 }), "a"),
+    ).toBe(180);
   });
 });
