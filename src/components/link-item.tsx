@@ -519,7 +519,7 @@ const LinkItemRow = React.forwardRef<
           tick (touch). Also where a long-press's lift lands, once it has
           started selecting. Above the link, under the checkbox. */}
       {selecting ? (
-        <HapticTarget className="z-[5]" onTap={tapToSelect} />
+        <HapticTarget inList className="z-[5]" onTap={tapToSelect} />
       ) : null}
     </Item>
   );

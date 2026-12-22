@@ -165,6 +165,7 @@ export function RowSelectSlot({
                 after: extension included); the checkbox's own onClick stays
                 for the mouse and keyboard. */}
             <HapticTarget
+              inList
               className="-inset-x-2.5 -inset-y-1.5 z-[11]"
               onTap={onTap}
             />

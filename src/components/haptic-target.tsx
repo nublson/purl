@@ -1,7 +1,9 @@
 "use client";
 
+import { useNearScreen } from "@/hooks/use-near-screen";
 import { afterTap } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
+import { useRef } from "react";
 
 /**
  * Safari's native switch (`<input type="checkbox" switch>`, iOS 17.4+)
@@ -31,13 +33,20 @@ const SWITCH_ATTRIBUTE = { switch: "" } as Record<string, string>;
  *   this label (deselecting the last row ends selection) before the
  *   browser toggles the switch, there's no tick, and React applies a
  *   tap's updates right away.
+ * - `inList`: for the ones every row or card has. The label stays, but its
+ *   switch is only on the page while the row is near the screen: iOS Safari
+ *   pays for every switch on the page on each scrolled frame, so hundreds
+ *   of them make a long list stutter.
  */
 export function HapticTarget({
   onTap,
+  inList = false,
   className,
 }: {
   /** Gets what the tap's handling needs, copied before the event is done. */
   onTap?: (tap: { shiftKey: boolean }) => void;
+  /** It's in a row or card of a list that can grow long. */
+  inList?: boolean;
   className?: string;
 }) {
   return (
@@ -61,13 +70,34 @@ export function HapticTarget({
           : undefined
       }
     >
-      <input
-        type="checkbox"
-        {...SWITCH_ATTRIBUTE}
-        tabIndex={-1}
-        className="invisible absolute m-0 size-px"
-        onClick={(event) => event.stopPropagation()}
-      />
+      {inList ? <NearScreenSwitch /> : <NativeSwitch />}
     </label>
+  );
+}
+
+/** The hidden switch itself. */
+function NativeSwitch() {
+  return (
+    <input
+      type="checkbox"
+      {...SWITCH_ATTRIBUTE}
+      tabIndex={-1}
+      className="invisible absolute m-0 size-px"
+      onClick={(event) => event.stopPropagation()}
+    />
+  );
+}
+
+/**
+ * The switch, while its row is near the screen. Its own component, so a row
+ * scrolling near or away re-renders this and not the row.
+ */
+function NearScreenSwitch() {
+  const ref = useRef<HTMLSpanElement>(null);
+  const near = useNearScreen(ref);
+  return (
+    <span ref={ref} className="contents">
+      {near ? <NativeSwitch /> : null}
+    </span>
   );
 }
