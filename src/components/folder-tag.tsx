@@ -180,12 +180,15 @@ export function FolderBadge({
 export function FolderTagLabel({
   id,
   folder,
+  hidden,
 }: {
   id: string;
   folder: FolderSummary;
+  /** On a light card: out of the layout, still read as the description. */
+  hidden?: boolean;
 }) {
   return (
-    <span id={id} className="sr-only">
+    <span id={id} hidden={hidden} className={hidden ? undefined : "sr-only"}>
       In {folder.name}
     </span>
   );

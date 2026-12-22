@@ -120,6 +120,36 @@ test.describe("Light grid cards", () => {
     expect(await layout(page)).toEqual(atEnd);
   });
 
+  test("nothing in a light card is positioned, clipped or animated", async ({
+    page,
+    seed,
+    testUser,
+  }) => {
+    // iOS Safari pays for each such box on every scrolled frame: 850 light
+    // cards with a few each scrolled at 17 fps, without any at 59.
+    const folderId = await seed.folder({ name: "Design", slug: "design", emoji: "🎨" });
+    await pool.query(`UPDATE "users" SET "showFolderTags" = true WHERE "id" = $1`, [testUser.id]);
+    await seedGrid(seed, { 1: { folderId } });
+    await openAtEnd(page);
+    const costly = await nth(page, 1).evaluate((card) =>
+      [card, ...card.querySelectorAll("*")]
+        .map((el) => ({ el, style: getComputedStyle(el) }))
+        .filter(
+          ({ el, style }) =>
+            style.display !== "none" &&
+            (style.position !== "static" ||
+              style.zIndex !== "auto" ||
+              (el === card && style.overflow !== "visible") ||
+              (style.transitionProperty !== "all" && style.transitionProperty !== "none")),
+        )
+        .map(({ el }) => el.outerHTML.slice(0, 80)),
+    );
+    expect(costly).toEqual([]);
+    // Its folder still describes it, and its opener still has a size.
+    await expect(opener(nth(page, 1))).toHaveAccessibleDescription(/In Design/);
+    expect((await opener(nth(page, 1)).boundingBox())!.height).toBeGreaterThan(40);
+  });
+
   test("a light card keeps its text and its link", async ({ page, seed, baseURL }) => {
     await seedGrid(seed, {
       2: { url: `${baseURL}/icon.png?n=2`, contentType: "IMAGE", width: 32, height: 32 },

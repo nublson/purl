@@ -31,6 +31,15 @@ const OPENER_CLASS =
   "absolute inset-0 z-0 cursor-pointer rounded-lg outline-none [-webkit-touch-callout:none]";
 
 /**
+ * A light card's frame and opener. Nothing in it is positioned, clipped or
+ * animated: iOS Safari pays for each such box on every scrolled frame (850
+ * light cards: 17 fps with them, 59 without). So the opener doesn't lie
+ * over the card: it fills what the text leaves.
+ */
+const LIGHT_FRAME = "static overflow-visible transition-none";
+const LIGHT_OPENER = "static z-auto min-h-0 flex-1";
+
+/**
  * A link in the owner's grid: the shared folder's card (same frame and
  * content), plus what the owner's rows do. A checkbox in the thumbnail's top
  * corner selects it (shown on hover or focus, and on every card while
@@ -147,6 +156,7 @@ export const LinkCard = React.memo(function LinkCard({
           "pointer-events-none animate-out fade-out-0 zoom-out-95 duration-200 ease-out-strong",
         deletePhase === "restoring" &&
           "animate-in fade-in-0 zoom-in-95 duration-200 ease-out-strong",
+        !full && LIGHT_FRAME,
       )}
       {...longPress}
       onPointerDown={(event) => {
@@ -184,7 +194,7 @@ export const LinkCard = React.memo(function LinkCard({
           aria-describedby={describedBy}
           aria-hidden={openerHidden || undefined}
           tabIndex={openerHidden ? -1 : undefined}
-          className={OPENER_CLASS}
+          className={cn(OPENER_CLASS, !full && LIGHT_OPENER)}
           onSelect={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
       ) : media ? (
@@ -196,7 +206,11 @@ export const LinkCard = React.memo(function LinkCard({
           aria-describedby={describedBy}
           aria-hidden={openerHidden || undefined}
           tabIndex={openerHidden ? -1 : undefined}
-          className={cn(OPENER_CLASS, kind === "embed" && EMBED_OPENER_CLASS)}
+          className={cn(
+            OPENER_CLASS,
+            kind === "embed" && EMBED_OPENER_CLASS,
+            !full && LIGHT_OPENER,
+          )}
           onClick={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
       ) : (
@@ -209,7 +223,7 @@ export const LinkCard = React.memo(function LinkCard({
           aria-describedby={describedBy}
           aria-hidden={openerHidden || undefined}
           tabIndex={openerHidden ? -1 : undefined}
-          className={OPENER_CLASS}
+          className={cn(OPENER_CLASS, !full && LIGHT_OPENER)}
           onClick={(event) => {
             if (consumeLongPress()) {
               event.preventDefault();
@@ -222,7 +236,9 @@ export const LinkCard = React.memo(function LinkCard({
           }}
         />
       )}
-      {folderTag ? <FolderTagLabel id={folderLabelId} folder={folderTag} /> : null}
+      {folderTag ? (
+        <FolderTagLabel id={folderLabelId} folder={folderTag} hidden={!full} />
+      ) : null}
       {full ? (
         <LinkCardBody
           link={link}
