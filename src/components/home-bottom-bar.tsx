@@ -18,6 +18,7 @@ import { NewFolderButton } from "./new-folder-button";
  */
 export function HomeBottomBar({
   inFolder,
+  hasMore,
   query,
   onQueryChange,
   onSave,
@@ -26,6 +27,8 @@ export function HomeBottomBar({
 }: {
   /** On a folder page: the field names the folder it searches. */
   inFolder: boolean;
+  /** The list has another page to load: its end isn't the real one yet. */
+  hasMore: boolean;
   query: string;
   onQueryChange: (value: string) => void;
   onSave: () => void;
@@ -37,6 +40,7 @@ export function HomeBottomBar({
   const selectionActive = useIsSelectionActive();
   const { compact, instant, expand } = useCompactBar(
     Boolean(query) || selectionActive,
+    hasMore,
   );
 
   return (
