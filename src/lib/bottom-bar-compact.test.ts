@@ -62,6 +62,18 @@ describe("nextCompact", () => {
     expect(s.progress).toBe(0);
   });
 
+  it("the end of what's loaded is not the end while more is on its way", () => {
+    let state: CompactState = { last: 1900, progress: 1 };
+    state = nextCompact(state, { top: MAX, max: MAX, hasMore: true });
+    expect(state.progress).toBe(1);
+    // The next page lands (a longer list), and the scroll carries on.
+    state = nextCompact(state, { top: MAX + 100, max: 2 * MAX, hasMore: true });
+    expect(state.progress).toBe(1);
+    // The last page's end is the real one.
+    state = nextCompact(state, { top: 2 * MAX, max: 2 * MAX, hasMore: false });
+    expect(state.progress).toBe(0);
+  });
+
   it("max <= 0 is full", () => {
     const [s] = run({ last: 0, progress: 1 }, [300], 0);
     expect(s.progress).toBe(0);
@@ -85,6 +97,12 @@ describe("atRest", () => {
     expect(atRest({ top: COMPACT_RULES.top + 1, max: MAX })).toBe(false);
     expect(atRest({ top: MAX - COMPACT_RULES.end, max: MAX })).toBe(true);
     expect(atRest({ top: 300, max: 0 })).toBe(true);
+  });
+
+  it("leaves out the end zone, and only that, while there's more to load", () => {
+    expect(atRest({ top: MAX, max: MAX, hasMore: true })).toBe(false);
+    expect(atRest({ top: COMPACT_RULES.top, max: MAX, hasMore: true })).toBe(true);
+    expect(atRest({ top: 0, max: 0, hasMore: true })).toBe(true);
   });
 });
 
