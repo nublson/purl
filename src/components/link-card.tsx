@@ -56,8 +56,10 @@ const OPENER_CLASS =
  * or always on touch. An audio pearl's card is its player (`AudioPlayer`),
  * with the same checkbox and menu in its hero's corners. Deleted or moved-away cards fade out, and Undo
  * brings them back.
+ *
+ * Memoised, like the rows: loading a page must only render the new cards.
  */
-export function LinkCard({
+export const LinkCard = React.memo(function LinkCard({
   link,
   eagerThumbnail = false,
   arriving = false,
@@ -321,4 +323,4 @@ export function LinkCard({
       ) : null}
     </div>
   );
-}
+});
