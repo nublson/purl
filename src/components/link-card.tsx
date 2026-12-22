@@ -56,8 +56,10 @@ const OPENER_CLASS =
  * or always on touch. An audio pearl's card is its player (`AudioPlayer`),
  * with the same checkbox and menu in its hero's corners. Deleted or moved-away cards fade out, and Undo
  * brings them back.
+ *
+ * Memoised, like the rows: loading a page must only render the new cards.
  */
-export function LinkCard({
+export const LinkCard = React.memo(function LinkCard({
   link,
   eagerThumbnail = false,
   arriving = false,
@@ -174,6 +176,7 @@ export function LinkCard({
       after: extension included: 40×32 around the 16px box at 8, 8). */}
       {cornerTapOff ? null : (
         <HapticTarget
+          inList
           className="inset-auto top-0 -left-1 z-[11] h-8 w-10"
           onTap={tapToSelect}
         />
@@ -317,8 +320,8 @@ export function LinkCard({
           tick (touch); also where a long-press's lift lands. Above the
           link, under the checkbox. */}
       {selecting ? (
-        <HapticTarget className="z-[5]" onTap={tapToSelect} />
+        <HapticTarget inList className="z-[5]" onTap={tapToSelect} />
       ) : null}
     </div>
   );
-}
+});

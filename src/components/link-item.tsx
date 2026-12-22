@@ -72,7 +72,7 @@ interface LinkItemProps {
   arriving?: boolean;
 }
 
-export const LinkItem = React.forwardRef<
+const LinkItemRow = React.forwardRef<
   HTMLDivElement,
   LinkItemProps & React.ComponentPropsWithoutRef<typeof Item>
 >(function LinkItem(
@@ -519,7 +519,7 @@ export const LinkItem = React.forwardRef<
           tick (touch). Also where a long-press's lift lands, once it has
           started selecting. Above the link, under the checkbox. */}
       {selecting ? (
-        <HapticTarget className="z-[5]" onTap={tapToSelect} />
+        <HapticTarget inList className="z-[5]" onTap={tapToSelect} />
       ) : null}
     </Item>
   );
@@ -548,3 +548,9 @@ export const LinkItem = React.forwardRef<
     </LinkPreview>
   );
 });
+
+/**
+ * Memoised: the list re-renders whenever a page loads, and must only render
+ * the new rows then, not every row so far. Keep its props stable.
+ */
+export const LinkItem = React.memo(LinkItemRow);

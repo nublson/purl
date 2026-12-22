@@ -143,6 +143,24 @@ async function seedRows(seed: { link: (link: { url: string; title?: string }) =>
   }
 }
 
+/** The hidden switches inside `target`: what iOS ticks when a tap toggles one. */
+const switches = (target: Locator) => target.locator("[data-haptic-target] input");
+
+/** Scrolls until every one of `items` is loaded, then to the very end. */
+async function scrollToEnd(page: Page, items: Locator, count: number) {
+  await expect(async () => {
+    await page.evaluate(() => {
+      const main = document.querySelector("main")!;
+      main.scrollTop = main.scrollHeight;
+    });
+    expect(await items.count()).toBe(count);
+  }).toPass();
+  await page.evaluate(() => {
+    const main = document.querySelector("main")!;
+    main.scrollTop = main.scrollHeight;
+  });
+}
+
 test.describe("Haptics: rows", () => {
   test.use(phone);
   test.beforeEach(async ({ page }) => installProbes(page));
@@ -202,6 +220,32 @@ test.describe("Haptics: rows", () => {
     await popup;
     expect(await ticks(page)).toBe(0);
     expect(await vibrations(page)).toEqual([]);
+  });
+
+  test("only rows near the screen keep their switch, and they still tick", async ({ page, seed }) => {
+    await seedRows(seed, 60);
+    await openHome(page);
+    await expect(switches(row(page, "Link 1"))).toHaveCount(1);
+
+    await scrollToEnd(page, rows(page), 60);
+    // Far above now: its tap area stays, its switch goes (iOS Safari pays for
+    // every switch on the page on each scrolled frame).
+    await expect(switches(row(page, "Link 1"))).toHaveCount(0);
+    await expect(row(page, "Link 1").locator("[data-haptic-target]")).toHaveCount(1);
+
+    const last = row(page, "Link 60");
+    await last.scrollIntoViewIfNeeded();
+    await tapOn(page, last.getByRole("checkbox"));
+    await expect.poll(() => ticks(page)).toBe(1);
+    // Selecting puts a second target over each row: near ones only, too.
+    await expect(switches(last)).toHaveCount(2);
+    await expect(switches(row(page, "Link 1"))).toHaveCount(0);
+
+    // Back in view, it ticks again.
+    await page.evaluate(() => document.querySelector("main")!.scrollTo(0, 0));
+    await expect(switches(row(page, "Link 1"))).toHaveCount(2);
+    await tapOn(page, row(page, "Link 1").getByRole("checkbox"));
+    await expect.poll(() => ticks(page)).toBe(2);
   });
 
   test("a drag that starts on a selecting row scrolls", async ({ page, seed, browserName }) => {
@@ -272,6 +316,32 @@ test.describe("Haptics: cards", () => {
     await expect.poll(() => isSelected(card(page, "Link 1"))).toBe("false");
     await expect.poll(() => ticks(page)).toBe(4);
     expect(popups).toHaveLength(0);
+  });
+
+  test("only cards near the screen keep their switch, and they still tick", async ({ page, seed }) => {
+    await seedRows(seed, 60);
+    await openGrid(page);
+    await expect(switches(card(page, "Link 1"))).toHaveCount(1);
+
+    await scrollToEnd(page, page.locator('[data-cy="link-card"]'), 60);
+    // Far above now: its tap area stays, its switch goes (iOS Safari pays for
+    // every switch on the page on each scrolled frame).
+    await expect(switches(card(page, "Link 1"))).toHaveCount(0);
+    await expect(card(page, "Link 1").locator("[data-haptic-target]")).toHaveCount(1);
+
+    const last = card(page, "Link 60");
+    await last.scrollIntoViewIfNeeded();
+    await tapOn(page, last.getByRole("checkbox"));
+    await expect.poll(() => ticks(page)).toBe(1);
+    // Selecting puts a second target over each card: near ones only, too.
+    await expect(switches(last)).toHaveCount(2);
+    await expect(switches(card(page, "Link 1"))).toHaveCount(0);
+
+    // Back in view, it ticks again.
+    await page.evaluate(() => document.querySelector("main")!.scrollTo(0, 0));
+    await expect(switches(card(page, "Link 1"))).toHaveCount(2);
+    await tapOn(page, card(page, "Link 1").getByRole("checkbox"));
+    await expect.poll(() => ticks(page)).toBe(2);
   });
 
   test("not selecting, a tap opens the link and nothing ticks", async ({ page, seed, context }) => {
