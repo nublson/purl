@@ -29,7 +29,7 @@ The last test figure came before the exact-height fix (see Height), and no light
 
 ## Approaches considered
 
-- **A. Light cards (picked).** A far card keeps its frame, exact height, opener and title. The rest goes until it's near again.
+- **A. Light cards (picked).** A far card keeps its frame, exact height, opener and text. The rest goes until it's near again.
 - B. Empty or virtualized cards. In like-for-like runs, empty cards scrolled no faster than light ones (52 and 51 fps), and Find on Page, Tab and VoiceOver lose every far card.
 - C. CSS only (`content-visibility`). 21 fps at 850 cards.
 
@@ -38,7 +38,7 @@ The last test figure came before the exact-height fix (see Height), and no light
 ### Two states
 
 - **Full:** today's card.
-- **Light:** the card's frame (`data-cy="link-card"`, its background and outline) at its last exact height, its opener, and its title as plain text. No thumbnail or other face, favicon, second line, folder badge, checkbox, menu or haptic target.
+- **Light:** the card's frame (`data-cy="link-card"`, its background and outline) at its last exact height, its opener, and the text the full card shows (title and second line, usually the domain), so Find on Page matches the same words. An image or video card shows no text today, so its light card has none: a match there would vanish as the card fills in. The text is hidden from assistive tech, since the opener already carries the name. No thumbnail or other face, favicon, folder badge, checkbox, menu or haptic target.
 
 Every card starts full, in the server's HTML too, so it is measured before it can go light.
 
@@ -50,8 +50,7 @@ A card is full while any of these is true:
 2. It hasn't been measured at the current column width, or something that sets its height changed (see Height).
 3. Keyboard focus is inside it.
 4. Its menu, or a dialog opened from that menu, is open.
-5. Its audio is the one loaded in the player, **playing or paused**. The player stops, and forgets the position, when a pearl's last view leaves the page (`attach` in `use-audio-player.ts`).
-6. The media viewer opened from it or is showing it (`useIsMediaOpen`), and until the morph back has finished. Moving to another pearl in the viewer fills that pearl's card, so closing has a card to morph into and a button to give focus to.
+5. The media viewer opened from it or is showing it (`useIsMediaOpen`), and until the morph back has finished. Moving to another pearl in the viewer fills that pearl's card, so closing has a card to morph into and a button to give focus to.
 
 Otherwise it is light.
 
@@ -66,6 +65,10 @@ So `LinkCard` splits in two:
 
 `LinkCard` still follows the selection, so all loaded cards render when one starts, but a light one has very little to render. The 200 ms target checks that this is cheap enough.
 
+### Audio
+
+An audio card needs no rule of its own. The player stops, and forgets the position, when a pearl's last view leaves the page, but `AudioOpenButton` is itself a view (`useAudioPlayer`) and it never leaves. Playing and paused audio both carry on while the card is light.
+
 ### While selecting
 
 A full card is unchanged: its checkbox is the control and its opener is hidden from assistive tech. A light card has no checkbox, so its opener stays exposed, and activating it toggles the card, as a click on a card does today. Selected cards stay selected when they go light, and Select all and Shift-click work from the link data, not from the cards on the page.
@@ -73,7 +76,7 @@ A full card is unchanged: its checkbox is the control and its opener is hidden f
 ### Height
 
 - The height kept is the card's border-box size from a `ResizeObserver`: fractional, and not affected by transforms (the press, the arrival). **Never `offsetHeight`:** its rounding resized each card as it swapped, so the masonry placed every card again (112 times in 7 seconds instead of 8) and Chromium dropped to 41 fps.
-- **Column width changes** (rotation, a resized window): every card fills in, is measured, and far ones go light again 300 ms after the last change. A height-only change, such as Safari's toolbar, does nothing.
+- **Column width changes** (rotation, a resized window): every card fills in, is measured, and far ones go light again once their size has held for 300 ms. The first measurement waits the same 300 ms. A height-only change, such as Safari's toolbar, does nothing.
 - **The link changes** (an edit, Show live, a live update): a light card fills in only if something that can change its height did: `title`, `contentType`, `embed`, `width`, `height`, `url` or `thumbnail`. Compare these values, not the link object: a reload makes new objects for every link.
 - **Images and videos of unknown size** start at 16:10 and take the file's ratio once it loads. That ratio is remembered per link for the page's life, so a card filling in again doesn't start at 16:10 and push the cards below it.
 
@@ -100,7 +103,7 @@ A full card is unchanged: its checkbox is the control and its opener is hidden f
 **e2e, Chromium and WebKit,** in a new `e2e/grid-light-cards.spec.ts` with 60 or more links:
 
 - Far cards are light and near ones full. Scrolling back fills them in, and the grid's height and the cards' positions don't change.
-- A light card's title is in the page's text, and its opener has its name and `href`.
+- A light card's title and domain are in the page's text, and its opener has its name and `href`. A light image card adds no text.
 - Focusing a light card's opener keeps focus on that same element as the card fills in.
 - Audio keeps playing when its card is scrolled far away, and paused audio keeps its position.
 - Opening the viewer, moving to a pearl whose card is far away and closing gives focus to that pearl's button.
