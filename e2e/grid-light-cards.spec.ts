@@ -177,6 +177,18 @@ test.describe("Light grid cards", () => {
     await expectLight(nth(page, 1));
   });
 
+  test("Tab moves on inside a card that's far away", async ({ page, seed, browserName }) => {
+    await seedGrid(seed);
+    await openAtEnd(page);
+    const first = nth(page, 1);
+    await opener(first).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    await expectFull(first);
+    // Safari's Tab skips buttons unless Option is held.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await expect(first.getByRole("checkbox")).toBeFocused();
+    await expectFull(first);
+  });
+
   test("audio plays on, and a paused one keeps its place", async ({ page, seed }) => {
     await page.context().route("https://sounds.example/**", (route) =>
       route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(60) }),
@@ -238,6 +250,8 @@ test.describe("Light grid cards", () => {
       await expect(page.getByRole("dialog", { name: "Link 1", exact: true })).toBeVisible();
       await page.keyboard.press("ArrowRight");
       await expect(page.getByRole("dialog", { name: `Link ${COUNT}`, exact: true })).toBeVisible();
+      // Before focus gets there: the viewer needs its face to morph back to.
+      await expectFull(far);
       await page.keyboard.press("Escape");
       await expect(page.locator("[data-media-viewer]")).toHaveCount(0);
 
@@ -360,6 +374,9 @@ test.describe("Light grid cards", () => {
     await page.getByRole("menuitem", { name: "Edit" }).click();
     const title = page.getByRole("dialog").getByRole("textbox", { name: /title/i });
     await title.fill("Half-typed");
+    // Focus in the dialog counts as focus in the card: without it, the open
+    // menu alone has to keep the card full.
+    await dropFocus(page);
     await scrollTo(page, "end");
     // Long enough for a card without a reason to go light.
     await expectLight(nth(page, 5));

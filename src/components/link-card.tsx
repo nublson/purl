@@ -178,9 +178,12 @@ export const LinkCard = React.memo(function LinkCard({
         setFocus(event.target === anchorRef.current ? "opener" : "body")
       }
       onBlur={(event) => {
-        // Leaving the window blurs too, but focus comes back to the same
-        // control: it has to still be there.
-        if (!event.currentTarget.contains(document.activeElement)) setFocus(null);
+        // Moving on to another of the card's controls: it has to still be
+        // there when focus lands, and React renders before that. The same
+        // goes for leaving the window, where focus comes back to this one.
+        const card = event.currentTarget;
+        if (card.contains(event.relatedTarget) || card.contains(document.activeElement)) return;
+        setFocus(null);
       }}
     >
       {audio ? (
