@@ -2,6 +2,7 @@
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
 import { useCardWeight } from "@/hooks/use-card-weight";
+import { retainsCardFocusOnBlur } from "@/lib/card-focus";
 import { useLinksSyncActions } from "@/hooks/use-links-sync";
 import { useLongPress } from "@/hooks/use-long-press";
 import { useLeavingLinks } from "@/lib/leaving-links";
@@ -182,7 +183,15 @@ export const LinkCard = React.memo(function LinkCard({
         // there when focus lands, and React renders before that. The same
         // goes for leaving the window, where focus comes back to this one.
         const card = event.currentTarget;
-        if (card.contains(event.relatedTarget) || card.contains(document.activeElement)) return;
+        if (
+          retainsCardFocusOnBlur(
+            (node) => node !== null && card.contains(node),
+            event.relatedTarget instanceof Node ? event.relatedTarget : null,
+            document.activeElement,
+          )
+        ) {
+          return;
+        }
         setFocus(null);
       }}
     >
