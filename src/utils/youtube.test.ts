@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getYouTubeEmbedUrl, isYouTubeUrl } from "./youtube";
+import { getYouTubeEmbedUrl, isYouTubeHost, isYouTubeUrl } from "./youtube";
 
 describe("isYouTubeUrl", () => {
   describe("returns true for supported YouTube URL patterns", () => {
@@ -90,5 +90,24 @@ describe("getYouTubeEmbedUrl", () => {
   it("returns null for other sites and invalid ids", () => {
     expect(getYouTubeEmbedUrl("https://vimeo.com/1")).toBeNull();
     expect(getYouTubeEmbedUrl("https://youtube.com/watch?v=<script>")).toBeNull();
+  });
+});
+
+describe("isYouTubeHost", () => {
+  it.each([
+    "https://www.youtube.com/@MrBeast",
+    "https://m.youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA",
+    "https://youtube.com/playlist?list=PL123",
+    "https://youtu.be/dQw4w9WgXcQ",
+  ])("accepts %s", (url) => {
+    expect(isYouTubeHost(url)).toBe(true);
+  });
+
+  it.each([
+    "https://notyoutube.com/@MrBeast",
+    "https://youtube.com.example.com/@MrBeast",
+    "not a url",
+  ])("rejects %s", (url) => {
+    expect(isYouTubeHost(url)).toBe(false);
   });
 });

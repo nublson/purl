@@ -5,7 +5,6 @@ import { FoldersProvider } from "@/contexts/folders-context";
 import { LinkViewProvider } from "@/contexts/link-view-context";
 import { LinksSyncProvider } from "@/contexts/links-sync-context";
 import { getEnabledProviders } from "@/lib/auth-providers";
-import { ideasEnabledFor } from "@/lib/ideas-access";
 import { listFoldersForUser } from "@/lib/folders";
 import { getLayoutForUser } from "@/lib/link-view-store";
 import { getSessionUser } from "@/lib/session";
@@ -45,7 +44,6 @@ export default async function AppShellLayout({
       user={user}
       enabledProviders={getEnabledProviders()}
       uploadsEnabled={uploadsEnabled()}
-      ideasEnabled={ideasEnabledFor(user.id)}
     >
       <SentryUser userId={user.id} />
       <LinksSyncProvider>

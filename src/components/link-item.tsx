@@ -10,10 +10,7 @@ import {
   useIsLinkSelected,
   useIsSelectionActive,
 } from "@/lib/link-selection";
-import {
-  deleteLinkKeepingFocus,
-  ROW_OPENERS_SELECTOR,
-} from "@/lib/delete-link-focus";
+import { deleteLinkKeepingFocus } from "@/lib/delete-link-focus";
 import { haptic } from "@/lib/haptics";
 import { useAudioView } from "@/hooks/use-audio-player";
 import { isViewerKind, linkKind } from "@/lib/link-kind";
@@ -75,7 +72,7 @@ interface LinkItemProps {
   arriving?: boolean;
 }
 
-export const LinkItem = React.forwardRef<
+const LinkItemRow = React.forwardRef<
   HTMLDivElement,
   LinkItemProps & React.ComponentPropsWithoutRef<typeof Item>
 >(function LinkItem(
@@ -209,8 +206,9 @@ export const LinkItem = React.forwardRef<
     deleteLinkKeepingFocus({
       linkId: link.id,
       anchor: anchorRef.current,
-      // Ideas' rows included: focus lands on the next row of either kind.
-      siblingsSelector: ROW_OPENERS_SELECTOR,
+      // An audio row's is its play button (`data-audio-toggle`).
+      siblingsSelector:
+        '[data-cy="link-item"] > a[href], [data-cy="link-item"] > [data-pearl-button], [data-cy="link-item"] > [data-audio-toggle]',
       byKeyboard,
       onDeleted: notifyLinksChanged,
     });
@@ -521,7 +519,7 @@ export const LinkItem = React.forwardRef<
           tick (touch). Also where a long-press's lift lands, once it has
           started selecting. Above the link, under the checkbox. */}
       {selecting ? (
-        <HapticTarget className="z-[5]" onTap={tapToSelect} />
+        <HapticTarget inList className="z-[5]" onTap={tapToSelect} />
       ) : null}
     </Item>
   );
@@ -550,3 +548,9 @@ export const LinkItem = React.forwardRef<
     </LinkPreview>
   );
 });
+
+/**
+ * Memoised: the list re-renders whenever a page loads, and must only render
+ * the new rows then, not every row so far. Keep its props stable.
+ */
+export const LinkItem = React.memo(LinkItemRow);

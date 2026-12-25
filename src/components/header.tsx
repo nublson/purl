@@ -6,7 +6,6 @@ import { FolderSelectDropdown } from "./folder-select-dropdown";
 import { FolderSharePopover } from "./folder-share-popover";
 import { HeaderAddMenu } from "./header-add-menu";
 import { HeaderViewToggle } from "./header-view-toggle";
-import { HideOnIdeas } from "./hide-on-ideas";
 import { Logo } from "./logo";
 import { HeaderActionsFallback } from "./skeletons/header-actions-fallback";
 import { Separator } from "./ui/separator";
@@ -21,11 +20,9 @@ async function HeaderActions() {
   return (
     <UsageProvider usageSummary={usageSummary}>
       <div className="flex items-center justify-end gap-2">
-        <HideOnIdeas>
-          <FolderSharePopover />
-          <HeaderAddMenu />
-          <HeaderViewToggle />
-        </HideOnIdeas>
+        <FolderSharePopover />
+        <HeaderAddMenu />
+        <HeaderViewToggle />
         <User />
       </div>
     </UsageProvider>

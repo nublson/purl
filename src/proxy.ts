@@ -20,7 +20,7 @@ const publicRoutes: PublicRoute[] = [
   // The landing page is the only signed-out page: signed-out visitors (and
   // the Better Auth `mcp` plugin's signed-out login redirect, which lands
   // here with `?client_id=…&response_type=…`) see it, and signed-in users
-  // are bounced to their start page (Home, or a new idea).
+  // are bounced to /home.
   { path: "/", whenAuthenticated: "redirect" },
   // RFC 8615 reserved namespace — anything under .well-known is by convention
   // a public, unauthenticated discovery/metadata document (OAuth server
@@ -90,6 +90,7 @@ function hasSessionCookie(request: NextRequest): boolean {
 }
 
 const REDIRECT_WHEN_NOT_AUTHENTICATED = "/";
+const DEFAULT_PAGE = "/home";
 
 function matchesPublicRoute(pathname: string, route: PublicRoute): boolean {
   if ((route.match ?? "exact") === "exact") {
@@ -165,12 +166,8 @@ export async function proxy(request: NextRequest) {
       console.error("proxy: getSession threw, treating as unauthenticated:", err);
     }
     if (!session) return NextResponse.next();
-    // The user's start page: Home, or a new idea (`start-page.ts`).
-    const { startPathFor } = await import("@/lib/start-page");
     const url = request.nextUrl.clone();
-    url.pathname = await startPathFor(session.user.id);
-    // A new idea reads `?folder=`: start it clean.
-    if (url.pathname !== "/home") url.search = "";
+    url.pathname = DEFAULT_PAGE;
     return NextResponse.redirect(url);
   }
 

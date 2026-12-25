@@ -31,16 +31,15 @@ export async function createTestUser(email: string, name: string): Promise<TestU
   return rows[0];
 }
 
-/** Removes the user's links, folders and ideas, so each test starts empty. */
+/** Removes the user's links and folders, so each test starts empty. */
 export async function resetTestUserData(userId: string): Promise<void> {
-  await pool.query(`DELETE FROM "ideas" WHERE "userId" = $1`, [userId]);
   await pool.query(`DELETE FROM "links" WHERE "userId" = $1`, [userId]);
   await pool.query(`DELETE FROM "folders" WHERE "userId" = $1`, [userId]);
   await pool.query(`DELETE FROM "username_redirects" WHERE "userId" = $1`, [userId]);
   // The layout is saved on the account: every test starts in the list,
   // without folder tags.
   await pool.query(
-    `UPDATE "users" SET "linkView" = 'LIST', "showFolderTags" = false, "playVideos" = true, "startPage" = 'HOME' WHERE "id" = $1`,
+    `UPDATE "users" SET "linkView" = 'LIST', "showFolderTags" = false, "playVideos" = true WHERE "id" = $1`,
     [userId],
   );
 }
@@ -111,61 +110,6 @@ export async function seedLink(
       fileSize ?? null,
       embed ?? false,
       createdAt ?? null,
-    ],
-  );
-  return id;
-}
-
-/**
- * Inserts an idea row directly. `text` is its plain text: the first line is
- * the title (unless `title` says otherwise), the rest the snippet. The
- * document is one paragraph per line, as the editor writes it.
- */
-export async function seedIdea(
-  userId: string,
-  {
-    text,
-    title,
-    folderId,
-    updatedAt,
-    content: doc,
-    cover,
-  }: {
-    text: string;
-    /** The cover columns, as a save of an image-first idea writes them. */
-    cover?: { url: string; width?: number; height?: number };
-    /** The document, when it's more than one paragraph per line (media). */
-    content?: object;
-    title?: string | null;
-    folderId?: string;
-    /** When it was last edited (default: now). */
-    updatedAt?: Date;
-  },
-): Promise<string> {
-  const id = randomUUID();
-  const lines = text.split("\n");
-  const content = doc ?? {
-    type: "doc",
-    content: lines.map((line) => ({
-      type: "paragraph",
-      ...(line ? { content: [{ type: "text", text: line }] } : {}),
-    })),
-  };
-  const firstLine = lines.find((line) => line.trim() !== "")?.trim() ?? null;
-  await pool.query(
-    `INSERT INTO "ideas" ("id", "userId", "title", "text", "content", "folderId", "createdAt", "updatedAt", "coverUrl", "coverWidth", "coverHeight")
-     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), COALESCE($7, now()), $8, $9, $10)`,
-    [
-      id,
-      userId,
-      title === undefined ? firstLine : title,
-      text,
-      JSON.stringify(content),
-      folderId ?? null,
-      updatedAt ?? null,
-      cover?.url ?? null,
-      cover?.width ?? null,
-      cover?.height ?? null,
     ],
   );
   return id;

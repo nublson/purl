@@ -50,31 +50,3 @@ export const UPLOAD_ROW_WINDOW_MS = 30 * 60 * 1000;
  * row can never be created for a blob the sweep has already judged orphaned.
  */
 export const SWEEP_MIN_AGE_MS = 2 * UPLOAD_ROW_WINDOW_MS;
-
-/**
- * How long a file uploaded into an idea stays once no idea's text uses it
- * (never saved into one, removed from it, or its idea deleted): long enough
- * for an undo, a draft that syncs late or a slow autosave to bring it back.
- */
-export const IDEA_FILE_GRACE_MS = 24 * 60 * 60 * 1000;
-
-/** Per-account cap on ideas. */
-export const MAX_IDEAS = 500;
-
-/** Largest idea document, in UTF-8 bytes of `JSON.stringify(content)`. */
-export const MAX_IDEA_CONTENT_BYTES = 256 * 1024;
-
-/** Longest idea title, in UTF-16 units (`String#length`). */
-export const MAX_IDEA_TITLE_LENGTH = 120;
-
-/** Longest snippet an idea's list row shows. */
-export const MAX_IDEA_SNIPPET_LENGTH = 160;
-
-/** Every link and idea one account can hold: the most one feed answer carries. */
-export const MAX_FEED_ITEMS = MAX_SAVED_LINKS + MAX_IDEAS;
-
-/**
- * Most ids the app's bulk move/delete accepts (`/api/links/bulk`): every
- * link and idea an account can hold, since one selection mixes both.
- */
-export const MAX_BULK_FEED_IDS = MAX_FEED_ITEMS;

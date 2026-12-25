@@ -11,10 +11,7 @@ vi.mock("@/lib/prisma", () => ({
   default: { link: { findMany: vi.fn() }, ideaFile: { findMany: vi.fn(async () => []) } },
 }));
 
-vi.mock("@/lib/idea-files", () => ({ releaseUnusedIdeaFiles: vi.fn(async () => 0) }));
-
 const { del, list } = await import("@vercel/blob");
-const { releaseUnusedIdeaFiles } = await import("@/lib/idea-files");
 const prisma = (await import("@/lib/prisma")).default;
 const { SWEEP_MIN_AGE_MS, UPLOAD_ROW_WINDOW_MS } = await import("@/lib/limits");
 const { SWEEP_BUDGET, sweepOrphanUploads } = await import("./sweep-uploads");
@@ -61,7 +58,7 @@ describe("sweepOrphanUploads", () => {
     vi.restoreAllMocks();
   });
 
-  it("releases unused idea files first, and keeps blobs an idea file uses", async () => {
+  it("keeps the blobs of the removed Ideas feature while their rows are", async () => {
     const used = blob("users/u1/c1/photo.jpg");
     const unused = blob("users/u1/c2/old.jpg");
     vi.mocked(list).mockResolvedValueOnce(page([used, unused]));
@@ -69,7 +66,6 @@ describe("sweepOrphanUploads", () => {
 
     const result = await sweepOrphanUploads({ now: NOW });
 
-    expect(releaseUnusedIdeaFiles).toHaveBeenCalledWith(NOW);
     expect(prisma.ideaFile.findMany).toHaveBeenCalledWith({
       where: { userId: { in: ["u1"] }, url: { in: [used.url, unused.url] } },
       select: { url: true },

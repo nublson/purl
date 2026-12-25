@@ -1,7 +1,7 @@
 /**
  * Worst-case data for stress-testing the UI: realistic values at the limits
  * the backend accepts (link titles up to 500 characters, folder names up to
- * 60, descriptions up to 160, usernames up to 30, idea titles up to 120),
+ * 60, descriptions up to 160, usernames up to 30),
  * spread across rows the way real data is (one long title, one long domain,
  * one one-letter title, non-Latin text, emoji), never random filler.
  * `e2e/worst-case.spec.ts` seeds it and screenshots every surface.
@@ -67,14 +67,4 @@ export const WORST_LINKS: WorstLink[] = [
     contentType: "AUDIO",
     duration: 5 * 3600 + 12 * 60 + 7,
   },
-];
-
-/** Ideas: a 120-character first line, an untitled one, a short one. */
-export const WORST_IDEAS: { text: string; title?: string | null }[] = [
-  {
-    text:
-      "Lets start brainstorming a new layout for Home, I got some references at Build Something Now and a few from the designers\nWe should look at density and the grid first.",
-  },
-  { text: "", title: null },
-  { text: "Hi" },
 ];

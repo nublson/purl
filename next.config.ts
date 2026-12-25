@@ -66,6 +66,9 @@ const nextConfig: NextConfig = {
       { source: "/ai", destination: "/home", permanent: true },
       { source: "/chat", destination: "/home", permanent: true },
       { source: "/chat/:path*", destination: "/home", permanent: true },
+      // The Ideas test was removed too. Not permanent: the path may be reused.
+      { source: "/ideas", destination: "/home", permanent: false },
+      { source: "/ideas/:path*", destination: "/home", permanent: false },
       // The landing page ("/") is now the only signed-out page — email/password
       // sign-in is gone in favor of Google/GitHub OAuth, so these no longer exist.
       { source: "/login", destination: "/", permanent: true },

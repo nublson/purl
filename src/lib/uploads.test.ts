@@ -17,8 +17,6 @@ vi.mock("@/lib/prisma", () => {
       findMany: vi.fn(),
     },
     ideaFile: {
-      aggregate: vi.fn(async () => ({ _sum: { fileSize: null } })),
-      findFirst: vi.fn(async () => null),
       findMany: vi.fn(async () => []),
     },
     $executeRaw: vi.fn(),
@@ -405,15 +403,6 @@ describe("createUploadForUser", () => {
       createUploadForUser("u1", { ...INPUT, previewUrl }),
     ).rejects.toBeInstanceOf(InvalidUploadError);
     expect(head).not.toHaveBeenCalled();
-  });
-
-  it("keeps the blobs on a refusal when an idea's file uses them", async () => {
-    mockHeads("image/png", "image/webp", { previewSize: MAX_UPLOAD_PREVIEW_BYTES + 1 });
-    vi.mocked(prisma.ideaFile.findFirst).mockResolvedValueOnce({ id: "if1" } as never);
-    await expect(createUploadForUser("u1", INPUT)).rejects.toBeInstanceOf(
-      InvalidUploadError,
-    );
-    expect(del).not.toHaveBeenCalled();
   });
 
   it("rejects a preview over the preview cap and deletes the blobs", async () => {

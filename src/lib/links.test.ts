@@ -24,6 +24,7 @@ vi.mock("@/lib/prisma", () => ({
   default: {
     link: {
       findMany: vi.fn(),
+      count: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -52,9 +53,159 @@ vi.mock("@/lib/folders", () => ({
 const { auth } = await import("@/lib/auth");
 const prisma = (await import("@/lib/prisma")).default;
 const { assertFolderOwned, FolderNotFoundError } = await import("@/lib/folders");
-const { listLinks, resolveLinkFromUrl } = await import("./links");
+const { getLinksPageForCurrentUser, UnauthorizedError, listLinks, resolveLinkFromUrl } =
+  await import("./links");
 
 const MOCK_SESSION = { user: { id: "user-123", username: "user-123" }, session: {} };
+
+function makeRow(
+  overrides: Partial<{
+    id: string;
+    title: string;
+    description: string | null;
+    thumbnail: string | null;
+    contentType: "WEB" | "YOUTUBE";
+    createdAt: Date;
+  }> = {}
+) {
+  return {
+    id: overrides.id ?? "link-1",
+    url: "https://example.com",
+    title: overrides.title ?? "Example",
+    favicon: "https://www.google.com/s2/favicons?domain=example.com&sz=64",
+    domain: "example.com",
+    description: overrides.description ?? null,
+    thumbnail: overrides.thumbnail ?? null,
+    contentType: overrides.contentType ?? "WEB",
+    createdAt: overrides.createdAt ?? new Date("2025-06-15T10:00:00Z"),
+  };
+}
+
+describe("getLinksPageForCurrentUser", () => {
+  beforeEach(() => {
+    vi.mocked(auth.api.getSession).mockReset();
+    vi.mocked(prisma.link.findMany).mockReset();
+    vi.mocked(prisma.link.count).mockReset();
+    vi.mocked(assertFolderOwned).mockReset();
+    vi.mocked(assertFolderOwned).mockResolvedValue(undefined);
+  });
+
+  it("returns an empty array when there are no saved links", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([]);
+
+    const result = await getLinksPageForCurrentUser(50);
+
+    expect(result).toEqual({ links: [], nextCursor: null, total: undefined });
+  });
+
+  it("queries only the authenticated user's links ordered newest-first", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([]);
+
+    await getLinksPageForCurrentUser(50);
+
+    expect(vi.mocked(prisma.link.findMany)).toHaveBeenCalledWith({
+      where: { userId: "user-123" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 51,
+    });
+  });
+
+  it("maps a database row to a Link preserving all fields", async () => {
+    const row = makeRow();
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([row] as never);
+
+    const { links: result } = await getLinksPageForCurrentUser(50);
+
+    expect(result).toHaveLength(1);
+    const link = result[0];
+    expect(link.id).toBe(row.id);
+    expect(link.url).toBe(row.url);
+    expect(link.title).toBe(row.title);
+    expect(link.favicon).toBe(row.favicon);
+    expect(link.description).toBe(row.description);
+    expect(link.thumbnail).toBe(row.thumbnail);
+    expect(link.domain).toBe(row.domain);
+    expect(link.contentType).toBe(row.contentType);
+    expect(link.createdAt).toBe(row.createdAt);
+  });
+
+  it("returns multiple links preserving the order returned by the database", async () => {
+    const rows = [
+      makeRow({ id: "link-2", createdAt: new Date("2025-06-15T12:00:00Z") }),
+      makeRow({ id: "link-1", createdAt: new Date("2025-06-15T10:00:00Z") }),
+    ];
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue(rows as never);
+
+    const { links: result } = await getLinksPageForCurrentUser(50);
+
+    expect(result).toHaveLength(2);
+    expect(result[0].id).toBe("link-2");
+    expect(result[1].id).toBe("link-1");
+  });
+
+  it("throws and does not query links when there is no active session", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(null);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([]);
+
+    await expect(getLinksPageForCurrentUser(50)).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
+
+    expect(vi.mocked(prisma.link.findMany)).not.toHaveBeenCalled();
+  });
+
+  it("includes the user's full link count when withTotal is true, not filtered by folder or q", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.link.count).mockResolvedValue(812);
+
+    const result = await getLinksPageForCurrentUser(
+      50,
+      null,
+      true,
+      "folder-9",
+      "pearl",
+    );
+
+    expect(result.total).toBe(812);
+    expect(prisma.link.count).toHaveBeenCalledWith({
+      where: { userId: "user-123" },
+    });
+    expect(assertFolderOwned).toHaveBeenCalledWith("user-123", "folder-9");
+    expect(prisma.link.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: "user-123",
+          folderId: "folder-9",
+          AND: [
+            {
+              OR: [
+                { title: { contains: "pearl", mode: "insensitive" } },
+                { domain: { contains: "pearl", mode: "insensitive" } },
+                { url: { contains: "pearl", mode: "insensitive" } },
+                { description: { contains: "pearl", mode: "insensitive" } },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it("omits total when withTotal is false", async () => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(MOCK_SESSION as never);
+    vi.mocked(prisma.link.findMany).mockResolvedValue([]);
+
+    const result = await getLinksPageForCurrentUser(50, null, false);
+
+    expect(result.total).toBeUndefined();
+    expect(prisma.link.count).not.toHaveBeenCalled();
+  });
+});
 
 const MOCK_LINK = {
   id: "link-1",

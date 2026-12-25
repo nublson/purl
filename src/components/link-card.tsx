@@ -1,8 +1,8 @@
 "use client";
 
 import { useIsDemo } from "@/contexts/demo-mode-context";
+import { useCardWeight } from "@/hooks/use-card-weight";
 import { useLinksSyncActions } from "@/hooks/use-links-sync";
-import { useIsAudioPlaying } from "@/hooks/use-audio-player";
 import { useLongPress } from "@/hooks/use-long-press";
 import { useLeavingLinks } from "@/lib/leaving-links";
 import {
@@ -11,101 +11,33 @@ import {
   useIsSelectionActive,
 } from "@/lib/link-selection";
 import { ARRIVE } from "@/lib/motion";
-import {
-  CARD_OPENERS_SELECTOR,
-  deleteLinkKeepingFocus,
-} from "@/lib/delete-link-focus";
+import { deleteLinkKeepingFocus } from "@/lib/delete-link-focus";
 import { haptic } from "@/lib/haptics";
 import { isViewerKind, linkKind } from "@/lib/link-kind";
-import {
-  usePendingLinkDeletes,
-  type PendingLinkDeletePhase,
-} from "@/lib/pending-link-deletes";
+import { usePendingLinkDeletes } from "@/lib/pending-link-deletes";
 import { cn } from "@/lib/utils";
 import type { Link as LinkType } from "@/utils/links";
-import dynamic from "next/dynamic";
 import * as React from "react";
-import {
-  FolderBadge,
-  FolderLinkButton,
-  FolderTagLabel,
-  useFolderBadgeArrival,
-  useFolderTag,
-  useLinkFolder,
-} from "./folder-tag";
-import { AudioOpenButton, AudioPlayer } from "./audio-player";
+import { AudioOpenButton } from "./audio-player";
 import { EMBED_OPENER_CLASS } from "./embed-face";
-import { HapticTarget } from "./haptic-target";
+import { FolderTagLabel, useFolderTag } from "./folder-tag";
+import { LinkCardBody } from "./link-card-body";
+import { LinkCardLight } from "./link-card-light";
 import { MediaOpenButton } from "./media-open-button";
-import {
-  AUDIO_CARD_FRAME,
-  LINK_CARD_FRAME,
-  LinkCardContent,
-} from "./shared-link-card";
-import { Checkbox } from "./ui/checkbox";
-
-// Loaded on demand, like the rows' menu.
-const LinkMenu = dynamic(() => import("./link-menu").then((m) => m.LinkMenu), {
-  loading: () => <div className="size-8" aria-hidden />,
-});
+import { AUDIO_CARD_FRAME, LINK_CARD_FRAME } from "./shared-link-card";
 
 /** The card's link or media button: over the whole card, under its controls. */
-export const CARD_OPENER_CLASS =
+const OPENER_CLASS =
   "absolute inset-0 z-0 cursor-pointer rounded-lg outline-none [-webkit-touch-callout:none]";
 
 /**
- * What every card in the owner's grid adds to its frame (a link's
- * `LinkCard`, an idea's `IdeaCard`): the opener's focus ring, the selected
- * ring, the arrival, and the exit / Undo motion.
+ * A light card's frame and opener. Nothing in it is positioned, clipped or
+ * animated: iOS Safari pays for each such box on every scrolled frame (850
+ * light cards: 17 fps with them, 59 without). So the opener doesn't lie
+ * over the card: it fills what the text leaves.
  */
-export function ownerCardClass({
-  selected,
-  deletePhase,
-  leaving,
-  arriving,
-}: {
-  selected: boolean;
-  deletePhase: PendingLinkDeletePhase | undefined;
-  leaving: boolean;
-  arriving: boolean;
-}) {
-  return cn(
-    // The opener (below, a direct child) is the focus target: its ring
-    // is the card's. Not any link inside: the audio transport's Open
-    // file and the folder button ring themselves.
-    "group/card relative select-none has-[>a:focus-visible]:ring-3 has-[>a:focus-visible]:ring-ring has-[>[data-pearl-button]:focus-visible]:ring-3 has-[>[data-pearl-button]:focus-visible]:ring-ring has-[>[data-audio-open]:focus-visible]:ring-3 has-[>[data-audio-open]:focus-visible]:ring-ring",
-    selected && "ring-2 ring-primary [@media(hover:hover)]:hover:ring-primary",
-    arriving && ARRIVE,
-    (deletePhase === "fading" || leaving) &&
-      "pointer-events-none animate-out fade-out-0 zoom-out-95 duration-200 ease-out-strong",
-    deletePhase === "restoring" &&
-      "animate-in fade-in-0 zoom-in-95 duration-200 ease-out-strong",
-  );
-}
-
-/**
- * The card's top-right corner (the `⋯`, and on Home the folder button). It
- * shows on hover or focus with a pointer, always on touch, and while its
- * menu is open; hidden (and inert) while selecting: every action goes
- * through the selection bar then.
- */
-export function cardMenuCornerClass({
-  selecting,
-  menuOpen,
-}: {
-  selecting: boolean;
-  menuOpen: boolean;
-}) {
-  return cn(
-    "absolute top-1.5 right-1.5 z-10 flex rounded-md bg-background/80 backdrop-blur-sm",
-    "transition-opacity duration-150 ease-out-strong",
-    selecting
-      ? "invisible opacity-0"
-      : menuOpen
-        ? "opacity-100"
-        : "opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]/card:opacity-100",
-  );
-}
+const LIGHT_FRAME = "static overflow-visible transition-none";
+const LIGHT_OPENER = "static z-auto min-h-0 flex-1";
 
 /**
  * A link in the owner's grid: the shared folder's card (same frame and
@@ -116,8 +48,15 @@ export function cardMenuCornerClass({
  * or always on touch. An audio pearl's card is its player (`AudioPlayer`),
  * with the same checkbox and menu in its hero's corners. Deleted or moved-away cards fade out, and Undo
  * brings them back.
+ *
+ * Memoised, like the rows: loading a page must only render the new cards.
+ *
+ * Far from the screen a card goes light (`useCardWeight`): iOS Safari can't
+ * scroll hundreds of full ones. The frame and the opener are the same
+ * elements either way, so focus, audio and the card's place in the grid
+ * survive; only the body (`LinkCardBody`) comes and goes.
  */
-export function LinkCard({
+export const LinkCard = React.memo(function LinkCard({
   link,
   eagerThumbnail = false,
   arriving = false,
@@ -141,24 +80,27 @@ export function LinkCard({
   const selecting = useIsSelectionActive() && !demo;
   const selected = useIsLinkSelected(link.id);
   const folderTag = useFolderTag(link);
-  const linkFolder = useLinkFolder(link);
-  const badgeArrives = useFolderBadgeArrival(folderTag);
   const folderLabelId = React.useId();
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [focus, setFocus] = React.useState<"opener" | "body" | null>(null);
+  const frameRef = React.useRef<HTMLDivElement>(null);
+  const { full, height } = useCardWeight(frameRef, link, {
+    demo,
+    focused: focus !== null,
+    menuOpen,
+  });
+  // While selecting, a full card's checkbox is the keyboard and screen
+  // reader control, and a click anywhere on the card toggles it. A light
+  // card has no checkbox: its opener stays exposed, and stays so once focus
+  // fills the card in (a focused element can't be hidden).
+  const openerHidden = selecting && full && focus !== "opener";
   // The card's opener: a link to the page, or for an image or video pearl
   // the button that opens the media viewer (the demo has no viewer: its
   // cards are links). An audio pearl's card (the demo's too) has no
   // opener: its player plays in place, and never opens the viewer.
   const kind = linkKind(link);
   const audio = kind === "audio";
-  // On touch screens a playing audio card's corner shows the playing bars,
-  // which do nothing: the corner's tap gives way (a long-press still
-  // selects, and while selecting the whole card does).
-  const cornerTapOff = useIsAudioPlaying(audio ? link.id : null) && !selecting;
   const media = !demo && isViewerKind(kind);
-  // An image or video face is the viewer's morph anchor: it rounds and
-  // clips itself, so the card doesn't crop the morph back.
-  const anchoredFace = media;
   const anchorRef = React.useRef<HTMLElement | null>(null);
   const setAnchor = React.useCallback((el: HTMLElement | null) => {
     anchorRef.current = el;
@@ -179,64 +121,42 @@ export function LinkCard({
     linkSelection.toggle(link.id, { shiftKey });
   };
 
-  const badge = folderTag ? (
-    <FolderBadge key={folderTag.id} folder={folderTag} inCard arrive={badgeArrives} />
-  ) : null;
-  const menu = (
-    <LinkMenu
-      link={link}
-      onOpenChange={setMenuOpen}
-      onDelete={({ byKeyboard }) =>
-        // Keyboard users land on the next card, not the page.
-        deleteLinkKeepingFocus({
-          linkId: link.id,
-          anchor: anchorRef.current,
-          siblingsSelector: CARD_OPENERS_SELECTOR,
-          byKeyboard,
-          onDeleted: notifyLinksChanged,
-        })
-      }
-    />
-  );
-
-  // The checkbox (and its touch tap) in the top-left corner.
-  const checkbox = demo ? null : (
-    <>
-      <Checkbox
-        checked={selected}
-        aria-label={`Select ${link.title}`}
-        className={cn(
-          "absolute top-2 left-2 z-10 cursor-pointer bg-background shadow-sm transition-opacity duration-150 ease-out-strong",
-          cornerTapOff && "pointer-coarse:pointer-events-none",
-          selecting || selected
-            ? "opacity-100"
-            : "opacity-0 focus-visible:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100",
-        )}
-        onClick={(event) => {
-          event.preventDefault();
-          if (consumeLongPress()) return;
-          linkSelection.toggle(link.id, { shiftKey: event.shiftKey });
-        }}
-      />
-      {/* Touch: the checkbox's tap, with a tick, over its hit area (its
-      after: extension included: 40×32 around the 16px box at 8, 8). */}
-      {cornerTapOff ? null : (
-        <HapticTarget
-          className="inset-auto top-0 -left-1 z-[11] h-8 w-10"
-          onTap={tapToSelect}
-        />
-      )}
-    </>
-  );
+  const deleteCard = ({ byKeyboard }: { byKeyboard: boolean }) => {
+    // Keyboard users land on the next card, not the page.
+    deleteLinkKeepingFocus({
+      linkId: link.id,
+      anchor: anchorRef.current,
+      siblingsSelector:
+        '[data-cy="link-card"] > a[href], [data-cy="link-card"] > [data-pearl-button], [data-cy="link-card"] > [data-audio-open]',
+      byKeyboard,
+      onDeleted: notifyLinksChanged,
+    });
+  };
 
   return (
     <div
+      ref={frameRef}
       data-cy="link-card"
       data-selected={selected || undefined}
+      data-light={full ? undefined : ""}
+      style={height === null ? undefined : { height }}
       className={cn(
         audio ? AUDIO_CARD_FRAME : LINK_CARD_FRAME,
-        ownerCardClass({ selected, deletePhase, leaving, arriving }),
-        anchoredFace && "overflow-visible",
+        // The opener (below, a direct child) is the focus target: its ring
+        // is the card's. Not any link inside: the audio transport's Open
+        // file and the folder button ring themselves.
+        "group/card relative select-none has-[>a:focus-visible]:ring-3 has-[>a:focus-visible]:ring-ring has-[>[data-pearl-button]:focus-visible]:ring-3 has-[>[data-pearl-button]:focus-visible]:ring-ring has-[>[data-audio-open]:focus-visible]:ring-3 has-[>[data-audio-open]:focus-visible]:ring-ring",
+        selected &&
+          "ring-2 ring-primary [@media(hover:hover)]:hover:ring-primary",
+        // An image or video face is the viewer's morph anchor: it rounds and
+        // clips itself, so the card doesn't crop the morph back.
+        media && "overflow-visible",
+        arriving && ARRIVE,
+        (deletePhase === "fading" || leaving) &&
+          "pointer-events-none animate-out fade-out-0 zoom-out-95 duration-200 ease-out-strong",
+        deletePhase === "restoring" &&
+          "animate-in fade-in-0 zoom-in-95 duration-200 ease-out-strong",
+        !full && LIGHT_FRAME,
       )}
       {...longPress}
       onPointerDown={(event) => {
@@ -254,6 +174,17 @@ export function LinkCard({
         }
         longPress.onPointerDown(event);
       }}
+      onFocus={(event) =>
+        setFocus(event.target === anchorRef.current ? "opener" : "body")
+      }
+      onBlur={(event) => {
+        // Moving on to another of the card's controls: it has to still be
+        // there when focus lands, and React renders before that. The same
+        // goes for leaving the window, where focus comes back to this one.
+        const card = event.currentTarget;
+        if (card.contains(event.relatedTarget) || card.contains(document.activeElement)) return;
+        setFocus(null);
+      }}
     >
       {audio ? (
         // The card plays and pauses the pearl (the demo's too); the
@@ -264,9 +195,9 @@ export function LinkCard({
           selecting={selecting}
           consumeLongPress={consumeLongPress}
           aria-describedby={describedBy}
-          aria-hidden={selecting || undefined}
-          tabIndex={selecting ? -1 : undefined}
-          className={CARD_OPENER_CLASS}
+          aria-hidden={openerHidden || undefined}
+          tabIndex={openerHidden ? -1 : undefined}
+          className={cn(OPENER_CLASS, !full && LIGHT_OPENER)}
           onSelect={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
       ) : media ? (
@@ -276,11 +207,13 @@ export function LinkCard({
           selecting={selecting}
           consumeLongPress={consumeLongPress}
           aria-describedby={describedBy}
-          // While selecting, the checkbox is the keyboard and screen reader
-          // control; a click anywhere on the card toggles it.
-          aria-hidden={selecting || undefined}
-          tabIndex={selecting ? -1 : undefined}
-          className={cn(CARD_OPENER_CLASS, kind === "embed" && EMBED_OPENER_CLASS)}
+          aria-hidden={openerHidden || undefined}
+          tabIndex={openerHidden ? -1 : undefined}
+          className={cn(
+            OPENER_CLASS,
+            kind === "embed" && EMBED_OPENER_CLASS,
+            !full && LIGHT_OPENER,
+          )}
           onClick={(event) => linkSelection.toggle(link.id, { shiftKey: event.shiftKey })}
         />
       ) : (
@@ -291,9 +224,9 @@ export function LinkCard({
           rel="noopener noreferrer"
           aria-label={`${link.title} (opens in new tab)`}
           aria-describedby={describedBy}
-          aria-hidden={selecting || undefined}
-          tabIndex={selecting ? -1 : undefined}
-          className={CARD_OPENER_CLASS}
+          aria-hidden={openerHidden || undefined}
+          tabIndex={openerHidden ? -1 : undefined}
+          className={cn(OPENER_CLASS, !full && LIGHT_OPENER)}
           onClick={(event) => {
             if (consumeLongPress()) {
               event.preventDefault();
@@ -306,54 +239,25 @@ export function LinkCard({
           }}
         />
       )}
-      {/* The content is a picture of the link: clicks go to the link. */}
-      <div className="pointer-events-none flex flex-col">
-        {audio ? (
-          <AudioPlayer
-            link={link}
-            surface="card"
-            badge={badge}
-            inert={selecting}
-            // The checkbox takes the corner on hover, on its keyboard focus
-            // and while selecting (the demo has none).
-            indicatorClassName={
-              demo
-                ? undefined
-                : cn(
-                    selecting && "opacity-0",
-                    "[@media(hover:hover)]:group-hover/card:opacity-0 group-has-[[role=checkbox]:focus-visible]/card:opacity-0",
-                  )
-            }
-          />
-        ) : (
-          <LinkCardContent
-            link={link}
-            eagerThumbnail={eagerThumbnail}
-            mediaAnchor={anchoredFace}
-            badge={badge}
-          />
-        )}
-      </div>
-      {folderTag ? <FolderTagLabel id={folderLabelId} folder={folderTag} /> : null}
-      {checkbox}
-      {demo ? null : (
-        <>
-          <div
-            inert={selecting}
-            className={cardMenuCornerClass({ selecting, menuOpen })}
-            data-card-menu
-          >
-            {linkFolder ? <FolderLinkButton folder={linkFolder} /> : null}
-            {menu}
-          </div>
-        </>
-      )}
-      {/* While selecting, a tap anywhere on the card toggles it, with a
-          tick (touch); also where a long-press's lift lands. Above the
-          link, under the checkbox. */}
-      {selecting ? (
-        <HapticTarget className="z-[5]" onTap={tapToSelect} />
+      {folderTag ? (
+        <FolderTagLabel id={folderLabelId} folder={folderTag} hidden={!full} />
       ) : null}
+      {full ? (
+        <LinkCardBody
+          link={link}
+          eagerThumbnail={eagerThumbnail}
+          demo={demo}
+          selecting={selecting}
+          selected={selected}
+          menuOpen={menuOpen}
+          onMenuOpenChange={setMenuOpen}
+          onDelete={deleteCard}
+          consumeLongPress={consumeLongPress}
+          onTapSelect={tapToSelect}
+        />
+      ) : (
+        <LinkCardLight link={link} />
+      )}
     </div>
   );
-}
+});

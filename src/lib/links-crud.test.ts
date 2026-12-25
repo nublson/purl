@@ -286,6 +286,26 @@ describe("scrapeLinkMetadata – YouTube branch", () => {
     vi.mocked(ogs).mockReset();
   });
 
+  it.each([
+    ["a channel", "https://www.youtube.com/@channel", true],
+    ["a playlist", "https://www.youtube.com/playlist?list=PLabc123", true],
+    ["another site", "https://example.com/post", false],
+  ])("reads past </head> only on YouTube: %s", async (_, url, readsPast) => {
+    safeFetchSpy.mockResolvedValue(
+      new Response(
+        '<html><head></head><body><meta property="og:title" content="Channel">',
+      ),
+    );
+    vi.mocked(ogs).mockResolvedValue({
+      error: false,
+      result: { ogTitle: "Channel" },
+    } as never);
+    await scrapeLinkMetadata(url);
+    expect(safeFetchSpy).toHaveBeenCalledTimes(1);
+    const { html } = vi.mocked(ogs).mock.calls[0]![0] as { html: string };
+    expect(html.includes("og:title")).toBe(readsPast);
+  });
+
   it("returns oEmbed title, author as description, and thumbnail for YouTube URLs", async () => {
     safeFetchSpy.mockResolvedValue(
       new Response(

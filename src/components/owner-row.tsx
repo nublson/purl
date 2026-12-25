@@ -9,8 +9,7 @@ import { Checkbox } from "./ui/checkbox";
 import { ItemMedia } from "./ui/item";
 
 /**
- * The pieces every row in the owner's list shares (a link's `LinkItem`, an
- * idea's `IdeaItem`): the row's frame, its opener's box, the icon slot that
+ * The pieces of a row in the owner's list (`LinkItem`): the row's frame, its opener's box, the icon slot that
  * gives way to the selection checkbox, and the floating actions.
  */
 
@@ -24,9 +23,8 @@ export const ROW_OPENER_CLASS =
   "absolute inset-0 z-0 w-full rounded-md outline-none [-webkit-touch-callout:none] focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset";
 
 /**
- * A row's second line beside its title (a link's domain or `uploadMeta`, an
- * idea's "Idea · edited 2h ago"): one line, never wrapping, and at most 256px
- * wide (more than any domain or "edited" line needs), so the title is what
+ * A row's second line beside its title (a link's domain or `uploadMeta`): one line, never wrapping, and at most 256px
+ * wide (more than any domain needs), so the title is what
  * truncates. Hidden on phones, where rows show the title alone.
  */
 export const ROW_SECOND_LINE_CLASS =
@@ -82,7 +80,7 @@ export function rowActionsClass({ hidden }: { hidden: boolean }) {
 }
 
 /**
- * The row's icon slot: the icon (favicon, lightbulb…) and its folder badge,
+ * The row's icon slot: the icon (favicon, media icon…) and its folder badge,
  * giving way to the selection checkbox on hover (pointer devices) or
  * keyboard focus, and on every row while selecting. The demo has no
  * checkbox.
@@ -167,6 +165,7 @@ export function RowSelectSlot({
                 after: extension included); the checkbox's own onClick stays
                 for the mouse and keyboard. */}
             <HapticTarget
+              inList
               className="-inset-x-2.5 -inset-y-1.5 z-[11]"
               onTap={onTap}
             />

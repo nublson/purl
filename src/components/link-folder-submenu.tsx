@@ -19,23 +19,13 @@ import {
   DropdownMenuSubTrigger,
 } from "./ui/dropdown-menu";
 
-type FolderItemsProps = {
-  /** The item to move: a link, or an idea (`IdeaMenu`). */
-  link: Pick<LinkType, "id" | "folderId">;
-  /**
-   * Moves it, in place of `useFolderActions().moveLink` (which only knows
-   * links): an idea moves through the bulk move, with its toast and Undo.
-   */
-  onMove?: (folderId: string | null) => void;
-};
-
 /**
  * "Move to folder" submenu for a link's menu: files the link into any of the
  * user's folders, or (when it's in one) takes it back out. The link's current
  * folder is checked and disabled. Toasts and list refreshes come from
  * `useFolderActions().moveLink`.
  */
-export function LinkFolderSubmenu({ link, onMove }: FolderItemsProps) {
+export function LinkFolderSubmenu({ link }: { link: LinkType }) {
   const isPhone = useIsPhone();
   const [expanded, setExpanded] = React.useState(false);
 
@@ -70,7 +60,7 @@ export function LinkFolderSubmenu({ link, onMove }: FolderItemsProps) {
                 Arrives from just above (opacity and a 4px drop, no JS); it
                 collapses at once. Reduced motion: the fade only. */}
             <DropdownMenuGroup className="transition-[opacity,translate] duration-150 ease-out-strong starting:-translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0">
-              <LinkFolderItems link={link} onMove={onMove} />
+              <LinkFolderItems link={link} />
             </DropdownMenuGroup>
             {/* The folders end here; the menu's own items (Edit, Delete)
                 follow. */}
@@ -90,7 +80,7 @@ export function LinkFolderSubmenu({ link, onMove }: FolderItemsProps) {
       {/* Only this list scrolls when there are many folders; 7.5 rows tall so
           the half-visible last row shows that it scrolls. */}
       <DropdownMenuSubContent className={LINK_FOLDER_LIST}>
-        <LinkFolderItems link={link} onMove={onMove} />
+        <LinkFolderItems link={link} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
@@ -105,13 +95,9 @@ export const LINK_FOLDER_LIST =
  * then "Remove from …" when it's in one. Menu items, for the row menu's
  * submenu (or in place under it on phones).
  */
-export function LinkFolderItems({ link, onMove }: FolderItemsProps) {
+export function LinkFolderItems({ link }: { link: LinkType }) {
   const { folders } = useFolders();
   const { moveLink } = useFolderActions();
-  const move = (folderId: string | null) => {
-    if (onMove) onMove(folderId);
-    else void moveLink(link.id, folderId, { from: link.folderId });
-  };
   const currentFolder = folders.find((folder) => folder.id === link.folderId);
 
   return (
@@ -127,7 +113,7 @@ export function LinkFolderItems({ link, onMove }: FolderItemsProps) {
               disabled={active}
               onSelect={() => {
                 haptic("success");
-                move(folder.id);
+                void moveLink(link.id, folder.id, { from: link.folderId });
               }}
             >
               <FolderEmoji emoji={folder.emoji} />
@@ -150,7 +136,7 @@ export function LinkFolderItems({ link, onMove }: FolderItemsProps) {
           <DropdownMenuItem
             onSelect={() => {
               haptic("success");
-              move(null);
+              void moveLink(link.id, null, { from: link.folderId });
             }}
           >
             <FolderMinus />

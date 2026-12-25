@@ -376,7 +376,7 @@ test.describe("Folder menu reorder polish", () => {
     const menu = await openMenu(page);
     await draggableRowsReady(menu);
 
-    // Arrow down to Alpha: past Home, and the Ideas row when Ideas is on.
+    // Arrow down to Alpha: past Home.
     const alpha = folderRow(menu, "Alpha");
     for (let i = 0; i < 4 && !(await alpha.evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press("ArrowDown");

@@ -5,6 +5,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { usePlayVideos } from "@/contexts/link-view-context";
 import { cardAspectRatio } from "@/lib/link-kind";
 import { useIsMediaOpen } from "@/lib/media-viewer";
+import { rememberedMediaRatio, rememberMediaRatio } from "@/lib/media-ratios";
 import { safeRemoteImgSrc } from "@/lib/safe-remote-img-url";
 import { cn } from "@/lib/utils";
 import { formatDuration } from "@/utils/format-duration";
@@ -113,12 +114,16 @@ function ImageFaceImg({
   const [state, setState] = useState<"unknown" | "loading" | "loaded" | "failed">(
     "unknown",
   );
-  const [natural, setNatural] = useState<string | null>(null);
+  const [natural, setNatural] = useState(() => (known ? null : rememberedMediaRatio(src)));
 
   const settle = (img: HTMLImageElement) => {
     if (img.naturalWidth > 0) {
       setState("loaded");
-      if (!known) setNatural(naturalRatio(img.naturalWidth, img.naturalHeight));
+      if (!known) {
+        const ratio = naturalRatio(img.naturalWidth, img.naturalHeight);
+        rememberMediaRatio(src, ratio);
+        setNatural(ratio);
+      }
     } else {
       setState("failed");
     }
@@ -204,9 +209,9 @@ export function VideoFace({
   const playVideos = usePlayVideos();
   const [hovering, setHovering] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [natural, setNatural] = useState<string | null>(null);
   const known = Boolean(link.width && link.height);
   const src = safeRemoteImgSrc(link.url);
+  const [natural, setNatural] = useState(() => (known ? null : rememberedMediaRatio(src)));
   const poster = link.thumbnail ? safeRemoteImgSrc(link.thumbnail) : null;
 
   const wanted = Boolean(src) && !failed && ((playVideos && !reducedMotion) || hovering);
@@ -254,7 +259,9 @@ export function VideoFace({
   function onLoadedMetadata(event: SyntheticEvent<HTMLVideoElement>) {
     const video = event.currentTarget;
     if (!known && video.videoWidth > 0 && video.videoHeight > 0) {
-      setNatural(naturalRatio(video.videoWidth, video.videoHeight));
+      const ratio = naturalRatio(video.videoWidth, video.videoHeight);
+      if (src) rememberMediaRatio(src, ratio);
+      setNatural(ratio);
     }
   }
 
