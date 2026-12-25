@@ -1252,8 +1252,6 @@ describe("createLinkForUser – folders", () => {
   });
 });
 
-// ─── moveLinkToFolder ──────────────────────────────────────────────────────────
-
 describe("createLinkForUser – a re-save that finds less", () => {
   const POST = "https://x.com/thedankoe/status/2132159151375876178";
   const stored = makeRow({
@@ -1338,6 +1336,8 @@ describe("createLinkForUser – a re-save that finds less", () => {
     });
   });
 });
+
+// ─── moveLinkToFolder ──────────────────────────────────────────────────────────
 
 describe("moveLinkToFolder", () => {
   beforeEach(() => {
