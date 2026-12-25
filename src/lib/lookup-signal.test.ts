@@ -59,6 +59,7 @@ describe("a lookup's cancellation signal", () => {
     ["a web page (sniff, page fetch and cover probe)", "https://example.com/post", 3],
     ["a PDF", "https://example.com/files/doc.pdf", 1],
     ["a YouTube video", "https://www.youtube.com/watch?v=abc123", 1],
+    ["an X post", "https://x.com/jh3yy/status/2133321581694980197", 2],
   ])("reaches every outbound request for %s", async (_label, url, minCalls) => {
     const outer = new AbortController();
 

@@ -23,6 +23,7 @@ import type { Link } from "@/utils/links";
 import { mediaTitleFromUrl } from "@/utils/media-title";
 import { isPdfUrl } from "@/utils/pdf";
 import { derivePdfTitleFromUrl } from "@/utils/pdf-title";
+import { getXPostId, xPostText } from "@/utils/x-post";
 import { isYouTubeHost, isYouTubeUrl } from "@/utils/youtube";
 import { cache } from "react";
 
@@ -91,7 +92,7 @@ function resolveWebOgThumbnail(
 }
 
 /** oEmbed JSON is small; cap avoids unbounded reads. */
-const YOUTUBE_OEMBED_MAX_BYTES = 256 * 1024;
+const OEMBED_MAX_BYTES = 256 * 1024;
 
 /** Thrown when link helpers are called without an authenticated user. */
 export class UnauthorizedError extends Error {
@@ -192,7 +193,7 @@ async function scrapeYouTubeMetadata(
       },
       signal: timeoutSignal(8000, signal),
       maxRedirects: 4,
-      maxResponseBytes: YOUTUBE_OEMBED_MAX_BYTES,
+      maxResponseBytes: OEMBED_MAX_BYTES,
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -206,6 +207,60 @@ async function scrapeYouTubeMetadata(
     const thumbnail = data.thumbnail_url?.trim() || null;
     return { title, description, favicon: defaultFavicon, thumbnail };
   } catch {
+    return null;
+  }
+}
+
+/**
+ * An X post's author and text, from X's own oEmbed endpoint: its pages are an
+ * empty shell titled "X" without JavaScript. oEmbed names no image and cuts
+ * long posts. Null when it has no such post (deleted, private) or fails.
+ */
+async function scrapeXPostMetadata(
+  postId: string,
+  defaultFavicon: string,
+  signal?: AbortSignal,
+): Promise<ScrapedLinkMetadata | null> {
+  try {
+    // `/i/status/<id>` works for every post and leaves out the saved URL's
+    // tracking parameters.
+    const postUrl = `https://x.com/i/status/${postId}`;
+    const res = await safeFetch(
+      `https://publish.x.com/oembed?omit_script=1&dnt=1&url=${encodeURIComponent(postUrl)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent":
+            "Mozilla/5.0 (compatible; Purl/1.0; +https://github.com/nublson/purl)",
+        },
+        signal: timeoutSignal(8000, signal),
+        maxRedirects: 4,
+        maxResponseBytes: OEMBED_MAX_BYTES,
+      },
+    );
+    if (!res.ok) {
+      await res.body?.cancel();
+      console.warn(`[scrapeXPostMetadata] oEmbed answered ${res.status}`);
+      return null;
+    }
+    const data = (await res.json()) as {
+      author_name?: string;
+      author_url?: string;
+      html?: string;
+    };
+    const name = data.author_name?.replace(/\s+/g, " ").trim();
+    if (!name) return null;
+    const handle = data.author_url?.split("/").filter(Boolean).pop();
+    return {
+      title: `${name}${handle ? ` (@${handle})` : ""} on X`.slice(0, 500),
+      description: xPostText(data.html ?? ""),
+      favicon: defaultFavicon,
+      thumbnail: null,
+    };
+  } catch (error) {
+    console.warn(
+      `[scrapeXPostMetadata] oEmbed failed (${describeFetchError(error)})`,
+    );
     return null;
   }
 }
@@ -323,6 +378,19 @@ export async function scrapeLinkMetadata(
   if (isYouTubeUrl(url)) {
     const yt = await scrapeYouTubeMetadata(url, defaultFavicon, signal);
     if (yt) return yt;
+  }
+
+  const xPostId = getXPostId(url);
+  if (xPostId) {
+    // Never the page: it always reads as a post titled "X".
+    return (
+      (await scrapeXPostMetadata(xPostId, defaultFavicon, signal)) ?? {
+        title: domain,
+        description: null,
+        favicon: defaultFavicon,
+        thumbnail: null,
+      }
+    );
   }
 
   try {
@@ -553,20 +621,31 @@ function isRecordNotFoundError(error: unknown): boolean {
  * this, so it works for session-less callers too (e.g. MCP). The metadata
  * bump and any folder change land in one statement, so a failure can't leave
  * the row refreshed in its old folder.
+ *
+ * A lookup that found less than the row already has never erases it: the
+ * description and thumbnail stay when it found none, and the title stays when
+ * the lookup failed (its title is only the domain) or found an X post without
+ * the text the row has (an Article: oEmbed names only its author, where the
+ * stored title may be its headline).
  */
 async function refreshExistingLink(
-  existing: { id: string },
+  existing: Pick<LinkRow, "id" | "title" | "description" | "thumbnail">,
   resolved: ResolvedLinkFields,
   folderId?: string,
   db: Pick<Prisma.TransactionClient, "link"> = prisma,
 ): Promise<RefreshLinkResult> {
+  const keepTitle =
+    resolved.title === resolved.domain ||
+    (getXPostId(resolved.url) !== null &&
+      !resolved.description &&
+      Boolean(existing.description));
   return db.link.update({
     where: { id: existing.id },
     data: {
-      title: resolved.title,
-      description: resolved.description,
+      title: keepTitle ? existing.title : resolved.title,
+      description: resolved.description || existing.description,
       favicon: resolved.favicon,
-      thumbnail: resolved.thumbnail,
+      thumbnail: resolved.thumbnail ?? existing.thumbnail,
       domain: resolved.domain,
       contentType: resolved.contentType,
       mimeType: resolved.mimeType,
