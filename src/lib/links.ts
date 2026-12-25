@@ -623,9 +623,10 @@ function isRecordNotFoundError(error: unknown): boolean {
  * the row refreshed in its old folder.
  *
  * A lookup that found less than the row already has never erases it: the
- * title and description stay when the lookup failed (its title is only the
- * domain) or came back without the description the row has, and the
- * thumbnail stays when it found none.
+ * description and thumbnail stay when it found none, and the title stays when
+ * the lookup failed (its title is only the domain) or found an X post without
+ * the text the row has (an Article: oEmbed names only its author, where the
+ * stored title may be its headline).
  */
 async function refreshExistingLink(
   existing: Pick<LinkRow, "id" | "title" | "description" | "thumbnail">,
@@ -633,15 +634,16 @@ async function refreshExistingLink(
   folderId?: string,
   db: Pick<Prisma.TransactionClient, "link"> = prisma,
 ): Promise<RefreshLinkResult> {
-  const foundLess =
+  const keepTitle =
     resolved.title === resolved.domain ||
-    (!resolved.description && Boolean(existing.description));
-  const { title, description } = foundLess ? existing : resolved;
+    (getXPostId(resolved.url) !== null &&
+      !resolved.description &&
+      Boolean(existing.description));
   return db.link.update({
     where: { id: existing.id },
     data: {
-      title,
-      description,
+      title: keepTitle ? existing.title : resolved.title,
+      description: resolved.description || existing.description,
       favicon: resolved.favicon,
       thumbnail: resolved.thumbnail ?? existing.thumbnail,
       domain: resolved.domain,

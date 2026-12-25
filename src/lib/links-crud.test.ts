@@ -1322,6 +1322,18 @@ describe("createLinkForUser – a re-save that finds less", () => {
     });
   });
 
+  it("takes a page's new title even when it no longer has a description", async () => {
+    const page = makeRow({ title: "Old title", description: "Old text" });
+    vi.mocked(prisma.link.findFirst).mockResolvedValue(page as never);
+    safeFetchSpy.mockImplementation(async () => new Response("<html></html>"));
+    mockOgsSuccess({ ogTitle: "New title" });
+    await createLinkForUser("user-123", page.url);
+    expect(vi.mocked(prisma.link.update).mock.calls[0][0].data).toMatchObject({
+      title: "New title",
+      description: "Old text",
+    });
+  });
+
   it("repairs a post saved as a bare X", async () => {
     vi.mocked(prisma.link.findFirst).mockResolvedValue({
       ...stored,
