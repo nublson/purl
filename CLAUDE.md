@@ -70,6 +70,10 @@ Saving is fully **synchronous**; there is no background processing:
 2. Insert (or refresh, for a duplicate URL) the `Link` row. A duplicate deleted while its metadata was resolving (the app sends a delete 5 s after the row leaves the list, so delete-then-resave gets here; Prisma `P2025` on the update) is inserted fresh with the metadata already resolved, never a 500.
 3. `broadcastLinksChanged` → Supabase Realtime → client refresh
 
+**X posts** (`getXPostId` in `src/utils/x-post.ts`: x.com and twitter.com `/status/<id>`) are read from X's public oEmbed endpoint (`scrapeXPostMetadata` in `links.ts`), never the page, which is an empty shell titled "X" without JavaScript (since December 2026). It gives the author ("Name (@handle) on X") and the text; no image, long posts cut, and an Article has no text. No answer (deleted, private) falls back to the domain like any failed scrape.
+
+**A re-save never erases details** (`refreshExistingLink`): the stored title and description stay when the lookup failed (its title is only the domain) or found no description where the row has one, and the stored thumbnail stays when it found none.
+
 Uploaded files take their own path, `POST /api/uploads { upload }` after the browser has put the file in Blob, also synchronous and ending in `broadcastLinksChanged` (see Media and uploads under Folders).
 
 ### Folders

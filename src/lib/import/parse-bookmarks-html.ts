@@ -1,3 +1,4 @@
+import { decodeEntities } from "@/utils/html-entities";
 import { flattenFolderPath } from "./normalize";
 import type { ImportItem } from "./types";
 
@@ -11,14 +12,6 @@ const ROOT_FOLDER_NAMES = new Set([
   "favourites",
   "favorites bar",
 ]);
-
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-};
 
 const TAG_NAME = /(dl|h3|a)(?![\w-])/iy;
 const CLOSERS = { h3: /<\/h3\s*>/gi, a: /<\/a\s*>/gi };
@@ -45,22 +38,6 @@ function findTagEnd(text: string, from: number): number {
 const ATTRIBUTE = /(?<![\w-])([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 
 type Frame = { name: string; root: boolean };
-
-function decodeEntities(text: string): string {
-  return text.replace(
-    /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,
-    (match, body: string) => {
-      if (body[0] !== "#") return NAMED_ENTITIES[body.toLowerCase()] ?? match;
-      const code =
-        body[1] === "x" || body[1] === "X"
-          ? parseInt(body.slice(2), 16)
-          : parseInt(body.slice(1), 10);
-      if (!Number.isInteger(code) || code < 1 || code > 0x10ffff) return match;
-      if (code >= 0xd800 && code <= 0xdfff) return match;
-      return String.fromCodePoint(code);
-    },
-  );
-}
 
 function readAttributes(raw: string): Map<string, string> {
   const attributes = new Map<string, string>();
