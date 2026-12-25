@@ -380,6 +380,60 @@ describe("scrapeLinkMetadata – YouTube branch", () => {
   });
 });
 
+describe("scrapeLinkMetadata – X posts", () => {
+  const POST = "https://x.com/jh3yy/status/2133321581694980197?s=46";
+  let safeFetchSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    safeFetchSpy = vi.spyOn(safeOutbound, "safeFetch");
+  });
+
+  afterEach(() => {
+    safeFetchSpy.mockRestore();
+    vi.mocked(ogs).mockReset();
+  });
+
+  it("reads the author and text from X's oEmbed, never the page", async () => {
+    safeFetchSpy.mockResolvedValue(
+      Response.json({
+        author_name: "jhey",
+        author_url: "https://x.com/jh3yy",
+        html: '<blockquote><p lang="en">layout adapts<br>for you</p>&mdash; jhey</blockquote>',
+      }),
+    );
+
+    expect(await scrapeLinkMetadata(POST)).toEqual({
+      title: "jhey (@jh3yy) on X",
+      description: "layout adapts\nfor you",
+      favicon: "https://www.google.com/s2/favicons?domain=x.com&sz=64",
+      thumbnail: null,
+    });
+    expect(safeFetchSpy).toHaveBeenCalledTimes(1);
+    const asked = new URL(hrefFromSafeFetchInput(safeFetchSpy.mock.calls[0][0]));
+    expect(asked.origin + asked.pathname).toBe("https://publish.x.com/oembed");
+    // The post's address alone: no tracking parameters.
+    expect(asked.searchParams.get("url")).toBe(
+      "https://x.com/i/status/2133321581694980197",
+    );
+    expect(ogs).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is refused", () => new Response("<html></html>", { status: 404 })],
+    ["names no author", () => Response.json({ html: "<p>hi</p>" })],
+    ["isn't JSON", () => new Response("<html></html>", { status: 200 })],
+  ])(
+    "falls back to the domain, not the page's empty \"X\", when oEmbed %s",
+    async (_label, answer) => {
+      safeFetchSpy.mockImplementation(async () => answer());
+      const result = await scrapeLinkMetadata(POST);
+      expect(result.title).toBe("x.com");
+      expect(result.description).toBeNull();
+      expect(ogs).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("scrapeLinkMetadata – web/OGS branch", () => {
   let safeFetchSpy: ReturnType<typeof vi.spyOn>;
 
@@ -1195,6 +1249,103 @@ describe("createLinkForUser – folders", () => {
     });
     expect(result).toEqual({ ...upload, folderId: "folder-2", moved: true });
     expect(vi.mocked(prisma.link.create)).not.toHaveBeenCalled();
+  });
+});
+
+describe("createLinkForUser – a re-save that finds less", () => {
+  const POST = "https://x.com/thedankoe/status/2132159151375876178";
+  const stored = makeRow({
+    url: POST,
+    domain: "x.com",
+    title: "DAN KOE on X: \"I'm 30\" / X",
+    description: "I'm 30",
+    thumbnail: "https://pbs.twimg.com/media/HZb.jpg",
+  });
+  let safeFetchSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.mocked(prisma.link.findFirst).mockReset();
+    vi.mocked(prisma.link.update).mockReset();
+    vi.mocked(prisma.link.update).mockResolvedValue(stored as never);
+    safeFetchSpy = vi.spyOn(safeOutbound, "safeFetch");
+  });
+
+  afterEach(() => {
+    safeFetchSpy.mockRestore();
+  });
+
+  function answerOembed(text: string | null) {
+    safeFetchSpy.mockImplementation(async () =>
+      text === null
+        ? new Response(null, { status: 404 })
+        : Response.json({
+            author_name: "DAN KOE",
+            author_url: "https://x.com/thedankoe",
+            html: `<blockquote><p>${text}</p></blockquote>`,
+          }),
+    );
+  }
+
+  async function written() {
+    await createLinkForUser("user-123", POST);
+    return vi.mocked(prisma.link.update).mock.calls[0][0].data;
+  }
+
+  it("keeps the stored details when the lookup fails, still bumping the date", async () => {
+    vi.mocked(prisma.link.findFirst).mockResolvedValue(stored as never);
+    answerOembed(null);
+    expect(await written()).toMatchObject({
+      title: stored.title,
+      description: stored.description,
+      thumbnail: stored.thumbnail,
+      createdAt: expect.any(Date),
+    });
+  });
+
+  it("keeps the stored title and text when the lookup finds no text", async () => {
+    vi.mocked(prisma.link.findFirst).mockResolvedValue(stored as never);
+    answerOembed('<a href="https://t.co/a1">https://t.co/a1</a>');
+    expect(await written()).toMatchObject({
+      title: stored.title,
+      description: stored.description,
+      thumbnail: stored.thumbnail,
+    });
+  });
+
+  it("takes new details but keeps the image when the lookup has none", async () => {
+    vi.mocked(prisma.link.findFirst).mockResolvedValue(stored as never);
+    answerOembed("new text");
+    expect(await written()).toMatchObject({
+      title: "DAN KOE (@thedankoe) on X",
+      description: "new text",
+      thumbnail: stored.thumbnail,
+    });
+  });
+
+  it("takes a page's new title even when it no longer has a description", async () => {
+    const page = makeRow({ title: "Old title", description: "Old text" });
+    vi.mocked(prisma.link.findFirst).mockResolvedValue(page as never);
+    safeFetchSpy.mockImplementation(async () => new Response("<html></html>"));
+    mockOgsSuccess({ ogTitle: "New title" });
+    await createLinkForUser("user-123", page.url);
+    expect(vi.mocked(prisma.link.update).mock.calls[0][0].data).toMatchObject({
+      title: "New title",
+      description: "Old text",
+    });
+  });
+
+  it("repairs a post saved as a bare X", async () => {
+    vi.mocked(prisma.link.findFirst).mockResolvedValue({
+      ...stored,
+      title: "X",
+      description: null,
+      thumbnail: null,
+    } as never);
+    answerOembed("real text");
+    expect(await written()).toMatchObject({
+      title: "DAN KOE (@thedankoe) on X",
+      description: "real text",
+    });
   });
 });
 
