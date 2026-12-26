@@ -1,4 +1,4 @@
-import { expect, headerViewButton, test, waitForHydration } from "./fixtures";
+import { expect, expectSolidHeader, headerViewButton, test, waitForHydration } from "./fixtures";
 import { pool, setAccountView, setFolderPublic } from "./support/db";
 import { silentWav } from "./support/media";
 
@@ -49,6 +49,12 @@ test.describe("Shared folders, visited signed out", () => {
       "href",
       "/",
     );
+  });
+
+  test("the header stays solid over the cards", async ({ page, seed, testUser }) => {
+    await seed.folder({ name: "Design", slug: "design", isPublic: true });
+    await page.goto(`/@${testUser.username}/design`);
+    await expectSolidHeader(page);
   });
 
   test("visitors start in the folder's grid; the view toggle switches to the list, remembered", async ({

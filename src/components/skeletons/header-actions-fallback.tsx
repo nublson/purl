@@ -19,9 +19,9 @@ export function HeaderActionsFallback() {
       {folder ? (
         <div className="size-8 shrink-0 rounded-md bg-muted animate-pulse" />
       ) : null}
-      {/* The List / Grid switch: one 32px button on phones. */}
-      <div className="h-8 w-[60px] shrink-0 rounded-[10px] bg-muted animate-pulse phone:w-8" />
-      <div className="hidden size-8 shrink-0 rounded-md bg-muted animate-pulse [@media(hover:hover)]:block" />
+      {/* The List / Grid switch: one 32px button on phones and in narrow windows. */}
+      <div className="h-8 w-15 shrink-0 rounded-[10px] bg-muted animate-pulse phone:w-8 max-[25rem]:w-8" />
+      <div className="hidden size-8 shrink-0 rounded-md bg-muted animate-pulse [@media(hover:hover)_and_(min-width:25rem)]:block" />
       <div className="size-8 shrink-0 rounded-full bg-muted animate-pulse" />
     </div>
   );

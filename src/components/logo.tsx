@@ -16,5 +16,10 @@ export function Logo({
     return image;
   }
 
-  return <Link href={pathname}>{image}</Link>;
+  return (
+    // A control, not content: a long press opens no link preview.
+    <Link href={pathname} className="block rounded-full outline-none select-none focus-visible:ring-3 focus-visible:ring-ring transition-[scale] duration-150 ease-out-strong [-webkit-touch-callout:none] motion-safe:active:scale-[0.96]">
+      {image}
+    </Link>
+  );
 }

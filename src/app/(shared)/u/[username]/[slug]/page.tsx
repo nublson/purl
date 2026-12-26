@@ -1,4 +1,5 @@
 import { FolderEmoji } from "@/components/folder-emoji";
+import { HeaderFrame } from "@/components/header-frame";
 import { Logo } from "@/components/logo";
 import { SharedFolderList } from "@/components/shared-folder-list";
 import {
@@ -113,35 +114,34 @@ export default async function SharedFolderPage({
       ownerView={ownerView}
       initialView={initialView}
     >
-      {/* The app header's frame (header.tsx), with the folder as a label
+      {/* The app's header frame, with the folder as a label
           where the switcher would be. */}
-      <header className="fixed inset-x-0 top-0 z-50 transform-none">
-        {/* Beside a landscape iPhone's notch (viewport-fit=cover), like the app's header. */}
-        <div className="flex w-full items-center justify-between gap-2 bg-linear-to-b from-background to-transparent p-4 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))]">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="shrink-0">
-              <Logo size={32} pathname="/" />
-            </div>
-            <Separator
-              orientation="vertical"
-              className="data-vertical:h-5 data-vertical:self-center"
-            />
-            {/* The switcher button's box (ghost, sm, ps-2), so the emoji and
-                name sit where they do in the app. */}
-            <div className="flex h-8 min-w-0 items-center gap-2 ps-2">
-              <FolderEmoji emoji={folder.emoji} />
-              <Typography
-                component="h1"
-                size="small"
-                className="min-w-0 truncate text-foreground"
-              >
-                {folder.name}
-              </Typography>
-            </div>
+      <HeaderFrame>
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="shrink-0">
+            <Logo size={32} pathname="/" />
           </div>
-          <SharedFolderViewToggle />
+          <Separator
+            orientation="vertical"
+            className="data-vertical:h-5 data-vertical:self-center"
+          />
+          {/* The switcher button's box (ghost, sm, ps-2, 1px border) and
+              weight, so the emoji and name look as they do in the app. */}
+          <div className="flex h-8 min-w-0 items-center gap-2 border border-transparent ps-2">
+            <FolderEmoji emoji={folder.emoji} />
+            <Typography
+              component="h1"
+              size="small"
+              className="min-w-0 truncate font-medium text-foreground"
+              dir="auto"
+              title={folder.name}
+            >
+              {folder.name}
+            </Typography>
+          </div>
         </div>
-      </header>
+        <SharedFolderViewToggle />
+      </HeaderFrame>
       <Suspense fallback={<SharedFolderSkeleton
             view={initialView}
             description={folder.description}

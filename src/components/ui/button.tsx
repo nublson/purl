@@ -66,7 +66,7 @@ function Button({
         // Tactile press feedback; inline link buttons and menu triggers stay put.
         !isStatic &&
           variant !== "link" &&
-          "active:not-aria-[haspopup]:scale-[0.96]",
+          "motion-safe:active:not-aria-[haspopup]:scale-[0.96]",
         className
       )}
       {...props}
