@@ -8,6 +8,7 @@ import {
 } from "@/lib/add-links-popover";
 import { formatFolderLabel } from "@/lib/folder-display";
 import dynamic from "next/dynamic";
+import { cn } from "@/lib/utils";
 import * as React from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
@@ -68,7 +69,11 @@ export function AddLinksPopover({
       <PopoverContent
         align={align}
         sideOffset={6}
-        className="w-80 gap-0 p-0"
+        className={cn(
+          "w-80 gap-0 p-0",
+          // In the header only the `A` key opens it: a shortcut answers at once.
+          placement === "header" && "duration-0",
+        )}
         aria-label={`Add links to ${formatFolderLabel(folder)}`}
         // It's anchored, not triggered: hand focus back to the anchor.
         onCloseAutoFocus={(event) => {
