@@ -110,7 +110,7 @@ export function User() {
             user={{
               image: user?.image ?? "",
               name: user?.name ?? "",
-              handle: user?.username ? `@${user.username}` : "",
+              username: user?.username ?? "",
             }}
           />
           <DropdownMenuSeparator />
