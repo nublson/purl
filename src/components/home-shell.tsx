@@ -106,6 +106,15 @@ const SEARCH_SKELETON_DELAY_MS = 300;
 /** …for at least this long, so it doesn't blink. */
 const SEARCH_SKELETON_MIN_MS = 300;
 
+/**
+ * For what sits below a grid of cards. The grid itself can't be the
+ * browser's scroll anchor (see `useMasonry`), so it would pick whatever
+ * comes after it instead: a page of links landing above that would scroll
+ * the list down with it, keeping the load-more sentinel in view and loading
+ * every page in a row.
+ */
+const GRID_NO_ANCHOR = "[overflow-anchor:none]";
+
 type LinksPageResponse = {
   groups: Parameters<typeof parseJsonLinkGroups>[0];
   nextCursor: string | null;
@@ -615,9 +624,11 @@ export function HomeShell({
   // carry the "preview already open" state back to the next visit.
   useEffect(() => coolPreviews, []);
 
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  // State, not a ref: a search's skeleton takes the list away and brings it
+  // back with a new sentinel, often on the same cursor, and that one has to
+  // be observed too.
+  const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const sentinel = sentinelRef.current;
     if (!sentinel || !nextCursor) return;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -627,7 +638,7 @@ export function HomeShell({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [nextCursor, loadMore]);
+  }, [sentinel, nextCursor, loadMore]);
 
   const onPasteStart = useCallback(
     (url: string, progress?: PendingSave["progress"]) => {
@@ -1067,7 +1078,11 @@ export function HomeShell({
         // link-preview-warmth); gaps between date groups don't.
         <div
           aria-busy={pending || undefined}
-          className={cn("flex flex-col gap-8", dimClass)}
+          className={cn(
+            "flex flex-col gap-8",
+            view === "grid" && GRID_NO_ANCHOR,
+            dimClass,
+          )}
           onMouseLeave={coolPreviews}
         >
           {view === "grid" ? (
@@ -1128,7 +1143,7 @@ export function HomeShell({
           >
             {nextCursor && (
               <div
-                ref={sentinelRef}
+                ref={setSentinel}
                 aria-hidden
                 className="absolute inset-x-0 top-0 h-px"
               />
@@ -1156,7 +1171,11 @@ export function HomeShell({
       {folderId && (skeletonShown ? typedQuery : shownQuery) ? (
         <div
           data-flip="search-all"
-          className={cn("wrapper-private", !skeletonShown && dimClass)}
+          className={cn(
+            "wrapper-private",
+            view === "grid" && GRID_NO_ANCHOR,
+            !skeletonShown && dimClass,
+          )}
         >
           <OmniboxSearchAllRow
             query={skeletonShown ? typedQuery : shownQuery}

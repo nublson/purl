@@ -243,6 +243,27 @@ test.describe("Shared folders, visited signed out", () => {
     await expect(page.locator('ul[aria-label="Links"] .animate-pulse')).toHaveCount(0);
   });
 
+  test("reaching the grid's end loads one page, then waits for the next scroll", async ({
+    page,
+    seed,
+    testUser,
+  }) => {
+    const design = await seed.folder({ name: "Design", slug: "design", isPublic: true, view: "GRID" });
+    for (let i = 0; i < 160; i++) {
+      await seed.link({ url: `https://pearl-${i}.example`, title: `Pearl ${i}`, folderId: design });
+    }
+    await page.goto(`/@${testUser.username}/design`);
+    await waitForHydration(page, 'button[aria-label="Grid view"]');
+    const cards = page.locator('[data-cy="link-card"]');
+    await expect(cards).toHaveCount(50);
+
+    await page.locator("main").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(cards).toHaveCount(100);
+    // Long enough for a runaway load to bring the next page.
+    await page.waitForTimeout(1000);
+    await expect(cards).toHaveCount(100);
+  });
+
   test("a card resizing in the grid keeps the page where it was scrolled", async ({
     page,
     seed,
