@@ -17,6 +17,60 @@ async function openHome(page: Page) {
 
 /** The header's List / Grid switch, waiting for the choice to be saved. */
 test.describe("Owner grid view", () => {
+  for (const view of ["LIST", "GRID"] as const) {
+    test(`reaching the end loads one page, then waits for the next scroll (${view})`, async ({ page, seed, testUser }) => {
+      const now = Date.now();
+      for (let i = 0; i < 130; i++) {
+        await seed.link({
+          url: `https://pearl-${i}.example`,
+          title: `Pearl ${i}`,
+          createdAt: new Date(now - i * 60_000),
+        });
+      }
+      await setAccountView(testUser.id, view);
+      await openHome(page);
+      const pearls = page.locator('[data-cy="link-item"], [data-cy="link-card"]');
+      await expect(pearls).toHaveCount(30);
+      const main = page.locator("main");
+      const toEnd = () => main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+
+      for (const count of [60, 90]) {
+        await toEnd();
+        await expect(pearls).toHaveCount(count);
+        // Long enough for a runaway load to bring the next page.
+        await page.waitForTimeout(1000);
+        await expect(pearls).toHaveCount(count);
+      }
+      await setAccountView(testUser.id, "LIST");
+    });
+  }
+
+  test("a folder search's grid loads one page at its end too", async ({ page, seed, testUser }) => {
+    const folder = await seed.folder({ name: "Alpha", slug: "alpha" });
+    const now = Date.now();
+    for (let i = 0; i < 130; i++) {
+      await seed.link({
+        url: `https://pearl-${i}.example`,
+        title: `Pearl ${i}`,
+        folderId: folder,
+        createdAt: new Date(now - i * 60_000),
+      });
+    }
+    await setAccountView(testUser.id, "GRID");
+    await page.goto("/folders/alpha");
+    await waitForHydration(page, '[data-cy="link-card"]');
+    await page.getByRole("searchbox").fill("Pearl");
+    // The search's answer is in: "Search all" sits below the grid.
+    await expect(page.locator('[data-flip="search-all"]')).toBeAttached();
+    await expect(cards(page)).toHaveCount(30);
+
+    await page.locator("main").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(cards(page)).toHaveCount(60);
+    await page.waitForTimeout(1000);
+    await expect(cards(page)).toHaveCount(60);
+    await setAccountView(testUser.id, "LIST");
+  });
+
   test("the user menu switches Home to a grid, remembered on the account", async ({ page, seed }, testInfo) => {
     for (const title of ["Alpha", "Bravo", "Charlie"]) {
       await seed.link({ url: `https://${title.toLowerCase()}.example`, title });
