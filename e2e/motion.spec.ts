@@ -179,8 +179,12 @@ test.describe("Motion", () => {
     await seed.folder({ name: "Reading", slug: "reading" });
     await page.goto("/folders/reading");
     await waitForHydration(page, 'button[aria-label="Share"]');
-    await page.keyboard.press("a");
     const picker = page.getByRole("dialog", { name: /^Add links to/ });
+    // Again until it opens: the key does nothing before the header listens.
+    await expect(async () => {
+      if (!(await picker.isVisible())) await page.keyboard.press("a");
+      await expect(picker).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await expect(picker).toHaveCSS("animation-duration", "0s");
     await page.keyboard.press("Escape");
     await expect(picker).toHaveCount(0);
