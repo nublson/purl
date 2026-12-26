@@ -2,6 +2,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { OAuthConsentActions } from "@/components/oauth-consent-actions";
 import { Typography } from "@/components/typography";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { nameInitial } from "@/lib/name-initial";
 import { describeAccess } from "@/lib/oauth-scopes";
 import { Check } from "reicon-react";
 
@@ -36,7 +37,7 @@ export function OAuthConsentCard({
         <Avatar className="size-6">
           <AvatarImage src={user.image ?? ""} alt="" />
           <AvatarFallback className="text-xs">
-            {user.name.charAt(0)}
+            {nameInitial(user.name, user.username)}
           </AvatarFallback>
         </Avatar>
         <Typography size="small">

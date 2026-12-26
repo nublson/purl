@@ -3,6 +3,7 @@
 import { useIsDemo } from "@/contexts/demo-mode-context";
 import { useAuth } from "@/hooks/use-auth";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { nameInitial } from "@/lib/name-initial";
 import { ChatRoundLike, Logout4, Setting2 } from "reicon-react";
 import * as React from "react";
 import {
@@ -99,7 +100,7 @@ export function User() {
                 src={user?.image ?? ""}
                 alt=""
               />
-              <AvatarFallback>{user?.name?.charAt(0)}</AvatarFallback>
+              <AvatarFallback>{nameInitial(user?.name, user?.username)}</AvatarFallback>
             </Avatar>
           </Button>
         }

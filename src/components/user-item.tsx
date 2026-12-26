@@ -1,3 +1,4 @@
+import { nameInitial } from "@/lib/name-initial";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import {
   Item,
@@ -23,7 +24,7 @@ export function UserItem({ user }: UserItemProps) {
       <ItemMedia className="group-has-data-[slot=item-description]/item:self-center">
         <Avatar className="size-7">
           <AvatarImage src={user.image ?? ""} alt="" />
-          <AvatarFallback>{user.name?.charAt(0)}</AvatarFallback>
+          <AvatarFallback>{nameInitial(user.name, user.handle.replace(/^@/, ""))}</AvatarFallback>
         </Avatar>
       </ItemMedia>
       <ItemContent className="gap-0">

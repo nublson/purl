@@ -1,3 +1,4 @@
+import { nameInitial } from "@/lib/name-initial";
 import type { PublicOwner } from "@/lib/public-folders";
 import Link from "next/link";
 import { Logo } from "./logo";
@@ -35,7 +36,7 @@ export function SharedFolderFooter({ owner }: { owner: PublicOwner }) {
             <Avatar className="size-4 shrink-0">
               {owner.image ? <AvatarImage src={owner.image} alt="" /> : null}
               <AvatarFallback className="text-[9px]">
-                {owner.name.slice(0, 1).toUpperCase()}
+                {nameInitial(owner.name, owner.username)}
               </AvatarFallback>
             </Avatar>
             <Typography
