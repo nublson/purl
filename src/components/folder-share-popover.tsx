@@ -34,7 +34,8 @@ const COPIED_MS = 1500;
 const ICON_SWAP =
   "transition-[opacity,scale,filter] duration-200 ease-[cubic-bezier(0.2,0,0,1)]";
 const ICON_IN = "scale-100 opacity-100 blur-0";
-const ICON_OUT = "scale-25 opacity-0 blur-[4px]";
+const ICON_OUT =
+  "scale-25 opacity-0 blur-[4px] motion-reduce:scale-100 motion-reduce:blur-none";
 
 /**
  * The header's Share button on a folder page (lock when private, globe when
@@ -106,7 +107,15 @@ export function FolderSharePopover() {
           size="icon-sm"
           aria-label={isPublic ? "Public, sharing settings" : "Share"}
           aria-haspopup="dialog"
-          className="cursor-pointer"
+          // A popover opens on release (menus open on press), so the press
+          // answers with a tint. No scale: the popover is placed against it.
+          className={cn(
+            "cursor-pointer",
+            isPublic
+              ? "active:bg-secondary/80"
+              : // Quiet like the + beside it; black is for the shared state.
+                "text-muted-foreground active:bg-muted dark:active:bg-muted/50",
+          )}
         >
           {/* Lock and globe cross-fade (same recipe as the copy button). */}
           <span className="relative flex size-4">

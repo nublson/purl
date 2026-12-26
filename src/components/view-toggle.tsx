@@ -12,10 +12,11 @@ const OPTIONS = [
 
 /**
  * The shared folder page's List / Grid switch: two toggle buttons in one outlined
- * segmented control, the current view filled (`aria-pressed`). On phones, where the header is short of room
- * (a folder's name would shrink to its emoji), one button instead, showing
+ * segmented control, the current view filled (`aria-pressed`). On phones and in
+ * windows under 400px, where the header is short of room (a folder's name
+ * would shrink to its emoji), one button instead, showing
  * and naming the other view ("Switch to grid view"). Both are rendered and
- * CSS picks one (the `phone:` variant), so the server's HTML is right on
+ * CSS picks one (`phone:` and `max-[25rem]:`), so the server's HTML is right on
  * first paint. (Owners switch in the header: `HeaderViewToggle`, or a
  * folder's Share popover, which uses this with `compact={false}`.)
  */
@@ -29,7 +30,7 @@ export function ViewToggle({
 }: {
   view: LinkView;
   onChange: (view: LinkView) => void;
-  /** On phones, one button naming the other view (the header's room). */
+  /** On phones and narrow windows, one button naming the other view (the header's room). */
   compact?: boolean;
   disabled?: boolean;
   /** The group's visible label (else it's named "View"). */
@@ -44,7 +45,7 @@ export function ViewToggle({
           variant="ghost"
           size="icon-sm"
           aria-label={`Switch to ${other.value} view`}
-          className="hidden shrink-0 cursor-pointer phone:inline-flex"
+          className="hidden shrink-0 cursor-pointer phone:inline-flex max-[25rem]:inline-flex"
           onClick={() => onChange(other.value)}
         >
           <other.Icon />
@@ -60,7 +61,7 @@ export function ViewToggle({
         aria-describedby={describedBy}
         className={cn(
           "flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border p-0.5",
-          compact && "phone:hidden",
+          compact && "phone:hidden max-[25rem]:hidden",
         )}
       >
         {OPTIONS.map(({ value, label, Icon }) => {
@@ -75,7 +76,7 @@ export function ViewToggle({
               disabled={disabled}
               data-cy={`link-view-${value}`}
               className={cn(
-                "size-[26px] cursor-pointer rounded-[7px]",
+                "size-6.5 cursor-pointer rounded-[7px]",
                 !active && "text-muted-foreground",
               )}
               onClick={() => onChange(value)}

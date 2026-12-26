@@ -418,6 +418,10 @@ export function FolderSelectDropdown() {
               component="span"
               size="small"
               className="min-w-0 truncate text-foreground"
+              // The start of a right-to-left name stays when it's cut off,
+              // and the full name shows on hover.
+              dir="auto"
+              title={label}
             >
               {label}
             </Typography>
@@ -587,6 +591,7 @@ function RowLabel({ name, count }: { name: string; count: number | null }) {
         component="span"
         size="small"
         className="min-w-0 truncate text-foreground"
+        dir="auto"
         // The full name when it's cut off (the row's accessible name has it).
         title={name}
       >

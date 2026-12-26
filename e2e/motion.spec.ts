@@ -141,4 +141,48 @@ test.describe("Motion", () => {
       await page.evaluate(() => (window as Window & { __sawArrive?: boolean }).__sawArrive),
     ).toBe(true);
   });
+
+  test("header controls answer a press, and only without reduced motion do they move", async ({ page, seed }) => {
+    await seed.folder({ name: "Reading", slug: "reading" });
+    const logo = page.locator('header a[href="/home"]').first();
+    const view = page.getByRole("button", { name: "Grid view" });
+    const share = page.getByRole("button", { name: "Share" });
+    // The scale each control settles on while the mouse button is down on it.
+    const pressed = async (control: typeof logo) => {
+      await control.hover();
+      await page.mouse.down();
+      await page.waitForTimeout(250);
+      const value = await control.evaluate((el) => getComputedStyle(el).scale);
+      // Released elsewhere, so nothing is clicked.
+      await page.mouse.move(600, 500);
+      await page.mouse.up();
+      return value;
+    };
+
+    for (const reducedMotion of ["no-preference", "reduce"] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto("/folders/reading");
+      await waitForHydration(page, 'button[aria-label="Share"]');
+      const still = reducedMotion === "reduce" ? /^(none|1)$/ : /^0\.96$/;
+      expect(await pressed(logo)).toMatch(still);
+      expect(await pressed(view)).toMatch(still);
+      // The globe waiting to fade in: shrunk, unless motion is reduced.
+      const globe = share.locator("svg").nth(1);
+      await expect(globe).toHaveCSS("opacity", "0");
+      expect(await globe.evaluate((el) => getComputedStyle(el).scale)).toMatch(
+        reducedMotion === "reduce" ? /^(none|1)$/ : /^0\.25$/,
+      );
+    }
+  });
+
+  test("the A shortcut's picker opens without an animation", async ({ page, seed }) => {
+    await seed.folder({ name: "Reading", slug: "reading" });
+    await page.goto("/folders/reading");
+    await waitForHydration(page, 'button[aria-label="Share"]');
+    await page.keyboard.press("a");
+    const picker = page.getByRole("dialog", { name: /^Add links to/ });
+    await expect(picker).toHaveCSS("animation-duration", "0s");
+    await page.keyboard.press("Escape");
+    await expect(picker).toHaveCount(0);
+  });
 });

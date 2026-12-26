@@ -183,3 +183,14 @@ export async function chooseView(
   }
   if (saved) expect((await saved).ok()).toBe(true);
 }
+
+/**
+ * The header is solid behind its controls: whatever scrolls under it, they
+ * stay readable.
+ */
+export async function expectSolidHeader(page: Page) {
+  const pageColor = await page
+    .locator("body")
+    .evaluate((body) => getComputedStyle(body).backgroundColor);
+  await expect(page.locator("header")).toHaveCSS("background-color", pageColor);
+}

@@ -55,7 +55,7 @@ export default async function AppShellLayout({
               the user menu changes it, the pages render with it. */}
           <LinkViewProvider initialLayout={layout}>
             <Header />
-            <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto px-4 pt-4 md:px-0">
+            <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto scroll-pt-16 px-4 pt-4 md:px-0">
               {children}
             </main>
           </LinkViewProvider>

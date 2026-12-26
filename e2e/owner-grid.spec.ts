@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { chooseView, expect, headerViewButton, test, waitForHydration } from "./fixtures";
+import { chooseView, expect, expectSolidHeader, headerViewButton, test, waitForHydration } from "./fixtures";
 import { setAccountView } from "./support/db";
 
 // The owner's grid: chosen in the user menu (View mode: List / Grid), saved on the
@@ -97,6 +97,55 @@ test.describe("Owner grid view", () => {
     await chooseView(page, "List");
     await expect(page.locator('[data-cy="link-item"]')).toHaveCount(3);
     await expect(cards(page)).toHaveCount(0);
+  });
+
+  test("the header stays solid over the cards", async ({ page, seed }) => {
+    await seed.link({ url: "https://alpha.example", title: "Alpha" });
+    await openHome(page);
+    await expectSolidHeader(page);
+  });
+
+  test("tabbing back up the list never leaves the focus under the header", async ({ page, seed }) => {
+    for (let i = 0; i < 20; i++) {
+      await seed.link({ url: `https://site-${i}.example`, title: `Site ${i}` });
+    }
+    await page.setViewportSize({ width: 1100, height: 500 });
+    await openHome(page);
+    const rows = page.locator('[data-cy="link-item"] > a[href]');
+    await rows.last().focus();
+    const headerBottom = await page
+      .locator("header")
+      .evaluate((el) => el.getBoundingClientRect().bottom);
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Shift+Tab");
+      const top = await page.evaluate(() => {
+        const focused = document.activeElement;
+        return focused?.closest("main") ? focused.getBoundingClientRect().top : null;
+      });
+      if (top === null) break;
+      expect(top).toBeGreaterThanOrEqual(headerBottom);
+    }
+  });
+
+  // 320px is also a 1280px window zoomed to 400%.
+  test("a narrow window still shows part of the folder's name in the header", async ({ page, seed }) => {
+    await seed.folder({ name: "Research for the spring workshop", slug: "research", isPublic: true });
+    for (const width of [320, 399, 400, 640]) {
+      await page.setViewportSize({ width, height: 568 });
+      await page.goto("/folders/research");
+      await waitForHydration(page, 'button[aria-label^="Public"]');
+      const name = page
+        .locator("header")
+        .getByText("Research for the spring workshop", { exact: true });
+      const box = await name.boundingBox();
+      expect(box?.width ?? 0, `${width}px window`).toBeGreaterThanOrEqual(40);
+      if (width >= 400) continue;
+      // The hidden + leaves no gap: Share and the view button sit 8px apart,
+      // like their placeholders.
+      const share = await page.getByRole("button", { name: /^Public/ }).boundingBox();
+      const view = await page.getByRole("button", { name: "Switch to grid view" }).boundingBox();
+      expect(view!.x - (share!.x + share!.width)).toBe(8);
+    }
   });
 
   test("the grid follows the window's width without a reload", async ({ page, seed }) => {

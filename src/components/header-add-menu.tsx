@@ -48,7 +48,8 @@ function safeHttpsUrl(value: string | undefined) {
  * paste-anywhere hint, then New folder and the apps and extensions. Nothing
  * else: saving, uploading and adding links have their own ways in (paste,
  * drop, `U`, the search field, `A`). Touch screens create folders from
- * `NewFolderButton`. On a folder page `A` opens `AddLinksPopover` under the
+ * `NewFolderButton`. Hidden in windows under 400px too, where it would squeeze
+ * out the folder's name (the folder menu also has New folder). On a folder page `A` opens `AddLinksPopover` under the
  * + button.
  */
 export function HeaderAddMenu() {
@@ -97,7 +98,7 @@ export function HeaderAddMenu() {
       aria-describedby={hintId}
       variant="ghost"
       size="icon-sm"
-      className="hidden cursor-pointer text-muted-foreground [@media(hover:hover)]:inline-flex"
+      className="hidden cursor-pointer text-muted-foreground [@media(hover:hover)_and_(min-width:25rem)]:inline-flex"
     >
       <Plus />
     </Button>
@@ -201,7 +202,9 @@ export function HeaderAddMenu() {
   // On a folder page, "Add links" opens under the + button.
   return currentFolder && !isDemo ? (
     <AddLinksPopover folder={currentFolder} placement="header" align="end">
-      <div className="inline-flex">
+      {/* While the + is hidden this only anchors the popover: out of the flow,
+          so it takes no gap from the row (nor a shift as it loads). */}
+      <div className="absolute inline-flex [@media(hover:hover)_and_(min-width:25rem)]:static">
         {menu}
         {hint}
         {newFolderDialog}
