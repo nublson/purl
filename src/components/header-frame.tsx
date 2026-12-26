@@ -3,11 +3,12 @@ import { cn } from "@/lib/utils";
 /**
  * On touch screens each control's tap area is 44px tall and reaches 4px into
  * the 8px gaps beside it, so neighbours meet and never overlap; what's drawn
- * stays 32px. (The view switch's two buttons touch already: height only.)
- * The insets start inside the buttons' 1px border.
+ * stays 32px. The view switch's two buttons sit side by side, so theirs only
+ * grow in height, and by more: they're drawn at 26px. The insets start
+ * inside the buttons' 1px border.
  */
 const TOUCH_TARGETS =
-  "pointer-coarse:[&_:is(a,button)]:relative pointer-coarse:[&_:is(a,button)]:after:absolute pointer-coarse:[&_:is(a,button)]:after:-inset-y-[7px] pointer-coarse:[&_:is(a,button)]:after:-inset-x-px pointer-coarse:[&_:is(a,button):not([aria-pressed])]:after:-inset-x-[5px]";
+  "pointer-coarse:[&_:is(a,button)]:relative pointer-coarse:[&_:is(a,button)]:after:absolute pointer-coarse:[&_:is(a,button)]:after:-inset-y-[7px] pointer-coarse:[&_:is(a,button)]:after:-inset-x-px pointer-coarse:[&_:is(a,button):not([aria-pressed])]:after:-inset-x-[5px] pointer-coarse:[&_button[aria-pressed]]:after:-inset-y-[10px]";
 
 /**
  * The frame of the app's header and the shared folder page's: a slim solid
