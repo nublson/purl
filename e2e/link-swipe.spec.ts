@@ -22,10 +22,10 @@ async function swipe(
   page: Page,
   title: string,
   dx: number,
-  { dy = 0, pointerType = "touch", back = 0, onMenu = false } = {},
+  { dy = 0, pointerType = "touch", back = 0, onMenu = false, quick = false } = {},
 ) {
   await row(page, title).evaluate(
-    async (el, { dx, dy, pointerType, back, onMenu }) => {
+    async (el, { dx, dy, pointerType, back, onMenu, quick }) => {
       const box = (
         onMenu ? el.querySelector('[aria-label="Open link menu"]')! : el
       ).getBoundingClientRect();
@@ -52,6 +52,12 @@ async function swipe(
         await wait(20);
         fire("pointermove", x0 + (dx * step) / 10, y0 + (dy * step) / 10);
       }
+      if (quick) {
+        // Back and lifted within one frame, and no click after it.
+        fire("pointermove", x0 + dx + back, y0 + dy);
+        fire("pointerup", x0 + dx + back, y0 + dy);
+        return;
+      }
       if (back) {
         await wait(20);
         fire("pointermove", x0 + dx + back, y0 + dy);
@@ -63,7 +69,7 @@ async function swipe(
       fire("pointerup", x0 + dx + back, y0 + dy);
       target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     },
-    { dx, dy, pointerType, back, onMenu },
+    { dx, dy, pointerType, back, onMenu, quick },
   );
 }
 
@@ -198,6 +204,40 @@ test.describe("Link swipe (touch)", () => {
     await expect.poll(() => offset(page, "Alpha")).toBe(0);
     await menuButton.tap();
     await expect(page.getByRole("menu")).toBeVisible();
+  });
+
+  test("pulling back in the last frame doesn't delete, and the link still opens by keyboard", async ({
+    page,
+    seed,
+  }) => {
+    await seed.link({ url: "https://alpha.example", title: "Alpha" });
+    await openHome(page);
+    await swipe(page, "Alpha", -280, { back: 270, quick: true });
+    await expect.poll(() => offset(page, "Alpha")).toBe(0);
+    await page.waitForTimeout(400);
+    await expect(page.getByText("Link deleted")).toHaveCount(0);
+
+    // The swipe sent no click: the next activation is the user's own.
+    await page.evaluate(() =>
+      window.addEventListener("click", (event) => {
+        event.preventDefault();
+        document.body.dataset.activated = "";
+      }),
+    );
+    await row(page, "Alpha").getByRole("link").first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-activated");
+  });
+
+  test("rows can be pinch-zoomed", async ({ page, seed }) => {
+    await seed.link({ url: "https://alpha.example", title: "Alpha" });
+    await openHome(page);
+    const touchAction = () =>
+      row(page, "Alpha").evaluate((el) => getComputedStyle(el.parentElement!).touchAction);
+    expect(await touchAction()).toBe("pan-y pinch-zoom");
+    await row(page, "Alpha").getByRole("checkbox").dispatchEvent("click");
+    await expect(row(page, "Alpha")).toHaveAttribute("data-selected");
+    expect(await touchAction()).toBe("auto");
   });
 
   test("no folders, a mouse, a vertical drag and selecting don't swipe", async ({ page, seed }) => {
