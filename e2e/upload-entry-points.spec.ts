@@ -37,6 +37,15 @@ async function openHome(page: Page) {
   await refuseTokens(page);
   await page.goto("/home");
   await waitForHydration(page, '[data-cy="upload-input"]');
+  // The page's drop listeners are added in an effect, a moment after
+  // hydration: wait until it takes a dragged file.
+  await page.waitForFunction(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["x"], "probe.png", { type: "image/png" }));
+    return !document.body.dispatchEvent(
+      new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }),
+    );
+  });
 }
 
 /** The file started, the limit toasted the server's message, and it ended failed with Retry. */
