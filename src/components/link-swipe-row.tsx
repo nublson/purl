@@ -19,6 +19,9 @@ import { LinkSwipeActions } from "./link-swipe-actions";
 /** Travel (px) before a touch counts as a swipe or a scroll. */
 const LOCK_DISTANCE = 8;
 
+/** How long after a swipe (ms) a click can still be the swipe's own. */
+const CLICK_GRACE = 300;
+
 /**
  * Critically damped, and set by stiffness rather than duration: only that
  * kind of spring carries on at the finger's own speed.
@@ -41,7 +44,7 @@ type Gesture = {
  * release. The row menu has every action too, for keyboards and screen
  * readers.
  *
- * Vertical moves stay the page's scroll (`touch-action: pan-y`). Neither a
+ * Vertical moves and pinches stay the page's (`touch-action`). Neither a
  * swipe's release nor a tap on an open row (it shuts it) opens the link. The
  * actions are only on the page while the row is away from rest, so a long
  * list pays for none. Needs a `LazyMotion` around the list.
@@ -72,8 +75,9 @@ export function LinkSwipeRow({
   const settling = React.useRef<AnimationPlaybackControls | null>(null);
   /** Bumped to call off a settle still waiting for its animation code. */
   const settleId = React.useRef(0);
-  // The click that follows a swipe mustn't open the link.
-  const swallowClick = React.useRef(false);
+  // The click that follows a swipe mustn't open the link. Until when, since
+  // a swipe may send none: a later one is the user's (Enter, a screen reader).
+  const swallowUntil = React.useRef(0);
   /** Away from rest: the actions are on the page. */
   const [away, setAway] = React.useState(false);
   const [open, setOpen] = React.useState<LinkSwipeSide | null>(null);
@@ -166,7 +170,7 @@ export function LinkSwipeRow({
       g.startX = offset.x;
       g.base = x.get();
       g.width = rootRef.current?.offsetWidth ?? 0;
-      swallowClick.current = true;
+      swallowUntil.current = Infinity;
       onSwipeStart();
       setAway(true);
       setHeld(true);
@@ -180,10 +184,22 @@ export function LinkSwipeRow({
     );
   };
 
-  const onPanEnd = (event: PointerEvent, { velocity }: PanInfo) => {
+  const onPanEnd = (event: PointerEvent, { offset, velocity }: PanInfo) => {
     const g = gesture.current;
     gesture.current = null;
+    if (swallowUntil.current === Infinity) {
+      swallowUntil.current = performance.now() + CLICK_GRACE;
+    }
     if (g?.axis !== "x") return;
+    // Where the finger lifted: its last move may not have been drawn yet. Set
+    // only then, since setting the same place again would zero the speed the
+    // spring takes over.
+    const lifted = swipeOffset(g.base + offset.x - g.startX, {
+      from: g.from,
+      shelf,
+      width: g.width,
+    });
+    if (lifted !== x.get()) x.set(lifted);
     const outcome =
       event.type === "pointercancel"
         ? (g.from ?? "closed")
@@ -235,12 +251,14 @@ export function LinkSwipeRow({
       <m.div
         style={{ x }}
         className={cn(
-          "relative touch-pan-y rounded-md",
+          "relative rounded-md",
+          // The page keeps scrolling and pinch zoom.
+          enabled && "touch-pan-y touch-pinch-zoom",
           // Opaque, so the actions stay behind it.
           away && "bg-background",
         )}
         onPointerDownCapture={(event) => {
-          swallowClick.current = false;
+          swallowUntil.current = 0;
           gesture.current = null;
           // Still springing: the finger catches it where it is.
           if (event.pointerType === "touch" && enabled && !leaving) {
@@ -261,11 +279,12 @@ export function LinkSwipeRow({
         onClickCapture={(event) => {
           // A menu's or dialog's click reaches here through React only.
           if (!rootRef.current?.contains(event.target as Node)) return;
-          if (!swallowClick.current && !open) return;
+          const fromSwipe = performance.now() < swallowUntil.current;
+          swallowUntil.current = 0;
+          if (!fromSwipe && !open) return;
           event.preventDefault();
           event.stopPropagation();
-          if (!swallowClick.current) close();
-          swallowClick.current = false;
+          if (!fromSwipe) close();
         }}
       >
         {children}
