@@ -70,6 +70,8 @@ export function LinkSwipeRow({
   const rootRef = React.useRef<HTMLDivElement>(null);
   const gesture = React.useRef<Gesture | null>(null);
   const settling = React.useRef<AnimationPlaybackControls | null>(null);
+  /** Bumped to call off a settle still waiting for its animation code. */
+  const settleId = React.useRef(0);
   // The click that follows a swipe mustn't open the link.
   const swallowClick = React.useRef(false);
   /** Away from rest: the actions are on the page. */
@@ -81,9 +83,10 @@ export function LinkSwipeRow({
 
   const settle = React.useCallback(
     (target: number) => {
+      const id = ++settleId.current;
       void loadAnimate().then((animate) => {
-        // A finger took the row back meanwhile.
-        if (gesture.current?.axis === "x") return;
+        // A finger took the row back meanwhile, or it settles elsewhere.
+        if (id !== settleId.current || gesture.current?.axis === "x") return;
         settling.current?.stop();
         const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
         settling.current = animate(x, target, {
@@ -104,7 +107,13 @@ export function LinkSwipeRow({
     settle(0);
   }, [settle]);
 
-  React.useEffect(() => () => settling.current?.stop(), []);
+  /** Holds the row where it is. */
+  const hold = React.useCallback(() => {
+    settleId.current++;
+    settling.current?.stop();
+  }, []);
+
+  React.useEffect(() => hold, [hold]);
 
   // Selecting started mid-swipe or on an open row (a long-press).
   React.useEffect(() => {
@@ -235,7 +244,7 @@ export function LinkSwipeRow({
           gesture.current = null;
           // Still springing: the finger catches it where it is.
           if (event.pointerType === "touch" && enabled && !leaving) {
-            settling.current?.stop();
+            hold();
           }
         }}
         // Caught but not swiped (a tap, or a scroll): it goes on.
