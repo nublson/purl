@@ -53,6 +53,11 @@ export function LinkSwipeActions({
   /** Letting go now would delete. */
   const [armed, setArmed] = React.useState(false);
   const armedRef = React.useRef(false);
+  // Read once: these live only as long as one swipe.
+  const widthRef = React.useRef(0);
+  React.useLayoutEffect(() => {
+    widthRef.current = rootRef.current?.offsetWidth ?? 0;
+  }, []);
 
   const foldersVisibility = useTransform(x, (v) => (v > 0 ? "visible" : "hidden"));
   const deleteVisibility = useTransform(x, (v) => (v < 0 ? "visible" : "hidden"));
@@ -63,11 +68,12 @@ export function LinkSwipeActions({
     setUncovered(
       Math.max(0, Math.floor((value + SWIPE_FOLDER_STEP - FOLDER_SHOWS_AT) / SWIPE_FOLDER_STEP)),
     );
-    const width = rootRef.current?.offsetWidth ?? 0;
-    const next = value < 0 && value <= -width * SWIPE_DELETE_RATIO;
+    const next =
+      value < 0 && value <= -widthRef.current * SWIPE_DELETE_RATIO;
     if (next === armedRef.current) return;
     armedRef.current = next;
     setArmed(next);
+    if (next) haptic("selection");
   });
 
   return (
@@ -176,7 +182,8 @@ function FolderButton({
     <button
       type="button"
       className={cn(
-        "relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none transition-[opacity,scale] duration-200 ease-out-strong focus-visible:ring-3 focus-visible:ring-ring motion-reduce:scale-100",
+        // 44px to touch: the gap between buttons, and the row's padding.
+        "relative flex size-10 shrink-0 cursor-pointer touch-manipulation before:absolute before:-inset-x-0.5 before:-inset-y-2 items-center justify-center rounded-full outline-none transition-[opacity,scale] duration-200 ease-out-strong focus-visible:ring-3 focus-visible:ring-ring motion-reduce:scale-100",
         shown ? "scale-100 opacity-100 active:scale-96" : "scale-50 opacity-0",
         className,
       )}

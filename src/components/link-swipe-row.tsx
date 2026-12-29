@@ -30,6 +30,8 @@ type Gesture = {
   /** The finger's travel and the row's offset when the swipe took over. */
   startX: number;
   base: number;
+  /** The row's width, read once: a read per move could force a layout. */
+  width: number;
   from: LinkSwipeSide | null;
 };
 
@@ -133,7 +135,10 @@ export function LinkSwipeRow({
     };
   }, [open, menuOpen, close]);
 
-  const width = () => rootRef.current?.offsetWidth ?? 0;
+  const resume = () => {
+    if (!away || leaving || gesture.current?.axis === "x") return;
+    settle(restingOffset(open, shelf));
+  };
 
   const onPan = (event: PointerEvent, { offset }: PanInfo) => {
     const g = gesture.current;
@@ -151,6 +156,7 @@ export function LinkSwipeRow({
       g.axis = "x";
       g.startX = offset.x;
       g.base = x.get();
+      g.width = rootRef.current?.offsetWidth ?? 0;
       swallowClick.current = true;
       onSwipeStart();
       setAway(true);
@@ -160,7 +166,7 @@ export function LinkSwipeRow({
       swipeOffset(g.base + offset.x - g.startX, {
         from: g.from,
         shelf,
-        width: width(),
+        width: g.width,
       }),
     );
   };
@@ -176,14 +182,14 @@ export function LinkSwipeRow({
             offset: x.get(),
             velocity: velocity.x,
             shelf,
-            width: width(),
+            width: g.width,
           });
     if (outcome === "closed") {
       close();
       return;
     }
     if (outcome === "deleted") {
-      settle(-width());
+      settle(-g.width);
       onDelete();
       return;
     }
@@ -212,7 +218,7 @@ export function LinkSwipeRow({
           onMenuOpenChange={setMenuOpen}
           onClose={close}
           onDelete={() => {
-            settle(-width());
+            settle(-(rootRef.current?.offsetWidth ?? 0));
             onDelete();
           }}
         />
@@ -224,13 +230,21 @@ export function LinkSwipeRow({
           // Opaque, so the actions stay behind it.
           away && "bg-background",
         )}
-        onPointerDownCapture={() => {
+        onPointerDownCapture={(event) => {
           swallowClick.current = false;
+          gesture.current = null;
+          // Still springing: the finger catches it where it is.
+          if (event.pointerType === "touch" && enabled && !leaving) {
+            settling.current?.stop();
+          }
         }}
+        // Caught but not swiped (a tap, or a scroll): it goes on.
+        onPointerUp={resume}
+        onPointerCancel={resume}
         onPanStart={(event) => {
           gesture.current =
             enabled && !leaving && event.pointerType === "touch"
-              ? { axis: null, startX: 0, base: 0, from: open }
+              ? { axis: null, startX: 0, base: 0, width: 0, from: open }
               : null;
         }}
         onPan={onPan}
