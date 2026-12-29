@@ -37,6 +37,7 @@ import {
 import { HapticTarget } from "./haptic-target";
 import { LinkIcon } from "./link-icon";
 import { LinkPreview } from "./link-preview";
+import { LinkSwipeRow } from "./link-swipe-row";
 import { MediaAnchor, ROW_ICON_RADIUS } from "./media-face-anchor";
 import { MediaOpenButton } from "./media-open-button";
 import {
@@ -524,7 +525,7 @@ const LinkItemRow = React.forwardRef<
     </Item>
   );
 
-  return (
+  const row = (
     <LinkPreview
       link={link}
       eagerThumbnail={Boolean(eagerFavicon)}
@@ -546,6 +547,22 @@ const LinkItemRow = React.forwardRef<
     >
       {content}
     </LinkPreview>
+  );
+
+  if (demo) return row;
+  return (
+    <LinkSwipeRow
+      link={link}
+      enabled={!selecting}
+      leaving={deletePhase === "fading" || leaving}
+      onSwipeStart={cancelLongPress}
+      onDelete={() => {
+        haptic("warning");
+        deleteRow({ byKeyboard: false });
+      }}
+    >
+      {row}
+    </LinkSwipeRow>
   );
 });
 
