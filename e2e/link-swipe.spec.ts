@@ -22,14 +22,17 @@ async function swipe(
   page: Page,
   title: string,
   dx: number,
-  { dy = 0, pointerType = "touch", back = 0 } = {},
+  { dy = 0, pointerType = "touch", back = 0, onMenu = false } = {},
 ) {
   await row(page, title).evaluate(
-    async (el, { dx, dy, pointerType, back }) => {
-      const target = el.querySelector("a, button")!;
-      const box = el.getBoundingClientRect();
-      const x0 = box.left + box.width * (dx > 0 ? 0.2 : 0.8);
+    async (el, { dx, dy, pointerType, back, onMenu }) => {
+      const box = (
+        onMenu ? el.querySelector('[aria-label="Open link menu"]')! : el
+      ).getBoundingClientRect();
+      const x0 = box.left + box.width * (onMenu ? 0.5 : dx > 0 ? 0.2 : 0.8);
       const y0 = box.top + box.height / 2;
+      // What a finger would land on.
+      const target = document.elementFromPoint(x0, y0)!;
       const fire = (type: string, x: number, y: number) =>
         target.dispatchEvent(
           new PointerEvent(type, {
@@ -60,7 +63,7 @@ async function swipe(
       fire("pointerup", x0 + dx + back, y0 + dy);
       target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     },
-    { dx, dy, pointerType, back },
+    { dx, dy, pointerType, back, onMenu },
   );
 }
 
@@ -181,6 +184,20 @@ test.describe("Link swipe (touch)", () => {
     await page.getByRole("button", { name: "Undo" }).tap();
     await expect(row(page, "Alpha")).toBeVisible();
     await expect.poll(() => offset(page, "Alpha")).toBe(0);
+  });
+
+  test("a swipe can start on the row's ⋯ without opening its menu", async ({ page, seed }) => {
+    await seed.link({ url: "https://alpha.example", title: "Alpha" });
+    await openHome(page);
+    const menuButton = item(page, "Alpha").getByRole("button", { name: "Open link menu" });
+    await expect(menuButton).toBeVisible();
+    await swipe(page, "Alpha", -100, { onMenu: true });
+    await expect.poll(() => offset(page, "Alpha")).toBe(-80);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await row(page, "Alpha").tap({ position: { x: 150, y: 28 } });
+    await expect.poll(() => offset(page, "Alpha")).toBe(0);
+    await menuButton.tap();
+    await expect(page.getByRole("menu")).toBeVisible();
   });
 
   test("no folders, a mouse, a vertical drag and selecting don't swipe", async ({ page, seed }) => {
