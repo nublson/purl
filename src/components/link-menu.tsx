@@ -15,6 +15,7 @@ import {
   Pen,
   Trash2,
 } from "reicon-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { EditDialog } from "./dialog-edit-link";
 import { DropdownWrapper } from "./dropdown-wrapper";
@@ -44,6 +45,7 @@ interface LinkMenuProps {
 
 export function LinkMenu({ link, onDelete, onOpenChange }: LinkMenuProps) {
   const isPhone = useIsPhone();
+  const [open, setOpen] = useState(false);
   const isDemo = useIsDemo();
   // Off a folder page (every link there is in it): the link's folder, for
   // "Go to …". The quick way there on every screen, touch included (the
@@ -52,6 +54,11 @@ export function LinkMenu({ link, onDelete, onOpenChange }: LinkMenuProps) {
   // An image or video pearl's row and card open the media viewer, and an
   // audio pearl's play in place, so its menu is the way to the file itself.
   const media = isMediaKind(linkKind(link));
+
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    onOpenChange?.(next);
+  }
 
   async function handleOpenInNewTab() {
     window.open(link.url, "_blank");
@@ -68,16 +75,31 @@ export function LinkMenu({ link, onDelete, onOpenChange }: LinkMenuProps) {
 
   return (
     <DropdownWrapper
-      onOpenChange={onOpenChange}
+      open={open}
+      onOpenChange={changeOpen}
       trigger={
         <Button
           aria-label="Open link menu"
+          onClick={() => {
+            if (!open) changeOpen(true);
+          }}
           variant="ghost"
           size="icon-sm"
-          // A 44px hit area around the 32px button (fits the row's padding).
-          className="relative cursor-pointer text-muted-foreground after:absolute after:-inset-1.5"
+          className="relative cursor-pointer text-muted-foreground"
         >
           <MoreH />
+          {/* A 44px hit area around the 32px button (fits the row's padding).
+              It keeps a touch-down from Radix, which would open the menu on
+              it: a swipe or a scroll can start here, so on touch the tap
+              opens it. (Preventing the touch-down would do, but WebKit can
+              then drop the tap's click.) */}
+          <span
+            aria-hidden="true"
+            className="absolute -inset-1.5"
+            onPointerDown={(event) => {
+              if (event.pointerType === "touch") event.stopPropagation();
+            }}
+          />
         </Button>
       }
       align="end"
