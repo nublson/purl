@@ -7,3 +7,7 @@
 import { domMax } from "motion/react";
 
 export default domMax;
+
+// For code that drives a motion value itself (`LinkSwipeRow`): from here, so
+// the animation engine stays in this chunk (see `loadAnimate`).
+export { animate } from "motion/react";

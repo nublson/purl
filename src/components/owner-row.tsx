@@ -49,6 +49,8 @@ export function rowClass({
     // The row's color, opaque (its tints are translucent over the page),
     // for what sits on it: the floating actions and the folder badge.
     "[--row-bg:var(--color-background)] pointer-coarse:active:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] hover:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] data-[state=open]:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))] has-data-[state=open]:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))]",
+    // Swiped (`LinkSwipeRow`): the pressed tint, for as long as it's held or open.
+    "group-data-swiping/swipe:bg-accent/40 group-data-swiping/swipe:[--row-bg:color-mix(in_oklab,var(--color-accent)_40%,var(--color-background))]",
     // Touch has no hover: the row tints while pressed instead (the
     // browser's tap highlight is off: Tailwind's preflight), at the press.
     // Touch: a long-press selects the row, so it must not also start a

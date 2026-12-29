@@ -13,16 +13,21 @@ test.skip(
 test.describe("Static pages (signed out)", () => {
   test.use({ signedIn: false });
 
-  for (const { label, path } of STATIC_PAGES) {
-    test(`${label} opens from the footer and shows the page frame`, async ({ page }) => {
-      await page.goto("/");
+  for (const { label, path, footer: inFooter } of STATIC_PAGES) {
+    test(`${label} opens${inFooter ? " from the footer" : ""} and shows the page frame`, async ({ page }) => {
+      // Pages the footer leaves out are found through search: open them directly.
+      if (inFooter) await page.goto("/");
       const response = page.waitForResponse(
         (r) => new URL(r.url()).pathname === path && r.request().resourceType() === "document",
       );
-      await page
-        .getByRole("contentinfo")
-        .getByRole("link", { name: label, exact: true })
-        .click();
+      if (inFooter) {
+        await page
+          .getByRole("contentinfo")
+          .getByRole("link", { name: label, exact: true })
+          .click();
+      } else {
+        await page.goto(path);
+      }
 
       expect((await response).status()).toBe(200);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -31,13 +36,15 @@ test.describe("Static pages (signed out)", () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(page.getByText(/^Updated /)).toBeVisible();
       await expect(page.getByRole("contentinfo")).toBeVisible();
-      // The footer marks the page you're on.
+      // The footer marks the page you're on, if it links it.
       const footer = page.getByRole("contentinfo");
-      await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      await expect(footer.locator('a[aria-current="page"]')).toHaveCount(1);
+      if (inFooter) {
+        await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute(
+          "aria-current",
+          "page",
+        );
+      }
+      await expect(footer.locator('a[aria-current="page"]')).toHaveCount(inFooter ? 1 : 0);
     });
   }
 

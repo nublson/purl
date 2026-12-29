@@ -2,9 +2,11 @@
 
 import { useLeavingLinks } from "@/lib/leaving-links";
 import { LINK_GRID_COLUMNS } from "@/lib/link-view";
+import { loadMotionFeatures } from "@/lib/motion-features-loader";
 import { usePendingLinkDeletes } from "@/lib/pending-link-deletes";
 import { cn } from "@/lib/utils";
 import { Link } from "@/utils/links";
+import { LazyMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { LinkCard } from "./link-card";
 import { LinkItem } from "./link-item";
@@ -96,25 +98,28 @@ export const LinkGroup = ({
             animateIn
           />
         ) : null}
-        {visibleLinks.map((link, index) => (
-          // content-visibility skips layout/paint for off-screen rows; the
-          // intrinsic size (one row) keeps the scrollbar stable. Adjacent
-          // selected rows join into one shape: square the corners they share.
-          // While a media pearl's icon morphs to or from the viewer, the
-          // containment lifts so the morph isn't clipped to the row.
-          <div
-            key={link.id}
-            role="listitem"
-            data-flip={`link:${link.id}`}
-            className="[content-visibility:auto] has-[[data-pearl-morphing]]:[content-visibility:visible] [contain-intrinsic-size:auto_48px] max-md:[contain-intrinsic-size:auto_56px] [&:has(+div_[data-selected])_[data-selected]]:rounded-b-none [&:has([data-selected])+div_[data-selected]]:rounded-t-none"
-          >
-            <LinkItem
-              link={link}
-              eagerFavicon={index < eagerFavicons}
-              arriving={link.id === newLinkId}
-            />
-          </div>
-        ))}
+        {/* For the rows' swipe (`LinkSwipeRow`). */}
+        <LazyMotion features={loadMotionFeatures} strict>
+          {visibleLinks.map((link, index) => (
+            // content-visibility skips layout/paint for off-screen rows; the
+            // intrinsic size (one row) keeps the scrollbar stable. Adjacent
+            // selected rows join into one shape: square the corners they share.
+            // While a media pearl's icon morphs to or from the viewer, the
+            // containment lifts so the morph isn't clipped to the row.
+            <div
+              key={link.id}
+              role="listitem"
+              data-flip={`link:${link.id}`}
+              className="[content-visibility:auto] has-[[data-pearl-morphing]]:[content-visibility:visible] [contain-intrinsic-size:auto_48px] max-md:[contain-intrinsic-size:auto_56px] [&:has(+div_[data-selected])_[data-selected]]:rounded-b-none [&:has([data-selected])+div_[data-selected]]:rounded-t-none"
+            >
+              <LinkItem
+                link={link}
+                eagerFavicon={index < eagerFavicons}
+                arriving={link.id === newLinkId}
+              />
+            </div>
+          ))}
+        </LazyMotion>
       </ItemGroup>
     </section>
   );
